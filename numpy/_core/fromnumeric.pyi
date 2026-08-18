@@ -1321,6 +1321,8 @@ def searchsorted[ShapeT: _Shape](
     v: np.ndarray[ShapeT, np.dtype[Any]],
     side: _SortSide = "left",
     sorter: _ArrayLikeInt1D | None = None,
+    *,
+    axis: SupportsIndex | None = -1,
 ) -> np.ndarray[ShapeT, np.dtype[np.intp]]: ...
 @overload  # 0d
 def searchsorted(
@@ -1328,6 +1330,8 @@ def searchsorted(
     v: complex | str | np.generic,
     side: _SortSide = "left",
     sorter: _ArrayLikeInt1D | None = None,
+    *,
+    axis: SupportsIndex | None = -1,
 ) -> np.intp: ...
 @overload  # 1d  (`str <; Sequence[str]`, hence the `list[str]`)
 def searchsorted(
@@ -1335,6 +1339,8 @@ def searchsorted(
     v: Sequence[complex | np.generic] | list[str],
     side: _SortSide = "left",
     sorter: _ArrayLikeInt1D | None = None,
+    *,
+    axis: SupportsIndex | None = -1,
 ) -> Array1D[np.intp]: ...
 @overload  # 2d
 def searchsorted(
@@ -1342,6 +1348,8 @@ def searchsorted(
     v: Sequence[Sequence[complex | np.generic]] | Sequence[list[str]],
     side: _SortSide = "left",
     sorter: _ArrayLikeInt1D | None = None,
+    *,
+    axis: SupportsIndex | None = -1,
 ) -> Array2D[np.intp]: ...
 @overload  # 3d
 def searchsorted(
@@ -1349,13 +1357,17 @@ def searchsorted(
     v: Sequence[Sequence[Sequence[complex | np.generic]]] | Sequence[Sequence[list[str]]],
     side: _SortSide = "left",
     sorter: _ArrayLikeInt1D | None = None,
+    *,
+    axis: SupportsIndex | None = -1,
 ) -> Array3D[np.intp]: ...
 @overload  # fallback  (overlaps with 1st overload)
 def searchsorted(
-    a: _ArrayLike1D,
+    a: ArrayLike,
     v: ArrayLike,
     side: _SortSide = "left",
     sorter: _ArrayLikeInt1D | None = None,
+    *,
+    axis: SupportsIndex | None = -1,
 ) -> NDArray[np.intp] | Any: ...
 
 # keep in sync with `ma.core.resize`
