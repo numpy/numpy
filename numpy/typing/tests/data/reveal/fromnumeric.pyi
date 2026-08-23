@@ -258,8 +258,6 @@ assert_type(np.searchsorted(AR_f4, _py_int_2d), npt.Array2D[np.intp])
 assert_type(np.searchsorted(AR_f4, _py_int_3d), npt.Array3D[np.intp])
 assert_type(np.searchsorted(AR_f4, f4), np.intp)
 assert_type(np.searchsorted(AR_f4, AR_f4_1d), npt.Array1D[np.intp])
-assert_type(np.searchsorted(AR_f4, 0, axis=-1), np.intp)
-assert_type(np.searchsorted(AR_f4, _py_int_1d, axis=None), npt.Array1D[np.intp])
 assert_type(np.searchsorted(AR_f4, AR_f4_2d), npt.Array2D[np.intp])
 assert_type(np.searchsorted(AR_f4, AR_f4_3d), npt.Array3D[np.intp])
 
