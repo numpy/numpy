@@ -45,7 +45,7 @@ from numpy._core import (
 )
 from numpy.lib.array_utils import normalize_axis_index
 
-from . import _pocketfft_umath as pfu
+from . import _admiral_umath as pfu
 
 array_function_dispatch = functools.partial(
     overrides.array_function_dispatch, module='numpy.fft')
