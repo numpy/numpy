@@ -103,14 +103,18 @@ jobs:
         # or work on resolving meson#11435 so we can do this with `--vsenv=x86`.
         uses: bus1/cabuild/action/msdevshell@e22aba57d6e74891d059d66501b6b5aed8123c4d  # v1  # zizmor: ignore[ref-version-mismatch]
         with:
-          architecture: ${{ matrix.architecture }}
+          # This action forwards the value to VS DevCmdArguments.
+          # ARM64 runners have MSVC 14.52, which fails some partition tests, so
+          # force 14.44 for now.
+          # https://github.com/numpy/numpy/issues/33336
+          architecture: '${{ matrix.architecture }} -vcvars_ver=14.44'
 
       - name: Build and install
         run: |
           python -m pip install . -v -Ccompile-args="-j2" -Csetup-args="-Dallow-noblas=true" 2>&1 | tee build.log
 
       - name: Check warnings
-        uses: ./.github/check-warnings
+        uses: $/.github/check-warnings
         with:
           log-file: ./build.log
           allowlist: ./.github/check-warnings/msvc-allowed-warnings.txt

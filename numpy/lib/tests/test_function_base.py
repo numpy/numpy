@@ -861,6 +861,13 @@ def test_cumulative_include_initial():
         np.cumulative_prod(np.array([2, 2]), include_initial=True), expected
     )
 
+    arr = np.array(['a', 'bc'], dtype='T')
+    expected = ['', 'a', 'abc']
+    assert_array_equal(np.cumulative_sum(arr, include_initial=True), expected)
+    out = np.empty(3, dtype='T')
+    np.cumulative_sum(arr, out=out, include_initial=True)
+    assert_array_equal(out, expected)
+
 
 class TestDiff:
 
@@ -1375,6 +1382,16 @@ class TestGradient:
         f = np.array([minint // 2, 0])
         dfdx = gradient(f, x)
         assert_array_equal(dfdx, [0.5, 0.5])
+
+    def test_integer_spacing_precision(self):
+        # Large integer offsets must not affect the spacing differences.
+        elapsed = np.array([0, 1, 3, 6], dtype=np.int64)
+        timestamps = 1767225600000000000 + elapsed
+        values = elapsed.astype(np.float64)
+
+        result = gradient(values, timestamps)
+
+        assert_array_equal(result, np.ones(4))
 
     def test_return_type(self):
         res = np.gradient(([1, 2], [2, 3]))
@@ -3426,6 +3443,20 @@ class TestBincount:
         expected = [1, 3, 1, 1, 0, 0, 0, 1]
         assert_array_equal(actual, expected)
 
+    def test_max_intp_overflow(self):
+        # gh-33305: mx + 1 overflowed and the loop wrote out of bounds
+        with assert_raises(ValueError):
+            np.bincount([np.iinfo(np.intp).max])
+        with assert_raises(ValueError):
+            np.bincount([np.iinfo(np.intp).max], weights=[1.0])
+
+    @pytest.mark.parametrize("val", [np.iinfo(np.intp).max,
+                                     np.iinfo(np.intp).max + 1,
+                                     np.iinfo(np.uintp).max])
+    def test_too_large_unsigned(self, val):
+        with pytest.raises(ValueError, match="too large"):
+            np.bincount(np.array([val], dtype=np.uintp))
+
     def test_contiguous_handling(self):
         # check for absence of hard crash
         np.bincount(np.arange(10000)[::2])
@@ -4784,6 +4815,23 @@ class TestQuantile:
         # Check that we don't do accidental promotion either:
         value = np.quantile(a, np.float32(0.5), method=method)
         assert value.dtype == np.float32
+
+    @pytest.mark.parametrize(
+        "func, qs",
+        [
+            (np.nanpercentile, (10, 90, [10, 90])),
+            (np.percentile, (10, 90, [10, 90])),
+            (np.nanquantile, (0.1, 0.9, [0.1, 0.9])),
+            (np.quantile, (0.1, 0.9, [0.1, 0.9])),
+        ],
+    )
+    def test_all_masked(self, func, qs):
+        # gh-29117
+        a = np.ma.masked_array([1.0, 2.0, 3.0], mask=True)
+        for q in qs:
+            with pytest.warns(UserWarning, match="'partition' will ignore the 'mask'"):
+                res = func(a, q)
+            assert np.all(np.ma.getmaskarray(res))
 
 
 class TestLerp:

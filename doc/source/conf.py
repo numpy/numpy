@@ -287,7 +287,6 @@ html_title = f"{project} v{version} Manual"
 html_static_path = ['_static']
 html_last_updated_fmt = '%b %d, %Y'
 html_css_files = ["numpy.css"]
-html_context = {"default_mode": "light"}
 html_use_modindex = True
 html_copy_source = False
 html_domain_indices = False
@@ -307,6 +306,11 @@ plot_html_show_source_link = False
 # sphinx-copybutton configurations
 copybutton_prompt_text = r">>> |\.\.\. |\$ |In \[\d*\]: | {2,5}\.\.\.: | {5,8}: "
 copybutton_prompt_is_regexp = True
+
+# Cards use explicit headers and footers instead of legacy separators.
+# https://sphinx-design.readthedocs.io/en/latest/cards.html#legacy-separator-syntax
+sd_card_legacy_separators = False
+
 # -----------------------------------------------------------------------------
 # LaTeX output
 # -----------------------------------------------------------------------------
