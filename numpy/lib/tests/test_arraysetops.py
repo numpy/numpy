@@ -1562,6 +1562,7 @@ class TestUniqueAxisFlatHash:
         assert _unique_axis_hash(f_arr) is NotImplemented
         assert _unique_axis_hash(swapped) is NotImplemented
         assert _unique_axis_hash(np.empty((4, 0), dtype=np.int64)) is NotImplemented
+        assert _unique_axis_hash(np.empty((0, 4), dtype=np.int64)) is NotImplemented
         cplx = np.zeros((4, 2), dtype=np.complex128)
         assert _unique_axis_hash(cplx) is NotImplemented
         buf = bytearray(8 * 10 + 1)

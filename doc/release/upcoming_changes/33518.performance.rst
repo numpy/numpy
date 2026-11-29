@@ -2,4 +2,4 @@
   row hash engine for native aligned numeric, boolean, and datetime/timedelta
   dtypes, significantly accelerating 2D and ND deduplication (especially for
   low-to-medium cardinality arrays and ``sorted=False``). When ``sorted=False``
-  with ``axis``, unique slices are now returned in first-occurrence order.
+  with ``axis``, unique slices are no longer sorted (order is unspecified).

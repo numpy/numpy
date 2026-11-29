@@ -319,26 +319,11 @@ def unique(ar, return_index=False, return_inverse=False,
     # dtypes. Note: matching the structured-dtype fallback below (where
     # dtype.kind == 'V' skips _unique1d's NaN-collapsing logic), NaN/NaT rows
     # are always treated as distinct regardless of `equal_nan`.
-    if ar.shape[1] > 0:
-        hash_res = _unique_axis_hash(
-            ar,
-            return_index=return_index,
-            return_inverse=return_inverse,
-            return_counts=return_counts,
-            sorted=sorted,
-        )
-        if hash_res is not NotImplemented:
-            uniq_2d, idx, inv, cnt = hash_res
-            uniq = uniq_2d.reshape(len(uniq_2d), *orig_shape[1:])
-            uniq = np.moveaxis(uniq, 0, axis)
-            output = (uniq,)
-            if return_index:
-                output += (idx,)
-            if return_inverse:
-                output += (inv,)
-            if return_counts:
-                output += (cnt,)
-            return _unpack_tuple(output)
+    if (output := _unique_axis_hash(
+        ar, return_index, return_inverse, return_counts, sorted
+    )) is not NotImplemented:
+        uniq = output[0].reshape(len(output[0]), *orig_shape[1:])
+        return _unpack_tuple((np.moveaxis(uniq, 0, axis),) + output[1:])
 
     dtype = [(f'f{i}', ar.dtype) for i in range(ar.shape[1])]
 
