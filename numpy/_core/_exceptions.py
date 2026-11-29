@@ -50,6 +50,20 @@ class _UFuncNoLoopError(UFuncTypeError):
 
 
 @_display_as_base
+class _UFuncNoReductionLoopError(_UFuncNoLoopError):
+    """ Thrown when a ufunc reduction loop cannot be found """
+    def __init__(self, ufunc, method, dtypes):
+        super().__init__(ufunc, dtypes)
+        self.method = method
+
+    def __str__(self):
+        return (
+            f"{self.ufunc.__name__}.{self.method} is not supported: the resolved "
+            "loop does not register a reduction loop"
+        )
+
+
+@_display_as_base
 class _UFuncBinaryResolutionError(_UFuncNoLoopError):
     """ Thrown when a binary resolution fails """
     def __init__(self, ufunc, dtypes):

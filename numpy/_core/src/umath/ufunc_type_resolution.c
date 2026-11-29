@@ -166,6 +166,31 @@ raise_no_loop_found_error(
     return -1;
 }
 
+/** Helper function to raise UFuncNoReductionLoopError
+ * Always returns -1 to indicate the exception was raised, for convenience
+ */
+NPY_NO_EXPORT int
+raise_no_reduction_loop_found_error(
+        PyUFuncObject *ufunc, const char *method, PyObject **dtypes)
+{
+    PyObject *dtypes_tup = PyArray_TupleFromItems(ufunc->nargs, dtypes, 1);
+    if (dtypes_tup == NULL) {
+        return -1;
+    }
+    /* produce an error object */
+    PyObject *exc_value = Py_BuildValue("(OsO)", ufunc, method, dtypes_tup);
+    // PyObject *exc_value = PyTuple_Pack(3, ufunc, method, dtypes_tup);
+    Py_DECREF(dtypes_tup);
+    if (exc_value == NULL) {
+        return -1;
+    }
+    PyErr_SetObject(
+            _npy_module_state->static_pydata._UFuncNoReductionLoopError, exc_value);
+    Py_DECREF(exc_value);
+
+    return -1;
+}
+
 
 static int
 raise_casting_error(
