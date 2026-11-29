@@ -2314,6 +2314,10 @@ def test_ufunc_add_reduce(dtype):
     np.add.reduce(arr, out=out)
     assert_array_equal(out, expected)
 
+    assert_array_equal(np.add.reduce(arr[:0]), np.array("", dtype=dtype))
+    assert_array_equal(np.add.reduce(arr, where=[True, False, True]),
+                       np.array("ac", dtype=dtype))
+
 
 def test_add_promoter(string_list):
     arr = np.array(string_list, dtype=StringDType())

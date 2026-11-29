@@ -651,6 +651,16 @@ add_sfloats_resolve_descriptors(
 }
 
 
+static int
+add_sfloats_get_reduction_initial(
+        PyArrayMethod_Context *NPY_UNUSED(context),
+        npy_bool NPY_UNUSED(reduction_is_empty), void *initial)
+{
+    *(double *)initial = 0;
+    return 1;
+}
+
+
 /*
  * We define the hypot loop using the "PyUFunc_AddWrappingLoop" API.
  * We use this very narrowly for mapping to the double hypot loop currently.
@@ -1080,9 +1090,10 @@ sfloat_init_ufuncs(void) {
         .casting = NPY_NO_CASTING,
     };
 
-    PyType_Slot add_slots[3] = {
+    PyType_Slot add_slots[4] = {
         {NPY_METH_resolve_descriptors, &add_sfloats_resolve_descriptors},
         {NPY_METH_strided_loop, &add_sfloats},
+        {NPY_METH_get_reduction_initial, &add_sfloats_get_reduction_initial},
         {0, NULL}
     };
     PyArrayMethod_Spec add_spec = {
