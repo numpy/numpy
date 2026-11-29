@@ -203,6 +203,16 @@ Tier 2 platforms:
 +---------------------------+------------------------------------+------------------------+
 | Linux aarch64 (musllinux) |                                    | Ralf Gommers           |
 +---------------------------+------------------------------------+------------------------+
+| Android arm64             | Real devices, and                  | Malcolm Smith          |
+|                           | emulators on macOS                 |                        |
++---------------------------+------------------------------------+------------------------+
+| Android x86-64            | Emulators on Linux                 | Malcolm Smith          |
+|                           | and Windows                        |                        |
++---------------------------+------------------------------------+------------------------+
+| iOS arm64_iphoneos        | Real devices                       | Russell Keith-Magee    |
++---------------------------+------------------------------------+------------------------+
+| iOS arm64_iphonesimulator | Simulators on macOS                | Russell Keith-Magee    |
++---------------------------+------------------------------------+------------------------+
 | Emscripten/Pyodide        | See gh-33365_. Nightly wheels are  | Agriya Khetarpal,      |
 |                           | also provided, used for            | Gyeongjae Choi,        |
 |                           | interactive docs                   | Hood Chatham           |
@@ -239,12 +249,7 @@ Tier 3 platforms:
 | RISC-V             | Runs on RISE-provided self-hosted      | Ludovic Henry, Bruno Verachten   |
 |                    | runners, see gh-30216_                 |                                  |
 +--------------------+----------------------------------------+----------------------------------+
-| iOS                | Runs on regular macOS arm64 runners,   | Russell Keith-Magee              |
-|                    | cibuildwheel cross-compiles            |                                  |
-+--------------------+----------------------------------------+----------------------------------+
-| Android            | Runs on regular Linux x86-64 runners,  | Malcolm Smith                    |
-|                    | cibuildwheel cross-compiles            |                                  |
-+--------------------+----------------------------------------+----------------------------------+
+
 
 Unsupported platforms
 ~~~~~~~~~~~~~~~~~~~~~
@@ -267,7 +272,7 @@ list):
 | Platform                           | Notes                                            |
 +====================================+==================================================+
 | FreeBSD                            | Was Tier 3, ran on Cirrus CI                     |
-+--------------------+----------------------------------------+-------------------------+
++------------------------------------+--------------------------------------------------+
 | PyPy                               | Was Tier 2 for releases <=2.4.x, see gh-30416_   |
 +------------------------------------+--------------------------------------------------+
 | macOS ppc64, universal, universal2 |                                                  |
