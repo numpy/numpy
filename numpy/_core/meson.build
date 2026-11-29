@@ -1399,23 +1399,10 @@ endif
 
 unique_hash_so = static_library(
   'unique_hash',
-  ['src/multiarray/unique.cpp'],
-  c_args: c_args_common,
-  cpp_args: unique_hash_cpp_args,
-  include_directories: [
-    'include',
-    'src/common',
-    'src/npymath',
+  [
+    'src/multiarray/unique.cpp',
+    'src/multiarray/unique_axis_hash.cpp',
   ],
-  dependencies: [
-    py_dep,
-    np_core_dep,
-  ],
-)
-
-unique_axis_hash_so = static_library(
-  'unique_axis_hash',
-  ['src/multiarray/unique_axis_hash.cpp'],
   c_args: c_args_common,
   cpp_args: unique_hash_cpp_args,
   include_directories: [
@@ -1457,7 +1444,6 @@ py.extension_module('_multiarray_umath',
   link_with: [
     npymath_lib,
     unique_hash_so,
-    unique_axis_hash_so,
     multiarray_umath_mtargets.static_lib('_multiarray_umath_mtargets')
   ] + highway_lib,
   install: true,

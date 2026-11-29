@@ -312,15 +312,16 @@ def unique(ar, return_index=False, return_inverse=False,
 
     # Must reshape to a contiguous 2D array for this to work...
     orig_shape, orig_dtype = ar.shape, ar.dtype
-    is_masked = np.ma.is_masked(ar)
     ar = ar.reshape(orig_shape[0], np.prod(orig_shape[1:], dtype=np.intp))
     ar = np.ascontiguousarray(ar)
 
-    if ar.shape[1] > 0 and not is_masked:
-        conv = _array_converter(ar)
-        ar_, = conv
+    # Fast C++ flat-hash path for native aligned numeric/bool/datetime/timedelta
+    # dtypes. Note: matching the structured-dtype fallback below (where
+    # dtype.kind == 'V' skips _unique1d's NaN-collapsing logic), NaN/NaT rows
+    # are always treated as distinct regardless of `equal_nan`.
+    if ar.shape[1] > 0:
         hash_res = _unique_axis_hash(
-            ar_,
+            ar,
             return_index=return_index,
             return_inverse=return_inverse,
             return_counts=return_counts,
@@ -328,7 +329,7 @@ def unique(ar, return_index=False, return_inverse=False,
         )
         if hash_res is not NotImplemented:
             uniq_2d, idx, inv, cnt = hash_res
-            uniq = conv.wrap(uniq_2d).reshape(len(uniq_2d), *orig_shape[1:])
+            uniq = uniq_2d.reshape(len(uniq_2d), *orig_shape[1:])
             uniq = np.moveaxis(uniq, 0, axis)
             output = (uniq,)
             if return_index:
