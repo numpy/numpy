@@ -837,7 +837,7 @@ get_item_pointer(PyArrayObject *self, char **ptr,
                 indices[i].value, &overflow);
 
         if (overflow) {
-            PyErr_SetString(PyExc_ValueError,
+            PyErr_SetString(PyExc_OverflowError,
                     "index computation would overflow the maximum "
                     "pointer offset");
             return -1;
@@ -845,7 +845,7 @@ get_item_pointer(PyArrayObject *self, char **ptr,
 
 #if NPY_BITSOF_INTP < 64
         if (offset < NPY_MIN_INTP || offset > NPY_MAX_INTP) {
-            PyErr_SetString(PyExc_ValueError,
+            PyErr_SetString(PyExc_OverflowError,
                     "index computation would overflow the maximum "
                     "pointer offset");
             return -1;
@@ -857,7 +857,7 @@ get_item_pointer(PyArrayObject *self, char **ptr,
                 total_offset, offset, &overflow);
 
         if (overflow) {
-            PyErr_SetString(PyExc_ValueError,
+            PyErr_SetString(PyExc_OverflowError,
                     "index computation would overflow the maximum "
                     "pointer offset");
             return -1;
@@ -869,7 +869,7 @@ get_item_pointer(PyArrayObject *self, char **ptr,
 #if NPY_BITSOF_INTP < 64
     if (total_offset < NPY_MIN_INTP ||
             total_offset > NPY_MAX_INTP) {
-        PyErr_SetString(PyExc_ValueError,
+        PyErr_SetString(PyExc_OverflowError,
                 "index computation would overflow the maximum "
                 "pointer offset");
         return -1;
