@@ -1,3 +1,4 @@
+import sys
 from io import StringIO
 
 import pytest
@@ -29,6 +30,68 @@ def test_info_method_heading():
 
     assert _has_method_heading(WithPublicMethods)
     assert not _has_method_heading(NoPublicMethods)
+
+
+@pytest.mark.parametrize("dtype, byteorder", [
+    ("i1", sys.byteorder),
+    ("=i4", sys.byteorder),
+    (">i4", "big"),
+    ("<i4", "little"),
+])
+def test_info_array_byteorder(dtype, byteorder):
+    out = StringIO()
+    np.info(np.zeros(3, dtype=dtype), output=out)
+    lines = out.getvalue().splitlines()
+    assert "shape:  (3,)" in lines
+    assert f"byteorder:  {byteorder}" in lines
+    assert f"byteswap:  {byteorder != sys.byteorder}" in lines
+
+
+def test_info_function_long_signature():
+    def func(first_argument=1, second_argument=2, third_argument=3):
+        """Docstring."""
+
+    out = StringIO()
+    np.info(func, maxwidth=40, output=out)
+    assert out.getvalue() == (
+        " func(first_argument=1, second_argument=2,\n"
+        "      third_argument=3)\n\nDocstring.\n"
+    )
+
+
+def test_info_name_not_found():
+    out = StringIO()
+    np.info("no_such_numpy_name", output=out)
+    assert out.getvalue() == "Help for no_such_numpy_name not found.\n"
+
+
+def test_show_runtime_dicts():
+    from numpy._core._multiarray_umath import __cpu_dispatch__
+
+    config = np.show_runtime("dicts")
+    assert config[0]["numpy_version"] == np.__version__
+    simd = config[1]["simd_extensions"]
+    assert sorted(simd["found"] + simd["not_found"]) == sorted(__cpu_dispatch__)
+
+
+@pytest.mark.thread_unsafe(reason="monkeypatches sys.modules")
+def test_show_runtime_without_threadpoolctl(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "threadpoolctl", None)
+    np.show_runtime("dicts")
+    assert "`threadpoolctl` not found" in capsys.readouterr().out
+
+
+def test_opt_info():
+    from numpy._core._multiarray_umath import (
+        __cpu_baseline__,
+        __cpu_dispatch__,
+        __cpu_features__,
+    )
+
+    expected = list(__cpu_baseline__) + [
+        f + ("*" if __cpu_features__[f] else "?") for f in __cpu_dispatch__
+    ]
+    assert _utils_impl._opt_info().split() == expected
 
 
 def test_drop_metadata():
