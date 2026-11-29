@@ -253,3 +253,37 @@ class Isin(Benchmark):
 
     def time_isin(self, size, highest_element):
         np.isin(self.array, self.in_array)
+
+
+class UniqueAxis(Benchmark):
+    """Benchmarks for `numpy.unique` with `axis=0`."""
+
+    param_names = ["shape", "cardinality", "dtype"]
+    params = [
+        [(100_000, 2), (50_000, 8)],
+        ["low", "high"],
+        [np.int64, np.float64],
+    ]
+
+    def setup(self, shape, cardinality, dtype):
+        rng = np.random.default_rng(42)
+        if cardinality == "low":
+            hi = 100 if shape[1] == 2 else 3
+        else:
+            hi = 1_000_000
+        self.arr = rng.integers(0, hi, size=shape).astype(dtype)
+
+    def time_unique_axis0(self, shape, cardinality, dtype):
+        np.unique(self.arr, axis=0)
+
+    def time_unique_axis0_unsorted(self, shape, cardinality, dtype):
+        np.unique(self.arr, axis=0, sorted=False)
+
+    def time_unique_axis0_all(self, shape, cardinality, dtype):
+        np.unique(
+            self.arr,
+            axis=0,
+            return_index=True,
+            return_inverse=True,
+            return_counts=True,
+        )

@@ -85,6 +85,7 @@ NPY_NO_EXPORT int NPY_NUMUSERTYPES = 0;
 #include "umathmodule.h"
 
 #include "unique.h"
+#include "unique_axis_hash.h"
 
 /*
  *****************************************************************************
@@ -5126,6 +5127,9 @@ static struct PyMethodDef array_module_methods[] = {
         METH_VARARGS, "unsafe testing helper to swap out dlpack registry"},
     {"_unique_hash",  (PyCFunction)array__unique_hash,
         METH_FASTCALL | METH_KEYWORDS, "Collect unique values via a hash map."},
+    {"_unique_axis_hash", (PyCFunction)array__unique_axis_hash,
+        METH_FASTCALL | METH_KEYWORDS,
+        "Collect unique rows of a 2D C-contiguous array via flat hashing."},
     {NULL, NULL, 0, NULL}                /* sentinel */
 };
 

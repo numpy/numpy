@@ -1308,3 +1308,93 @@ class TestUnique:
         assert result.dtype == swapped.dtype
         assert_array_equal(result.real, expected.real)
         assert_array_equal(result.imag, expected.imag)
+
+
+class TestUniqueAxisFlatHash:
+    """Comprehensive edge-case tests for flat-hash unique(axis=...)."""
+
+    @pytest.mark.parametrize("dtype", [
+        np.bool_, np.int8, np.uint8, np.int16, np.uint16,
+        np.int32, np.uint32, np.int64, np.uint64,
+        np.longlong, np.ulonglong,
+        np.float16, np.float32, np.float64,
+        "datetime64[D]", "timedelta64[s]",
+    ])
+    @pytest.mark.parametrize("ncols", [1, 2, 3, 4, 8])
+    @pytest.mark.parametrize("sorted_flag", [True, False])
+    def test_unique_axis_all_dtypes_and_flags(self, dtype, ncols, sorted_flag):
+        rng = np.random.default_rng(123)
+        raw = rng.integers(0, 6, size=(40, ncols))
+        if dtype == np.bool_:
+            arr = raw.astype(bool)
+        elif isinstance(dtype, str):
+            arr = raw.astype(np.int64).astype(dtype)
+        else:
+            arr = raw.astype(dtype)
+
+        u, idx, inv, cnt = unique(
+            arr, axis=0, return_index=True, return_inverse=True,
+            return_counts=True, sorted=sorted_flag,
+        )
+        assert u.dtype == arr.dtype
+        assert u.ndim == 2 and u.shape[1] == ncols
+        assert_array_equal(arr[idx], u)
+        assert_array_equal(u[inv], arr)
+        assert cnt.sum() == arr.shape[0]
+        for k in range(len(u)):
+            matches = np.all(arr == u[k], axis=1)
+            assert idx[k] == np.flatnonzero(matches)[0]
+            assert cnt[k] == matches.sum()
+
+        if sorted_flag:
+            for k in range(len(u) - 1):
+                for j in range(ncols):
+                    if u[k, j] != u[k + 1, j]:
+                        assert u[k, j] < u[k + 1, j]
+                        break
+                else:
+                    raise AssertionError("Duplicate unique rows found")
+
+    def test_unique_axis_special_values(self):
+        a = np.array([
+            [0.0, -0.0],
+            [-0.0, 0.0],
+            [np.inf, -np.inf],
+            [np.inf, -np.inf],
+            [np.nan, 1.0],
+            [np.nan, 1.0],
+            [-1.0, 2.0],
+        ], dtype=np.float64)
+        u, idx, inv, cnt = unique(
+            a, axis=0, return_index=True, return_inverse=True, return_counts=True
+        )
+        assert_array_equal(u[:3], [[-1.0, 2.0], [0.0, -0.0], [np.inf, -np.inf]])
+        assert np.isnan(u[3, 0]) and np.isnan(u[4, 0])
+        assert_array_equal(idx, [6, 0, 2, 4, 5])
+        assert_array_equal(cnt, [1, 2, 2, 1, 1])
+        assert_array_equal(u[inv][:4], a[:4])
+        assert np.isnan(u[inv][4, 0]) and np.isnan(u[inv][5, 0])
+
+        dt = np.array([
+            ["NaT", "2020-01-01"],
+            ["2020-01-02", "2020-01-01"],
+            ["NaT", "2020-01-01"],
+            ["2020-01-02", "2020-01-01"],
+        ], dtype="datetime64[D]")
+        u_dt, idx_dt, inv_dt, cnt_dt = unique(
+            dt, axis=0, return_index=True, return_inverse=True, return_counts=True
+        )
+        assert u_dt.shape == (3, 2)
+        assert_array_equal(cnt_dt, [2, 1, 1])
+        assert_array_equal(idx_dt, [1, 0, 2])
+        assert_array_equal(u_dt[inv_dt], dt)
+
+    def test_unique_axis_byteswapped_and_non_contiguous(self):
+        rng = np.random.default_rng(7)
+        base = rng.integers(-10, 10, size=(30, 3), dtype=np.int64)
+        swapped = base.astype(base.dtype.newbyteorder())
+        assert_array_equal(unique(swapped, axis=0), unique(base, axis=0))
+
+        f_arr = np.asfortranarray(base)
+        assert_array_equal(unique(f_arr, axis=0), unique(base, axis=0))
+        assert_array_equal(unique(base[::-1], axis=0), unique(base, axis=0))

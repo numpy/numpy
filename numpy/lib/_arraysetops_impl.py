@@ -19,7 +19,11 @@ from typing import NamedTuple
 
 import numpy as np
 from numpy._core import overrides
-from numpy._core._multiarray_umath import _array_converter, _unique_hash
+from numpy._core._multiarray_umath import (
+    _array_converter,
+    _unique_axis_hash,
+    _unique_hash,
+)
 from numpy.lib.array_utils import normalize_axis_index
 
 array_function_dispatch = functools.partial(
@@ -308,8 +312,33 @@ def unique(ar, return_index=False, return_inverse=False,
 
     # Must reshape to a contiguous 2D array for this to work...
     orig_shape, orig_dtype = ar.shape, ar.dtype
+    is_masked = np.ma.is_masked(ar)
     ar = ar.reshape(orig_shape[0], np.prod(orig_shape[1:], dtype=np.intp))
     ar = np.ascontiguousarray(ar)
+
+    if ar.shape[1] > 0 and not is_masked:
+        conv = _array_converter(ar)
+        ar_, = conv
+        hash_res = _unique_axis_hash(
+            ar_,
+            return_index=return_index,
+            return_inverse=return_inverse,
+            return_counts=return_counts,
+            sorted=sorted,
+        )
+        if hash_res is not NotImplemented:
+            uniq_2d, idx, inv, cnt = hash_res
+            uniq = conv.wrap(uniq_2d).reshape(len(uniq_2d), *orig_shape[1:])
+            uniq = np.moveaxis(uniq, 0, axis)
+            output = (uniq,)
+            if return_index:
+                output += (idx,)
+            if return_inverse:
+                output += (inv,)
+            if return_counts:
+                output += (cnt,)
+            return _unpack_tuple(output)
+
     dtype = [(f'f{i}', ar.dtype) for i in range(ar.shape[1])]
 
     # At this point, `ar` has shape `(n, m)`, and `dtype` is a structured

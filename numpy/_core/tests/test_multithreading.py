@@ -770,3 +770,22 @@ def test_concurrent_unique_no_deadlock():
         helpers=(threaded_deadlock_reproducer,),
         reason="unique allocator lock vs GIL",
     )
+
+
+def test_concurrent_unique_axis_hash_results():
+    rng = np.random.default_rng(123)
+    rows = rng.integers(0, 50, size=(2000, 3), dtype=np.int64)
+    exp_u, exp_idx, exp_inv, exp_cnt = np.unique(
+        rows, axis=0, return_index=True, return_inverse=True, return_counts=True
+    )
+
+    def worker():
+        u, idx, inv, cnt = np.unique(
+            rows, axis=0, return_index=True, return_inverse=True, return_counts=True
+        )
+        np.testing.assert_array_equal(u, exp_u)
+        np.testing.assert_array_equal(idx, exp_idx)
+        np.testing.assert_array_equal(inv, exp_inv)
+        np.testing.assert_array_equal(cnt, exp_cnt)
+
+    run_threaded(worker, max_workers=8)
