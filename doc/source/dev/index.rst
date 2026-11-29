@@ -76,6 +76,17 @@ Issues that were opened before this label was introduced do not have it. For
 those, check the discussion on the issue to see whether a maintainer has
 confirmed it.
 
+Issues found by automated analysis
+----------------------------------
+
+We highly discourage issues that were found by automated analysis, for example
+with a fuzzer or an AI tool, and not through real-world use of NumPy. If you
+still want to report such findings, please put them in a single issue.
+
+The last question in the bug report template asks how the issue affects you.
+Answer with a concrete example from real-world use of NumPy, not with general
+reasons why the bug might be important.
+
 .. _development-process-summary:
 
 Development process - summary
