@@ -364,6 +364,19 @@ def _unsigned_subtract(a, b):
                            casting='unsafe', dtype=unsigned_dt)
 
 
+def _safe_linspace_edges(start, stop, num_edges, dtype=None):
+    with np.errstate(over='ignore'):
+        if np.isfinite(start) and np.isfinite(stop) and np.isinf(stop - start):
+            n_bins = num_edges - 1
+            step = (np.asarray(stop, dtype=dtype) / n_bins
+                    - np.asarray(start, dtype=dtype) / n_bins)
+            edges = (np.asarray(start, dtype=dtype)
+                     + np.arange(num_edges, dtype=dtype) * step)
+            edges[-1] = stop
+            return edges
+    return np.linspace(start, stop, num_edges, endpoint=True, dtype=dtype)
+
+
 def _get_bin_edges(a, bins, range, weights):
     """
     Computes the bins used internally by `histogram`.
@@ -453,9 +466,8 @@ def _get_bin_edges(a, bins, range, weights):
             bin_type = np.result_type(bin_type, float)
 
         # bin edges must be computed
-        bin_edges = np.linspace(
-            first_edge, last_edge, n_equal_bins + 1,
-            endpoint=True, dtype=bin_type)
+        bin_edges = _safe_linspace_edges(
+            first_edge, last_edge, n_equal_bins + 1, dtype=bin_type)
         if np.any(bin_edges[:-1] >= bin_edges[1:]):
             raise ValueError(
                 f'Too many bins for data range. Cannot create {n_equal_bins} '
@@ -1033,7 +1045,7 @@ def histogramdd(sample, bins=10, range=None, density=None, weights=None):
                     f"`bins[{i}]` must be an integer, when a scalar"
                 ) from e
 
-            edges[i] = np.linspace(smin, smax, n + 1)
+            edges[i] = _safe_linspace_edges(smin, smax, n + 1)
         elif np.ndim(bins[i]) == 1:
             edges[i] = np.asarray(bins[i])
             if np.any(edges[i][:-1] > edges[i][1:]):

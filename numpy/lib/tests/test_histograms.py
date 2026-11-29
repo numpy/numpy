@@ -896,3 +896,15 @@ class TestHistogramdd:
     def test_arr_weights_mismatch(self, sample, weights):
         with pytest.raises(ValueError, match="same shape as"):
             histogramdd(sample, weights=weights)
+
+    def test_extreme_finite_range_overflow(self):
+        m = np.finfo(np.float64).max
+        x = np.array([-m, m])
+        cnt, edges = histogram(x, bins=2)
+        assert_equal(cnt, [1, 1])
+        assert_equal(edges, [-m, 0.0, m])
+
+        cnt2, ex, ey = np.histogram2d(x, x, bins=2)
+        assert_equal(cnt2, [[1, 0], [0, 1]])
+        assert_equal(ex, [-m, 0.0, m])
+        assert_equal(ey, [-m, 0.0, m])
