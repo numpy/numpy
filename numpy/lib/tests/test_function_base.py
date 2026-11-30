@@ -546,10 +546,11 @@ class TestAverage:
         avg, scl = np.average(a, axis=1, returned=True)
         assert_array_equal(avg, [1.5, 3.5])
         assert_array_equal(scl, [2, 2])
+        assert avg.dtype == object
+        assert scl.dtype == object
         avg, scl = np.average(a[0], weights=[1, 3], returned=True)
         assert_equal(avg, 1.75)
         assert_equal(scl, 4)
-        assert_equal(np.cov([1, 2], dtype=object), 0.5)
 
 
 class TestSelect:

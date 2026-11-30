@@ -606,7 +606,8 @@ def average(a, axis=None, weights=None, returned=False, *,
 
     if returned:
         if np.shape(scl) != np.shape(avg_as_array):
-            scl = np.broadcast_to(scl, avg_as_array.shape, subok=True).copy()
+            scl = np.broadcast_to(np.asanyarray(scl, dtype=avg_as_array.dtype),
+                                  avg_as_array.shape, subok=True).copy()
         return avg, scl
     else:
         return avg
