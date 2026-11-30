@@ -71,6 +71,22 @@ class Eindot(Benchmark):
         np.tensordot(self.a3, self.b3, axes=([1, 0], [0, 1]))
 
 
+class ShortVecdot(Benchmark):
+    params = [[3, 4], ["float32", "float64"], ["C", "F"], [True, False]]
+    param_names = ["length", "dtype", "order", "self_dot"]
+
+    def setup(self, length, dtype, order, self_dot):
+        rng = np.random.default_rng(34)
+        shape = (100_000, length)
+        self.x = np.array(rng.standard_normal(shape), dtype=dtype, order=order)
+        self.y = self.x if self_dot else np.array(
+            rng.standard_normal(shape), dtype=dtype, order=order)
+        self.out = np.empty(shape[0], dtype=dtype)
+
+    def time_vecdot(self, length, dtype, order, self_dot):
+        np.vecdot(self.x, self.y, out=self.out)
+
+
 class Linalg(Benchmark):
     params = sorted(set(TYPES1) - {'float16'})
     param_names = ['dtype']

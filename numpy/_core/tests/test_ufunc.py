@@ -840,6 +840,65 @@ class TestUfunc:
         actual3 = np.vecdot(arr1.astype("object"), arr2)
         assert_array_equal(actual3, expected.astype("object"))
 
+    @pytest.mark.parametrize("dtype", [np.float32, np.float64])
+    @pytest.mark.parametrize("length", [3, 4])
+    @pytest.mark.parametrize("order", ["C", "F"])
+    def test_short_vecdot_strides_and_overlap(self, dtype, length, order):
+        data = np.arange(8 * length, dtype=dtype).reshape(8, length)
+        x = np.array(data - 11, order=order)
+        y = np.array(data[::-1] + 3, order=order)
+        gapped = np.empty((8, 2 * length), dtype=dtype)[:, ::2]
+        gapped[...] = x
+        for a, b in [(x, x), (x, y), (gapped, gapped), (gapped, y),
+                     (x[::-1], x), (x[:, ::-1], y), (x, y[0]),
+                     (x, np.broadcast_to(y[:, :1], x.shape))]:
+            expected = (a * b).sum(axis=-1)
+            storage = np.full(2 * len(a), np.nan, dtype=dtype)
+            out = storage[::-2]
+            assert np.vecdot(a, b, out=out) is out
+            assert_array_equal(out, expected)
+            assert np.isnan(storage[::2]).all()
+
+        # Writing to the first column must preserve the inputs for every row.
+        expected = (x * x).sum(axis=-1)
+        np.vecdot(x, x, out=x[::-1, 0])
+        assert_array_equal(x[::-1, 0], expected)
+
+    @pytest.mark.parametrize("dtype", [np.float32, np.float64])
+    @pytest.mark.parametrize("length", [3, 4])
+    @pytest.mark.parametrize("order", ["C", "F"])
+    @pytest.mark.parametrize("same", [True, False])
+    def test_short_vecdot_exceptional_rows(self, dtype, length, order, same):
+        # Use the scalar path as the reference for this build's BLAS flags
+        # and reduction order, including cancellation and signed zeros.
+        info = np.finfo(dtype)
+        big = dtype(2 ** (info.nmant + 3))
+        examples = [
+            ([info.max, info.max, 0], [2, -2, 0]),
+            ([info.smallest_subnormal, 0, 0], [0.25, 0, 0]),
+            ([info.tiny, -info.tiny, 1], [0.6, 0.6, 1]),
+            ([0, 1, 2], [np.inf, 1, -1]),
+            ([np.nan, 1, 2], [1, 1, 1]),
+            ([big, 1, -big], [1, 1, 1]),
+            ([-0., -0., -0.], [1, 1, 1]),
+        ]
+        for left, right in examples:
+            x = np.array([left + [0.] * (length - 3)] * 8, dtype=dtype, order=order)
+            y = x if same else np.array(
+                [right + [0.] * (length - 3)] * 8, dtype=dtype, order=order)
+            x[1::2] = 1
+            y[1::2] = 1
+            scalar_flags = set()
+            with np.errstate(all="call", call=lambda flag, _: scalar_flags.add(flag)):
+                reference = np.array([np.vecdot(a, b) for a, b in zip(x, y)])
+            batch_flags = set()
+            with np.errstate(all="call", call=lambda flag, _: batch_flags.add(flag)):
+                actual = np.vecdot(x, y)
+            assert batch_flags == scalar_flags
+            assert_array_equal(actual, reference)
+            zeros = reference == 0
+            assert_array_equal(np.signbit(actual[zeros]), np.signbit(reference[zeros]))
+
     def test_matvec(self):
         arr1 = np.arange(6).reshape((2, 3))
         arr2 = np.arange(3).reshape((1, 3))
