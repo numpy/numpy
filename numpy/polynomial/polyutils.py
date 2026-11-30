@@ -279,6 +279,15 @@ def mapparms(old, new):
     ((1+1j), (1-0j))
 
     """
+    # Avoid fixed-width overflow within each domain, even if the other is float.
+    def integer_pair(domain):
+        return all(type(v) is int or (isinstance(v, np.integer) and v.dtype.kind in "iu")
+                   for v in (domain[0], domain[1]))
+
+    if integer_pair(old) and old[0] != old[1]:
+        old = (int(old[0]), int(old[1]))
+    if integer_pair(new) and (not np.isscalar(old[0]) or old[0] != old[1]):
+        new = (int(new[0]), int(new[1]))
     oldlen = old[1] - old[0]
     newlen = new[1] - new[0]
     off = (old[1] * new[0] - old[0] * new[1]) / oldlen

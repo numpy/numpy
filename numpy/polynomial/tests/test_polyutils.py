@@ -121,3 +121,21 @@ class TestDomain:
         tgt = [-1 + 1j, 1 - 1j]
         res = pu.mapparms(dom1, dom2)
         assert_almost_equal(res, tgt)
+
+    def test_mapparms_integer_domains(self):
+        for dtype, old, new, expected in [
+            (np.int8, [100, 110], [10, 20], [-90, 1]),
+            (np.uint8, [20, 10], [0, 100], [200, -10]),
+        ]:
+            result = pu.mapparms(np.array(old, dtype=dtype),
+                                 np.array(new, dtype=dtype))
+            assert_almost_equal(result, expected)
+
+    def test_mapparms_mixed_domain_dtypes(self):
+        cases = [
+            (np.array([120, -120], dtype=np.int8), [0., 1.]),
+            ([0., 1.], np.array([120, -120], dtype=np.int8)),
+        ]
+        for old, new in cases:
+            offset, scale = pu.mapparms(old, new)
+            assert_almost_equal(offset + scale * np.asarray(old, dtype=float), new)
