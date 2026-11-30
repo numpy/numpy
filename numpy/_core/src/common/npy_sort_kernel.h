@@ -1,9 +1,9 @@
 #ifndef NUMPY_CORE_SRC_COMMON_NPY_SORT_KERNEL_H_
 #define NUMPY_CORE_SRC_COMMON_NPY_SORT_KERNEL_H_
 
-#include <stddef.h>
-
 #include "numpy/ndarraytypes.h"
+
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
