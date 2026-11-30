@@ -91,7 +91,7 @@ inline bool quicksort_dispatch(T *start, npy_intp num)
         else if constexpr (sizeof(T) == sizeof(uint32_t) || sizeof(T) == sizeof(uint64_t)) {
         #if defined(NPY_CPU_AMD64) || defined(NPY_CPU_X86) // x86 32-bit and 64-bit
             #include "x86_simd_qsort.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSort, <TF>);
+            NPY_QSORT_SIMD_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSort, <TF>);
         #else
             #include "highway_qsort.dispatch.h"
             NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
@@ -120,7 +120,7 @@ inline bool aquicksort_dispatch(T *start, npy_intp* arg, npy_intp num)
         void (*dispfunc)(TF*, npy_intp*, npy_intp, bool) = nullptr;
         if constexpr (sizeof(T) == sizeof(uint32_t) || sizeof(T) == sizeof(uint64_t)) {
             #include "x86_simd_argsort.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template ArgQSort, <TF>);
+            NPY_QSORT_SIMD_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template ArgQSort, <TF>);
         }
         if (dispfunc) {
             (*dispfunc)(reinterpret_cast<TF*>(start), arg, num, reverse);

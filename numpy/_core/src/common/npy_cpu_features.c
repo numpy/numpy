@@ -15,6 +15,7 @@
 
 // Hold all CPU features boolean values
 static unsigned char npy__cpu_have[NPY_CPU_FEATURE_MAX];
+static int npy__cpu_avx512_compress_store_is_slow = 0;
 
 /******************** Private Declarations *********************/
 
@@ -44,6 +45,12 @@ npy_cpu_have(int feature_id)
     if (feature_id <= NPY_CPU_FEATURE_NONE || feature_id >= NPY_CPU_FEATURE_MAX)
         return 0;
     return npy__cpu_have[feature_id];
+}
+
+NPY_VISIBILITY_HIDDEN int
+npy_cpu_avx512_compress_store_is_slow(void)
+{
+    return npy__cpu_avx512_compress_store_is_slow;
 }
 
 NPY_VISIBILITY_HIDDEN int
@@ -484,7 +491,16 @@ npy__cpu_init_features(void)
         return;
     }
 
+    // "AuthenticAMD" in ebx, edx, ecx
+    int is_amd = reg[1] == 0x68747541 && reg[3] == 0x69746e65 && reg[2] == 0x444d4163;
+
     npy__cpu_cpuid(reg, 1);
+    int family = (reg[0] >> 8) & 0xf;
+    if (family == 0xf) {
+        family += (reg[0] >> 20) & 0xff;
+    }
+    // Family 19h is Zen 3 and Zen 4, of which only Zen 4 has AVX-512.
+    npy__cpu_avx512_compress_store_is_slow = is_amd && family == 0x19;
     npy__cpu_have[NPY_CPU_FEATURE_MMX]    = (reg[3] & (1 << 23)) != 0;
     npy__cpu_have[NPY_CPU_FEATURE_SSE]    = (reg[3] & (1 << 25)) != 0;
     npy__cpu_have[NPY_CPU_FEATURE_SSE2]   = (reg[3] & (1 << 26)) != 0;

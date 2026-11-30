@@ -50,7 +50,7 @@ inline bool quickselect_dispatch(T* v, npy_intp num, npy_intp kth)
         }
         else if constexpr (sizeof(T) == sizeof(uint32_t) || sizeof(T) == sizeof(uint64_t)) {
             #include "x86_simd_qsort.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSelect, <TF>);
+            NPY_QSORT_SIMD_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSelect, <TF>);
         }
         if (dispfunc) {
             (*dispfunc)(reinterpret_cast<TF*>(v), num, kth, reverse);
@@ -76,7 +76,7 @@ inline bool argquickselect_dispatch(T* v, npy_intp* arg, npy_intp num, npy_intp 
         using TF = typename np::meta::FixedWidth<T>::Type;
         #include "x86_simd_argsort.dispatch.h"
         void (*dispfunc)(TF*, npy_intp*, npy_intp, npy_intp, bool) = nullptr;
-        NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template ArgQSelect, <TF>);
+        NPY_QSORT_SIMD_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template ArgQSelect, <TF>);
         if (dispfunc) {
             (*dispfunc)(reinterpret_cast<TF*>(v), arg, num, kth, reverse);
             return true;
