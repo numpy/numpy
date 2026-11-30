@@ -1364,6 +1364,12 @@ class TestPower:
             result = np.power(a, 0.5)
             assert_array_max_ulp(result, expected, maxulp=1)
 
+    def test_power_reduce(self):
+        # gh-33528
+        for dt in [np.float32, np.float64]:
+            a = np.array([2, 3, 2, 2], dt)
+            assert_equal(np.power.reduce(a), 4096)
+
 
 class TestFloat_power:
     def test_type_conversion(self):
@@ -2517,6 +2523,13 @@ class TestArctan2SpecialValues:
         assert_arctan2_isnan(np.nan, np.inf)
         assert_arctan2_isnan(np.inf, np.nan)
         assert_arctan2_isnan(np.nan, np.nan)
+
+    def test_reduce(self):
+        # gh-33528
+        for dt in [np.float32, np.float64]:
+            a = np.array([2.5, 2, 3], dt)
+            expected = np.arctan2(np.arctan2(a[0], a[1]), a[2])
+            assert_almost_equal(np.arctan2.reduce(a), expected)
 
 
 class TestLdexp:
