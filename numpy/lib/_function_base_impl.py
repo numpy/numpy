@@ -605,7 +605,7 @@ def average(a, axis=None, weights=None, returned=False, *,
                           dtype=result_dtype).sum(axis, **keepdims_kw) / scl
 
     if returned:
-        if scl.shape != avg_as_array.shape:
+        if np.shape(scl) != np.shape(avg_as_array):
             scl = np.broadcast_to(scl, avg_as_array.shape, subok=True).copy()
         return avg, scl
     else:
