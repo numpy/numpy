@@ -79,7 +79,7 @@ jobs:
             python_version: '3.15t'
           - os: windows-11-arm
             architecture: arm64
-            python_version: '3.12'
+            python_version: '3.13'
     # To enable this job on a fork, comment out:
     if: github.repository == 'numpy/numpy'
     steps:
@@ -142,7 +142,7 @@ jobs:
             pyver: '3.15'
           - BLAS: 32
             TEST_MODE: fast
-            pyver: '3.12'
+            pyver: '3.13'
 
     # To enable this job on a fork, comment out:
     if: github.repository == 'numpy/numpy'

@@ -79,17 +79,7 @@ except importlib.metadata.PackageNotFoundError:
 else:
     IS_INSTALLED = True
     try:
-        if sys.version_info < (3, 13):
-            # Backport importlib.metadata.Distribution.origin
-            import json
-            import types
-            origin = json.loads(
-                np_dist.read_text('direct_url.json') or '{}',
-                object_hook=lambda data: types.SimpleNamespace(**data),
-            )
-            IS_EDITABLE = origin.dir_info.editable
-        else:
-            IS_EDITABLE = np_dist.origin.dir_info.editable
+        IS_EDITABLE = np_dist.origin.dir_info.editable
     except AttributeError:
         IS_EDITABLE = False
 

@@ -43,7 +43,7 @@ jobs:
       MESON_ARGS: "-Dallow-noblas=true -Dcpu-baseline=none -Dcpu-dispatch=none"
     strategy:
       matrix:
-        version: ["3.12", "3.14t"]
+        version: ["3.13", "3.14t"]
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -92,7 +92,7 @@ jobs:
       MESON_ARGS: "-Dallow-noblas=true -Dcpu-baseline=none -Dcpu-dispatch=none"
     strategy:
       matrix:
-        version: ["3.13", "3.14", "3.15", "3.15t", "pypy3.12"]
+        version: ["3.13", "3.14", "3.15", "3.15t"]
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -116,7 +116,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Install build and test dependencies from PyPI
       run: |
         pip install --group build --group test    # includes hypothesis
@@ -205,7 +205,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Install build and benchmarking dependencies
       timeout-minutes: ${{ fromJSON(env.APT_TIMEOUT_MINUTES) }}
       run: |
@@ -245,7 +245,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Install gfortran and setup OpenBLAS (sdist build)
       run: |
         set -xe
@@ -296,7 +296,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Install build and test dependencies from PyPI
       run: |
         python -m pip install --group test-extending
@@ -343,7 +343,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Install build and test dependencies from PyPI
       run: |
         python -m pip install --upgrade pip
@@ -382,7 +382,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: numpy/numpy-release
@@ -412,8 +412,8 @@ jobs:
         ./vendored-meson/meson/meson.py install -C build --destdir ../build-install --tags=runtime,python-runtime,devel
         python tools/check_installed_files.py $(find ./build-install -path '*/site-packages/numpy') --no-tests
 
-  Linux_Python_312_32bit_full:
-    name: i686, cp312, full
+  Linux_Python_313_32bit_full:
+    name: i686, cp313, full
     needs: [smoke_test]
     runs-on: ubuntu-24.04
     container:
@@ -439,7 +439,7 @@ jobs:
 
     - name: build
       run: |
-        python3.12 -m venv venv
+        python3.13 -m venv venv
         source venv/bin/activate
         pip install --upgrade pip
         pip install --group openblas32 --group dev-cli
