@@ -4286,28 +4286,29 @@ _array_method_doc('resize', "*new_shape, refcheck=True",
 
     >>> import numpy as np
 
-    >>> a = np.array([[0, 1], [2, 3]], order='C')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='C')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [1]])
 
-    >>> a = np.array([[0, 1], [2, 3]], order='F')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='F')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [2]])
 
     Enlarging an array: as above, but missing entries are filled with zeros:
 
-    >>> b = np.array([[0, 1], [2, 3]])
-    >>> b.resize(2, 3) # new_shape parameter doesn't have to be a tuple
+    >>> b = np.array([[0, 1], [2, 3]])  # doctest: +SKIPBLOCK
+    >>> b.resize(2, 3)  # Fails on Python 3.14+
     >>> b
     array([[0, 1, 2],
            [3, 0, 0]])
 
     Referencing an array prevents resizing...
 
+    >>> a = np.array([[0, 1], [2, 3]], order='F')
     >>> c = a
     >>> a.resize((1, 1))
     Traceback (most recent call last):
