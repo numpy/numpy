@@ -67,6 +67,7 @@
 
 // Disable AVX512 sorting on CYGWIN until we can figure
 // out why it has test failures
+// npy_sort_kernel_for in sort_kernel.cpp reports what is dispatched to here.
 template<typename Tag, typename T, bool reverse>
 inline bool quicksort_dispatch(T *start, npy_intp num)
 {

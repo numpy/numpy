@@ -23,7 +23,7 @@
 #include "numpy/dtype_api.h"
 #include "gil_utils.h"
 #include "minmax.h"
-#include "npy_cpu_dispatch.h"
+#include "npy_sort_kernel.h"
 #include "numpy_tag.hpp"
 #include "raii_utils.hpp"
 extern "C" {
@@ -52,7 +52,19 @@ struct unique_wanted {
 /*
  * Tuning of the numeric kernels, which choose between a lookup table over the
  * range of the values, a hash set, and NotImplemented for np.unique to sort.
- * Every value here was chosen by measurement.
+ *
+ * Only SORT_RULES depends on the CPU, and only through the kernel that
+ * np.sort uses. The other values were measured on x86-64 and on Apple
+ * silicon and are not meant to be fitted to a machine.
+ *
+ * `python tools/unique_tuning.py` times hashing against sorting over array
+ * sizes and numbers of distinct values, and reports how much the choice made
+ * here loses to the faster of the two. Run it before changing a value below.
+ * The decision is made from the first half of the array, partly from an
+ * estimate that is 10% off, and the time changes slowly near the point where
+ * hashing and sorting cost the same. A value that is within a factor of two
+ * of the best one is good enough: change one only if the script shows a loss
+ * of more than about 1.5x on realistic data.
  */
 
 /* Lookup tables */
@@ -70,25 +82,9 @@ constexpr npy_intp COUNT_SAMPLE_SIZE = 4096;
 // the test for the end of a run mispredicts.
 constexpr npy_intp COUNT_RUNS_RATIO = 4;
 
-// Sampled values within a window this wide are counted in this many small
-// tables in turn, as successive increments of one entry wait on each other.
-constexpr npy_uint64 COUNT_WINDOW = 256;
-constexpr npy_uint64 COUNT_LANES = 8;
-static_assert((COUNT_WINDOW & (COUNT_WINDOW - 1)) == 0, "COUNT_WINDOW must be a power of two");
-
-// The spelling is sensitive to a bug in VS 2022 for x86, which miscompiles
-// `offset < COUNT_WINDOW`.
-static inline bool
-in_count_window(npy_uint64 offset)
-{
-    return (offset & ~(COUNT_WINDOW - 1)) == 0;
-}
-
-/* Sorted input */
-
-// With at most one descent per this many elements an array is nearly sorted,
-// and the stable sort behind return_index beats hashing.
-constexpr npy_intp NEARLY_SORTED_RATIO = 256;
+// With the optional results, fewer 16 bit integers than this are left to
+// sorting, which is faster than filling a table over their whole range.
+constexpr npy_uint64 TABLE_MIN_SIZE_16_BITS = npy_uint64{1} << 14;
 
 /* Few distinct values */
 
@@ -143,90 +139,43 @@ struct give_up_rule {
     }
 };
 constexpr size_t NO_CAP = std::numeric_limits<size_t>::max();
+constexpr give_up_rule NEVER_GIVE_UP = {1, NO_CAP};
 
-// The limits depend on the sort that hashing is given up for, so there is one
-// set of rules per np.sort kernel.
-enum sort_kernel { NO_KERNEL, HIGHWAY, AVX2, AVX512 };
-
+/*
+ * The limit depends on the sort that hashing is given up for: np.sort for
+ * the values and the counts, an argsort for the inverse, and a stable argsort
+ * for the first indices. There is one entry per kernel of np.sort, in the
+ * order of npy_sort_kernel. Datetimes, timedeltas and strings get a
+ * comparison sort on every CPU and so the first entry.
+ *
+ * A SIMD quicksort that is several times faster than the scalar sort beats
+ * hashing as soon as the set leaves the cache, which is what the cap is for.
+ * The scalar sorts and the Highway kernels only win when most values are
+ * distinct.
+ *
+ * To add a kernel: add it to npy_sort_kernel and npy_sort_kernel_for, give it
+ * the entry here of the kernel it is most like, and run the script. Keep that
+ * entry unless the script shows the loss described above. A CPU on which an
+ * existing kernel is slow should be handled where np.sort chooses its kernel
+ * (see np::qsort_simd::cpu_have), so that npy_sort_kernel_for reports the
+ * kernel in use and the entry follows. Prefer changing a fraction or a cap
+ * to adding a field for the item size or for another result.
+ */
 struct sort_rules {
-    // values only: SIMD sorts are twice as fast for 4 byte values, hashing is not
-    give_up_rule values_4_bytes, values_8_bytes;
-    // counts come from a plain sort, the inverse from an argsort, the first
-    // indices from a stable argsort
-    give_up_rule counts, inverse, index;
-    // false if the sort of 4 byte values beats hashing and sparse tables
-    bool hash_counts_of_4_bytes;
-    // whether sorted=False gives up too, although np.unique then sorts
-    bool unsorted_gives_up;
-    // largest range that gets a table for the optional results
-    npy_uint64 results_table_limit;
+    give_up_rule sort, argsort;
 };
-
-// Comparison sorts, which datetimes, timedeltas and strings get on every CPU,
-// only win when nearly all values are distinct. Strings give up only with
-// the optional results.
-constexpr give_up_rule PLAIN_SORT_RULE = {3, NO_CAP};
-constexpr npy_uint64 NO_LIMIT = std::numeric_limits<npy_uint64>::max();
-
-// The x86 kernels are the fastest and the caches per core are small there,
-// so hashing stops paying sooner.
 constexpr sort_rules SORT_RULES[] = {
-    /* NO_KERNEL */
-    {PLAIN_SORT_RULE, PLAIN_SORT_RULE, PLAIN_SORT_RULE, PLAIN_SORT_RULE, PLAIN_SORT_RULE,
-     true, false, NO_LIMIT},
-    /* HIGHWAY */
-    {{4, size_t{1} << 20}, {4, size_t{1} << 20}, {8, size_t{1} << 20}, {4, NO_CAP}, {4, NO_CAP},
-     true, false, NO_LIMIT},
-    /* AVX2 */
-    {{16, size_t{1} << 15}, {6, size_t{3} << 17}, {32, size_t{1} << 17},
-     {6, size_t{1} << 21}, {4, size_t{3} << 18}, false, true, npy_uint64{1} << 24},
-    /* AVX512 */
-    {{16, size_t{1} << 15}, {16, size_t{1} << 17}, {64, size_t{1} << 15},
-     {6, NO_CAP}, {3, NO_CAP}, false, true, npy_uint64{1} << 24},
+    /* NPY_SORT_KERNEL_SCALAR */ {{3, NO_CAP}, {2, NO_CAP}},
+    /* NPY_SORT_KERNEL_HIGHWAY */ {{3, NO_CAP}, {2, NO_CAP}},
+    /* NPY_SORT_KERNEL_X86_SIMD */ {{16, size_t{1} << 16}, {6, NO_CAP}},
 };
 
-// The kernel np.sort dispatches to for integers and floats of this size, as
-// chosen in quicksort.hpp. Kept out of line, as inlining it slows the table
-// loops of the callers.
-NPY_NOINLINE sort_kernel
-sort_kernel_for(size_t itemsize)
-{
-#if defined(__CYGWIN__)
-    return NO_KERNEL;
-#else
-    // the dispatched target comes first, empty if there is none
-#if defined(NPY_CPU_AMD64) || defined(NPY_CPU_X86)
-    #include "x86_simd_qsort_16bit.dispatch.h"
-    const char *narrow[] = NPY_CPU_DISPATCH_INFO();
-    #include "x86_simd_qsort.dispatch.h"
-    const char *wide[] = NPY_CPU_DISPATCH_INFO();
-    sort_kernel found = std::strcmp(wide[0], "X86_V3") == 0 ? AVX2 : AVX512;
-#else
-    #include "highway_qsort_16bit.dispatch.h"
-    const char *narrow[] = NPY_CPU_DISPATCH_INFO();
-    #include "highway_qsort.dispatch.h"
-    const char *wide[] = NPY_CPU_DISPATCH_INFO();
-    sort_kernel found = HIGHWAY;
-#endif
-    const char *target = itemsize == 2 ? narrow[0] : itemsize >= 4 ? wide[0] : "";
-    return target[0] == '\0' ? NO_KERNEL : found;
-#endif
-}
+// The stable argsort has no SIMD kernel, so this holds for every CPU.
+constexpr give_up_rule STABLE_ARGSORT_RULE = {2, NO_CAP};
 
-// The fewest 16 bit integers that get a table over their whole range for the
-// optional results. Smaller arrays sort faster.
-static inline npy_uint64
-table_min_size_16_bits(unique_wanted want)
-{
-    switch (sort_kernel_for(2)) {
-        case AVX512:
-            return npy_uint64{1} << (want.inverse ? 14 : want.index ? 16 : 17);
-        case HIGHWAY:
-            return npy_uint64{1} << 14;
-        default:
-            return npy_uint64{1} << (want.index ? 16 : 13);
-    }
-}
+// An entry with a count is twice the size of one without, so a set with
+// counts leaves the cache at half as many entries.
+constexpr size_t COUNTS_LIMIT_DIVISOR = 2;
 
 //
 // Create a 1-d array with the given length that has the same
@@ -494,75 +443,11 @@ unique_complex_with_index(PyArrayObject *self, npy_bool equal_nan)
 template <typename Tag>
 static PyObject*
 unique_complex(PyArrayObject *self, npy_bool equal_nan, bool NPY_UNUSED(give_up),
-               bool NPY_UNUSED(sort), bool *NPY_UNUSED(is_sorted))
+               bool *NPY_UNUSED(is_sorted))
 {
     return with_index(self, [&](auto index) {
         return unique_complex_with_index<Tag, decltype(index)>(self, equal_nan);
     });
-}
-
-// kept out of line, as inlining it slows the loop of the caller
-template <typename T, typename Count>
-NPY_NOINLINE npy_intp
-count_in_window(char *idata, npy_intp istride, npy_intp isize, T *table_min,
-                npy_uint64 window, npy_uint64 num_values, std::vector<Count> &table,
-                std::vector<npy_intp> *first)
-{
-    // Count the leading elements that are within COUNT_WINDOW values of
-    // `*table_min + window` and return how many they are. If that is all of
-    // them, the table gets to cover only the window.
-    constexpr npy_intp lanes = COUNT_LANES;
-    npy_uint64 window_min = static_cast<npy_uint64>(*table_min) + window;
-    auto offset_at = [&](npy_intp i) {
-        return static_cast<npy_uint64>(load_value<T>(idata + i * istride)) - window_min;
-    };
-    npy_intp counts[COUNT_WINDOW * COUNT_LANES] = {};
-    npy_intp lane_first[COUNT_WINDOW * COUNT_LANES];
-    auto count = [&](npy_uint64 entry, npy_intp i) {
-        if (first != NULL && counts[entry] == 0) {
-            lane_first[entry] = i;
-        }
-        counts[entry]++;
-    };
-    npy_intp i = 0;
-    for (; i + lanes <= isize; i += lanes) {
-        npy_uint64 offsets[COUNT_LANES];
-        bool in_window = true;
-        for (npy_intp lane = 0; lane < lanes; lane++) {
-            offsets[lane] = offset_at(i + lane);
-            in_window &= in_count_window(offsets[lane]);
-        }
-        if (!in_window) {
-            break;
-        }
-        // a fixed trip count, for each lane to get instructions of its own
-        for (npy_intp lane = 0; lane < lanes; lane++) {
-            count(offsets[lane] * COUNT_LANES + lane, i + lane);
-        }
-    }
-    for (; i < isize && in_count_window(offset_at(i)); i++) {
-        count(offset_at(i) * COUNT_LANES, i);
-    }
-    if (i == isize) {
-        *table_min = static_cast<T>(window_min);
-        num_values = COUNT_WINDOW;
-        window = 0;
-    }
-    table.resize(num_values, 0);
-    if (first != NULL) {
-        first->resize(num_values);
-    }
-    for (npy_uint64 entry = 0; entry < COUNT_WINDOW * COUNT_LANES; entry++) {
-        npy_uint64 offset = window + entry / COUNT_LANES;
-        if (counts[entry] == 0 || offset >= num_values) {
-            continue;
-        }
-        if (first != NULL && (table[offset] == 0 || lane_first[entry] < (*first)[offset])) {
-            (*first)[offset] = lane_first[entry];
-        }
-        table[offset] += static_cast<Count>(counts[entry]);
-    }
-    return i;
 }
 
 // `Keys` only gives each key type an instance of its own, which stays inlined.
@@ -581,44 +466,24 @@ unique_with_table(PyArrayObject *self, T min, npy_uint64 num_values, unique_want
     std::vector<Count> table;
     std::vector<npy_intp> first;
     npy_intp osize = 0;
-    T table_min = min;
 
     {
         np::raii::SaveThreadState save_thread_state{};
 
         // see COUNT_RUNS_RATIO
         bool by_runs = false;
-        npy_uint64 window = 0;
-        bool windowed = false;
         if constexpr (counting) {
             npy_intp sample = std::min(isize, COUNT_SAMPLE_SIZE), changes = 0;
-            T low = load_value<T>(idata), high = low;
             for (npy_intp i = 1; i < sample; i++) {
-                T value = load_value<T>(idata + i * istride);
-                changes += value != load_value<T>(idata + (i - 1) * istride);
-                low = std::min(low, value);
-                high = std::max(high, value);
+                changes += load_value<T>(idata + i * istride)
+                           != load_value<T>(idata + (i - 1) * istride);
             }
             by_runs = changes * COUNT_RUNS_RATIO < sample;
-            window = static_cast<npy_uint64>(low) - static_cast<npy_uint64>(min);
-            windowed = !by_runs && sample == COUNT_SAMPLE_SIZE
-                       && in_count_window(static_cast<npy_uint64>(high)
-                                          - static_cast<npy_uint64>(low));
         }
-        npy_intp start = 0;
         try {
-            if constexpr (counting) {
-                if (windowed) {
-                    start = count_in_window<T, Count>(idata, istride, isize, &table_min,
-                                                      window, num_values, table,
-                                                      want.index ? &first : NULL);
-                }
-            }
-            if (table.empty()) {
-                table.resize(num_values, 0);
-                if (want.index) {
-                    first.resize(num_values);
-                }
+            table.resize(num_values, 0);
+            if (want.index) {
+                first.resize(num_values);
             }
         }
         catch (const std::bad_alloc &) {
@@ -626,8 +491,8 @@ unique_with_table(PyArrayObject *self, T min, npy_uint64 num_values, unique_want
         }
         npy_uint64 run_offset = num_values;
         npy_intp run_start = 0;
-        char *data = idata + start * istride;
-        for (npy_intp i = start; i < isize; i++, data += istride) {
+        char *data = idata;
+        for (npy_intp i = 0; i < isize; i++, data += istride) {
             T value = load_value<T>(data);
             npy_uint64 offset = static_cast<npy_uint64>(value) - static_cast<npy_uint64>(min);
             if (offset >= num_values) {
@@ -639,7 +504,13 @@ unique_with_table(PyArrayObject *self, T min, npy_uint64 num_values, unique_want
                     if (want.index && table[offset] == 0) {
                         first[offset] = i;
                     }
-                    table[offset]++;
+                    if (want.counts) {
+                        table[offset]++;
+                    }
+                    else {
+                        // an increment waits for the last one of the same entry
+                        table[offset] = 1;
+                    }
                 }
                 else if (offset != run_offset) {
                     if (run_offset < num_values) {
@@ -672,7 +543,7 @@ unique_with_table(PyArrayObject *self, T min, npy_uint64 num_values, unique_want
             if (table[i] == 0) {
                 continue;
             }
-            T value = static_cast<T>(table_min + static_cast<npy_intp>(i));
+            T value = static_cast<T>(min + static_cast<npy_intp>(i));
             std::memcpy(odata + k * sizeof(T), &value, sizeof(T));
             if (index != NULL) {
                 index[k] = first[i];
@@ -691,7 +562,7 @@ unique_with_table(PyArrayObject *self, T min, npy_uint64 num_values, unique_want
             for (npy_intp i = 0; i < isize; i++, data += istride) {
                 T value = load_value<T>(data);
                 npy_uint64 offset = static_cast<npy_uint64>(value)
-                                    - static_cast<npy_uint64>(table_min);
+                                    - static_cast<npy_uint64>(min);
                 inverse[i] = offset < table.size() ? table[offset] : 0;
             }
         }
@@ -855,7 +726,7 @@ template <typename T, typename Keys>
 static inline const sort_rules &
 rules_for()
 {
-    return SORT_RULES[Keys::simd_sorted ? sort_kernel_for(sizeof(T)) : NO_KERNEL];
+    return SORT_RULES[Keys::simd_sorted ? npy_sort_kernel_for(sizeof(T)) : NPY_SORT_KERNEL_SCALAR];
 }
 
 // HyperLogLog (Flajolet et al., 2007): estimates the number of distinct keys
@@ -1091,7 +962,7 @@ unique_few(PyArrayObject *self, unique_wanted want, npy_bool equal_nan, PyObject
 
 template <typename T, typename Index, size_t N, typename Keys>
 static PyObject*
-unique_numeric_with_index(PyArrayObject *self, npy_bool equal_nan, bool may_give_up)
+unique_numeric_with_index(PyArrayObject *self, npy_bool equal_nan, bool give_up)
 {
     // Keep repeated NaNs outside the set when each must occur in the result.
     static_assert(N > 0 && N <= sizeof(T));
@@ -1100,10 +971,8 @@ unique_numeric_with_index(PyArrayObject *self, npy_bool equal_nan, bool may_give
     hashset.reserve(exact_set_size(PyArray_SIZE(self)));
     Keys keys;
     std::vector<T> nans;
-    const sort_rules &rules = rules_for<T, Keys>();
-    give_up_rule rule = sizeof(T) <= 4 ? rules.values_4_bytes : rules.values_8_bytes;
-    size_t limit = may_give_up ? rule.limit(PyArray_SIZE(self))
-                               : std::numeric_limits<size_t>::max();
+    give_up_rule rule = give_up ? rules_for<T, Keys>().sort : NEVER_GIVE_UP;
+    size_t limit = rule.limit(PyArray_SIZE(self));
     bool done;
     {
         np::raii::SaveThreadState save_thread_state{};
@@ -1143,8 +1012,7 @@ unique_numeric_with_index(PyArrayObject *self, npy_bool equal_nan, bool may_give
 
 template <typename T, size_t N = sizeof(T), typename Keys = keys_for<T>>
 static PyObject*
-unique_numeric(PyArrayObject *self, npy_bool equal_nan, bool give_up, bool sort,
-               bool *is_sorted)
+unique_numeric(PyArrayObject *self, npy_bool equal_nan, bool give_up, bool *is_sorted)
 {
     if constexpr (std::is_integral_v<T> && N == sizeof(T)) {
         T min;
@@ -1163,29 +1031,26 @@ unique_numeric(PyArrayObject *self, npy_bool equal_nan, bool give_up, bool sort,
             return result;
         }
     }
-    bool may_give_up = give_up && (sort || rules_for<T, Keys>().unsorted_gives_up);
     return with_index(self, [&](auto index) {
-        return unique_numeric_with_index<T, decltype(index), N, Keys>(self, equal_nan,
-                                                                      may_give_up);
+        return unique_numeric_with_index<T, decltype(index), N, Keys>(self, equal_nan, give_up);
     });
 }
 
 template <typename T, typename Keys>
 static bool
-unique_all_sorted(PyArrayObject *self, unique_wanted want, PyObject **result, bool *nearly_sorted)
+unique_all_sorted(PyArrayObject *self, unique_wanted want, PyObject **result)
 {
-    // NaNs go to the hash or sort path. A few descents favor stable argsort.
+    // NaNs go to the hash or sort path.
     npy_intp isize = PyArray_SIZE(self);
     char *idata = PyArray_BYTES(self);
     npy_intp istride = PyArray_STRIDES(self)[0];
-    *nearly_sorted = false;
     if (isize == 0) {
         return false;
     }
     auto read = [idata, istride](npy_intp i) {
         return load_value<T>(idata + i * istride);
     };
-    npy_intp osize = 1, descents = 0;
+    npy_intp osize = 1;
 
     {
         np::raii::SaveThreadState save_thread_state{};
@@ -1196,18 +1061,12 @@ unique_all_sorted(PyArrayObject *self, unique_wanted want, PyObject **result, bo
         }
         for (npy_intp i = 1; i < isize; i++) {
             T value = read(i);
-            // only return_index tolerates descents
-            if (!(value >= previous)
-                    && (!want.index || ++descents > isize / NEARLY_SORTED_RATIO)) {
+            if (!(value >= previous)) {
                 return false;
             }
             osize += value != previous;
             previous = value;
         }
-    }
-    if (descents > 0) {
-        *nearly_sorted = true;
-        return false;
     }
 
     *result = unique_results{}.finish(self, osize, want, [&](unique_results &out) {
@@ -1253,7 +1112,7 @@ unique_all_sorted(PyArrayObject *self, unique_wanted want, PyObject **result, bo
 
 template <typename T, typename Index, typename Keys>
 static PyObject*
-unique_all_with_index(PyArrayObject *self, unique_wanted want, npy_bool equal_nan)
+unique_all_with_index(PyArrayObject *self, unique_wanted want, npy_bool equal_nan, bool give_up)
 {
     // Insertion positions identify values until the final sort.
     using Key = typename Keys::key_type;
@@ -1268,8 +1127,10 @@ unique_all_with_index(PyArrayObject *self, unique_wanted want, npy_bool equal_na
     // where the NaNs are that equal_nan keeps apart
     std::vector<npy_intp> first, nans;
     const sort_rules &rules = rules_for<T, Keys>();
-    size_t limit = (want.index ? rules.index : want.inverse ? rules.inverse
-                                                             : rules.counts).limit(isize);
+    size_t limit = !give_up ? NEVER_GIVE_UP.limit(isize)
+                   : want.index ? STABLE_ARGSORT_RULE.limit(isize)
+                   : want.inverse ? rules.argsort.limit(isize)
+                   : rules.sort.limit(isize) / COUNTS_LIMIT_DIVISOR;
 
     unique_results res;
     if (want.inverse && (res.inverse = res.empty_intp(isize)) == NULL) {
@@ -1362,43 +1223,35 @@ unique_all_with_index(PyArrayObject *self, unique_wanted want, npy_bool equal_na
 
 template <typename T, typename Keys = keys_for<T>>
 static PyObject*
-unique_numeric_all(PyArrayObject *self, unique_wanted want, npy_bool equal_nan)
+unique_numeric_all(PyArrayObject *self, unique_wanted want, npy_bool equal_nan, bool give_up)
 {
     PyObject *result;
-    bool nearly_sorted;
-    if (unique_all_sorted<T, Keys>(self, want, &result, &nearly_sorted)) {
+    if (unique_all_sorted<T, Keys>(self, want, &result)) {
         return result;
     }
-    const sort_rules &rules = rules_for<T, Keys>();
-    bool sort_counts = !rules.hash_counts_of_4_bytes && sizeof(T) == 4
-                       && !want.index && !want.inverse;
-    if constexpr (std::is_integral_v<T>) {
-        T min;
-        npy_uint64 num_values;
-        // counts that would go to sorting only get a dense table
-        npy_uint64 table_limit = sort_counts
-            ? std::min(static_cast<npy_uint64>(PyArray_SIZE(self)) / 2, rules.results_table_limit)
-            : rules.results_table_limit;
-        npy_uint64 min_size = sizeof(T) == 2 ? table_min_size_16_bits(want) : 1;
-        if (integer_table_range<T>(self, &min, &num_values, min_size)
-                && num_values <= table_limit && !Keys::is_nan(min)
-                && unique_with_table<T, npy_intp, Keys>(self, min, num_values, want, &result)) {
-            return result;
-        }
-    }
+    // before the table, which counts a few values in no order slowly: its
+    // increments of one entry wait on each other
     if constexpr (sizeof(T) >= 4) {
         if (!want.index && !want.inverse
                 && unique_few<T, Keys>(self, want, equal_nan, &result)) {
             return result;
         }
     }
-    // The stable sort behind return_index is quick on a nearly sorted array,
-    // and hashing does not beat the sorts of 16 bit integers.
-    if (sizeof(T) <= 2 || sort_counts || (nearly_sorted && want.index)) {
+    if constexpr (std::is_integral_v<T>) {
+        T min;
+        npy_uint64 num_values;
+        npy_uint64 min_size = sizeof(T) == 2 ? TABLE_MIN_SIZE_16_BITS : 1;
+        if (integer_table_range<T>(self, &min, &num_values, min_size) && !Keys::is_nan(min)
+                && unique_with_table<T, npy_intp, Keys>(self, min, num_values, want, &result)) {
+            return result;
+        }
+    }
+    // hashing does not beat the sorts of 16 bit integers
+    if (give_up && sizeof(T) <= 2) {
         return Py_NewRef(Py_NotImplemented);
     }
     return with_index(self, [&](auto index) {
-        return unique_all_with_index<T, decltype(index), Keys>(self, want, equal_nan);
+        return unique_all_with_index<T, decltype(index), Keys>(self, want, equal_nan, give_up);
     });
 }
 
@@ -1412,13 +1265,13 @@ struct entry_results {
     size_t limit = 0;
 
     bool
-    init(npy_intp isize)
+    init(npy_intp isize, bool give_up)
     {
         if (want.inverse && (res.inverse = res.empty_intp(isize)) == NULL) {
             return false;
         }
         inverse = res.data(res.inverse);
-        limit = PLAIN_SORT_RULE.limit(isize);
+        limit = (give_up ? SORT_RULES[NPY_SORT_KERNEL_SCALAR].sort : NEVER_GIVE_UP).limit(isize);
         return true;
     }
 
@@ -1479,7 +1332,7 @@ struct entry_results {
 
 template <typename Index>
 static PyObject*
-unique_string_with_index(PyArrayObject *self, unique_wanted want)
+unique_string_with_index(PyArrayObject *self, unique_wanted want, bool give_up = true)
 {
     /*
      * Returns a new NumPy array containing the unique values of the input
@@ -1503,7 +1356,7 @@ unique_string_with_index(PyArrayObject *self, unique_wanted want)
     set_type hashset(std::min(isize, HASH_TABLE_INITIAL_BUCKETS),
                      mixed_hash<decltype(hash)>{hash}, equal);
     entry_results results{want};
-    if (want.any() && !results.init(isize)) {
+    if (want.any() && !results.init(isize, give_up)) {
         return NULL;
     }
     bool done = true;
@@ -1550,37 +1403,38 @@ unique_string_with_index(PyArrayObject *self, unique_wanted want)
 }
 
 static PyObject*
-unique_string_all(PyArrayObject *self, unique_wanted want, npy_bool NPY_UNUSED(equal_nan))
+unique_string_all(PyArrayObject *self, unique_wanted want, npy_bool NPY_UNUSED(equal_nan),
+                  bool give_up)
 {
     return with_index(self, [&](auto index) {
-        return unique_string_with_index<decltype(index)>(self, want);
+        return unique_string_with_index<decltype(index)>(self, want, give_up);
     });
 }
 
 static PyObject*
 unique_string(PyArrayObject *self, npy_bool equal_nan, bool NPY_UNUSED(give_up),
-              bool NPY_UNUSED(sort), bool *NPY_UNUSED(is_sorted))
+              bool *NPY_UNUSED(is_sorted))
 {
     // Strings of at most 8 bytes are hashed as integers, which order
     // differently, so the result is never marked as sorted.
     bool unused;
     switch (PyArray_ITEMSIZE(self)) {
         case 1:
-            return unique_numeric<npy_uint8>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint8>(self, equal_nan, false, &unused);
         case 2:
-            return unique_numeric<npy_uint16>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint16>(self, equal_nan, false, &unused);
         case 3:
-            return unique_numeric<npy_uint32, 3>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint32, 3>(self, equal_nan, false, &unused);
         case 4:
-            return unique_numeric<npy_uint32>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint32>(self, equal_nan, false, &unused);
         case 5:
-            return unique_numeric<npy_uint64, 5>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint64, 5>(self, equal_nan, false, &unused);
         case 6:
-            return unique_numeric<npy_uint64, 6>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint64, 6>(self, equal_nan, false, &unused);
         case 7:
-            return unique_numeric<npy_uint64, 7>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint64, 7>(self, equal_nan, false, &unused);
         case 8:
-            return unique_numeric<npy_uint64>(self, equal_nan, false, false, &unused);
+            return unique_numeric<npy_uint64>(self, equal_nan, false, &unused);
     }
     return with_index(self, [&](auto index) {
         return unique_string_with_index<decltype(index)>(self, {});
@@ -1589,7 +1443,8 @@ unique_string(PyArrayObject *self, npy_bool equal_nan, bool NPY_UNUSED(give_up),
 
 template <typename Index>
 static PyObject*
-unique_vstring_with_index(PyArrayObject *self, npy_bool equal_nan, unique_wanted want)
+unique_vstring_with_index(PyArrayObject *self, npy_bool equal_nan, unique_wanted want,
+                          bool give_up = true)
 {
     /*
      * Returns a new NumPy array containing the unique values of the input array.
@@ -1650,7 +1505,7 @@ unique_vstring_with_index(PyArrayObject *self, npy_bool equal_nan, unique_wanted
                                         decltype(hash), decltype(equal)>;
     set_type hashset(std::min(isize, HASH_TABLE_INITIAL_BUCKETS), hash, equal);
     entry_results results{want};
-    if (want.any() && !results.init(isize)) {
+    if (want.any() && !results.init(isize, give_up)) {
         return NULL;
     }
     // sorting raises for a null that is neither a string nor like NaN
@@ -1724,16 +1579,16 @@ unique_vstring_with_index(PyArrayObject *self, npy_bool equal_nan, unique_wanted
 }
 
 static PyObject*
-unique_vstring_all(PyArrayObject *self, unique_wanted want, npy_bool equal_nan)
+unique_vstring_all(PyArrayObject *self, unique_wanted want, npy_bool equal_nan, bool give_up)
 {
     return with_index(self, [&](auto index) {
-        return unique_vstring_with_index<decltype(index)>(self, equal_nan, want);
+        return unique_vstring_with_index<decltype(index)>(self, equal_nan, want, give_up);
     });
 }
 
 static PyObject*
 unique_vstring(PyArrayObject *self, npy_bool equal_nan, bool NPY_UNUSED(give_up),
-               bool NPY_UNUSED(sort), bool *NPY_UNUSED(is_sorted))
+               bool *NPY_UNUSED(is_sorted))
 {
     return with_index(self, [&](auto index) {
         return unique_vstring_with_index<decltype(index)>(self, equal_nan, {});
@@ -1741,8 +1596,8 @@ unique_vstring(PyArrayObject *self, npy_bool equal_nan, bool NPY_UNUSED(give_up)
 }
 
 struct unique_kernels {
-    PyObject *(*values)(PyArrayObject *, npy_bool, bool, bool, bool *);
-    PyObject *(*all)(PyArrayObject *, unique_wanted, npy_bool) = nullptr;
+    PyObject *(*values)(PyArrayObject *, npy_bool, bool, bool *);
+    PyObject *(*all)(PyArrayObject *, unique_wanted, npy_bool, bool) = nullptr;
 };
 
 template <typename T>
@@ -1786,7 +1641,7 @@ kernels_for(int typenum)
  *
  * @param arr NumPy array to find the unique values of.
  * @param sorted Whether to sort the unique values.
- * @param give_up Whether the values alone may be left to sorting.
+ * @param give_up Whether an array that is better sorted may be left to sorting.
  * @param return_index, return_inverse, return_counts Which optional results
  * of np.unique to return.
  * @return Base-class NumPy array with unique values, or with any optional
@@ -1826,11 +1681,11 @@ array__unique_hash(PyObject *NPY_UNUSED(module),
             result = Py_NewRef(Py_NotImplemented);
         }
         else if (want.any() && kernels.all) {
-            result = kernels.all(arr, want, equal_nan);
+            result = kernels.all(arr, want, equal_nan, give_up);
         }
         else if (!want.any() && kernels.values) {
             bool is_sorted = false;
-            result = kernels.values(arr, equal_nan, give_up, sort, &is_sorted);
+            result = kernels.values(arr, equal_nan, give_up, &is_sorted);
             if (sort && !is_sorted && result != NULL && result != Py_NotImplemented
                     && PyArray_Sort(reinterpret_cast<PyArrayObject *>(result),
                                     0, NPY_QUICKSORT) < 0) {

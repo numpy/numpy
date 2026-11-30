@@ -1321,6 +1321,7 @@ src_multiarray = multiarray_gen_headers + [
   'src/npysort/timsort_generic.cpp',
   'src/npysort/heapsort.cpp',
   'src/npysort/npysort_methods.cpp',
+  'src/npysort/sort_kernel.cpp',
   'src/common/npy_partition.h',
   'src/npysort/selection_methods.cpp',
   'src/common/npy_binsearch.h',
