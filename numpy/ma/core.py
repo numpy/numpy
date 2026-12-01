@@ -4827,9 +4827,9 @@ class MaskedArray(ndarray):
             Determines whether the array data should be viewed as in C
             (row-major) or FORTRAN (column-major) order.
         copy : bool, optional
-            If ``True``, the data and mask are copied. If ``None``, a copy
-            is made only if required by ``order``. If ``False``, a
-            ``ValueError`` is raised if a copy cannot be avoided.
+            If ``True``, then the data and mask are copied. If ``None``,
+            a copy will only be made if it’s required by ``order``.
+            For ``False`` it raises a ``ValueError`` if a copy cannot be avoided.
             Default: ``None``.
 
         Returns
