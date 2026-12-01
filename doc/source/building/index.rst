@@ -106,6 +106,20 @@ your system.
         advantage that new dependencies or updates to required versions are
         handled by the package managers.
 
+      .. tab-item:: SLES/openSUSE
+
+        To install NumPy build requirements, you can do::
+
+          sudo zypper install gcc gcc-c++ gcc-fortran openblas-devel lapack-devel pkg-config python3-pip python3-devel
+
+        Alternatively, with the source repository enabled, you can do::
+
+          sudo zypper source-install --build-deps-only python-numpy
+
+        This command installs whatever is needed to build NumPy, with the
+        advantage that new dependencies or updates to required versions are
+        handled by the package managers.
+
       .. tab-item:: Arch
 
         To install NumPy build requirements, you can do::
