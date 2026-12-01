@@ -7792,8 +7792,9 @@ def reshape(a, new_shape, order='C'):
     Returns an array containing the same data with a new shape.
 
     Refer to `MaskedArray.reshape` for full documentation.
-    The `MaskedArray.reshape` method additionally accepts a ``copy``
-    argument to control whether a copy is made.
+    This function returns a view if possible; otherwise, a copy is made
+    as required by ``order``. The `MaskedArray.reshape` method additionally
+    accepts a ``copy`` argument to control whether a copy is made.
 
     See Also
     --------
