@@ -9323,7 +9323,7 @@ class TestDotFamilyFallback:
         assert name == "vecdot" and inputs[0].shape == (6,)
         assert kwargs == {"dtype": type(x.dtype), "order": "C"}
 
-        out = q(np.empty((2, 4))).view(Override)
+        out = q(np.zeros((2, 4))).view(Override)
         name, _, kwargs = np.dot(x, y, out)
         assert name == "matmul" and kwargs["out"][0] is out
         assert kwargs["dtype"] is type(x.dtype)
