@@ -1825,6 +1825,9 @@ PyArray_DescrConverter(PyObject *obj, PyArray_Descr **at)
     return (*at) ? NPY_SUCCEED : NPY_FAIL;
 }
 
+static PyArray_Descr *_legacy_convert_from_str(char const* type, PyObject *obj, int align, int len);
+static PyArray_Descr *_parse_user_dtype(PyObject *obj);
+
 /** Convert a bytestring specification into a dtype */
 static PyArray_Descr *
 _convert_from_str(PyObject *obj, int align)
@@ -1845,6 +1848,30 @@ _convert_from_str(PyObject *obj, int align)
     if (_check_for_commastring(type, len)) {
         return _convert_from_commastring(obj, align);
     }
+
+    PyArray_Descr* ret = NULL;
+    ret = _legacy_convert_from_str(type, obj, align, len);
+    if(ret != NULL){
+        return ret;
+    }
+
+    if (PyErr_Occurred()) {
+        return NULL;
+    }
+
+    ret = _parse_user_dtype(obj);
+    if (ret != NULL) {
+        return ret;
+    }
+
+fail:
+    PyErr_Format(PyExc_TypeError, "data type %R not understood", obj);
+    return NULL;
+
+}
+static PyArray_Descr *
+_legacy_convert_from_str(char const* type, PyObject *obj, int align, int len)
+{
 
     /* Process the endian character. '|' is replaced by '='*/
     char endian = '=';
@@ -2019,8 +2046,42 @@ _convert_from_str(PyObject *obj, int align)
     return ret;
 
 fail:
-    PyErr_Format(PyExc_TypeError, "data type %R not understood", obj);
     return NULL;
+
+}
+
+
+PyArray_Descr *_parse_user_dtype(PyObject *obj)
+{
+    PyObject *key, *value;
+    Py_ssize_t pos = 0;
+    PyArray_Descr *recognized_descr = NULL;
+
+    multiarray_umath_state *state = _npy_module_state;
+    
+    while (PyDict_Next(state->global_pytype_to_type_dict, &pos, &key, &value)) {
+
+        if(value == Py_None) {
+            continue;
+        }
+
+        int has_recognized = NPY_DT_has_recognize((PyArray_DTypeMeta *)value);
+        if (!has_recognized) {
+            continue;
+        }
+
+        if (NPY_DT_SLOTS((PyArray_DTypeMeta *)value)->recognize_descr(obj)) {
+            if (recognized_descr != NULL) {
+                PyErr_WarnEx(PyExc_UserWarning,
+                    "Multiple recognized descriptors found, using the first one.", 1);
+                continue;
+            }
+            recognized_descr = NPY_DT_SLOTS((PyArray_DTypeMeta *)value)->parse_string(obj);
+        }
+    }
+
+    return recognized_descr;
+
 }
 
 /** Array Descr Objects for dynamic types **/

@@ -220,6 +220,8 @@ dtypemeta_initialize_struct_from_spec(
     NPY_DT_SLOTS(DType)->get_fill_zero_loop = NULL;
     NPY_DT_SLOTS(DType)->finalize_descr = NULL;
     NPY_DT_SLOTS(DType)->get_constant = default_get_constant;
+    NPY_DT_SLOTS(DType)->parse_string = NULL;
+    NPY_DT_SLOTS(DType)->recognize_descr = NULL;
     NPY_DT_SLOTS(DType)->f = default_funcs;
 
     PyType_Slot *spec_slot = spec->slots;
