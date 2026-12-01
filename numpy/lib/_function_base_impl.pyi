@@ -3720,7 +3720,7 @@ def append(  # noqa: UP047
     arr: _Array[_Shape1T, _AnyScalarT],
     values: _ArrayLike[_AnyScalarT],
     axis: SupportsIndex,
-    dtype: DTypeLike | None = None,
+    dtype: None = None,
 ) -> _Array[_Shape1T, _AnyScalarT]: ...
 @overload  # >=1d ?, axis=<given>
 def append[ShapeT: tuple[int, *tuple[int, ...]]](
