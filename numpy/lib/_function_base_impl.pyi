@@ -3736,7 +3736,7 @@ def append(arr: _Seq2D[_AnyScalarT], values: _Seq2D[_AnyScalarT], axis: Supports
 @overload  # 3d T, axis=<given>
 def append(arr: _Seq3D[_AnyScalarT], values: _Seq3D[_AnyScalarT], axis: SupportsIndex, dtype: None = None) -> Array3D[_AnyScalarT]: ...  # noqa: UP047
 @overload  # ?d T, axis=<given>
-def append(arr: _SeqND[_AnyScalarT], values: _SeqND[_AnyScalarT], axis: SupportsIndex, dtype: DTypeLike | None = None) -> NDArray[_AnyScalarT]: ...  # noqa: UP047
+def append(arr: _SeqND[_AnyScalarT], values: _SeqND[_AnyScalarT], axis: SupportsIndex, dtype: None = None) -> NDArray[_AnyScalarT]: ...  # noqa: UP047
 @overload  # ?d ?, axis=None (default)
 def append(arr: ArrayLike, values: ArrayLike, axis: None = None, dtype: DTypeLike | None = None) -> Array1D[Any]: ...
 @overload  # ?d ?, axis=<given>
