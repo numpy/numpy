@@ -1017,8 +1017,12 @@ string_rfind(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end)
     if (enc == ENCODING::UTF8) {
         return string_find<enc, FAST_RSEARCH>(buf1, buf2, start, end);
     }
-    adjust_offsets(&start, &end, buf1.num_codepoints());
     npy_intp m = buf2.buffer_width();
+    // A trimmed one-byte pattern cannot match padding, but negative bounds
+    // are relative to the unpadded length.
+    size_t length = enc == ENCODING::ASCII && m == 1 && start >= 0 && end >= 0
+            ? buf1.buffer_width() : buf1.num_codepoints();
+    adjust_offsets(&start, &end, length);
     if (end - start < m) {
         return -1;
     }
@@ -1087,6 +1091,11 @@ template <ENCODING enc>
 static inline npy_intp
 string_count(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end)
 {
+    // The byte length is an upper bound on the number of UTF-8 characters.
+    if (enc == ENCODING::UTF8 && start == 0 &&
+            end >= (npy_int64)buf1.buffer_width()) {
+        return buffer_count(buf1, buf2, PY_SSIZE_T_MAX);
+    }
     if (buf2.buffer_width() == 0) {
         adjust_offsets(&start, &end, buf1.num_codepoints());
         return start > end ? 0 : end - start + 1;
