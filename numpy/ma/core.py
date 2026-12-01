@@ -4835,7 +4835,7 @@ class MaskedArray(ndarray):
         -------
         reshaped_array : MaskedArray
             This will be a new view object if possible; otherwise, it will
-            be a copy. 
+            be a copy.
 
         See Also
         --------
