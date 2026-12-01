@@ -4810,7 +4810,7 @@ class MaskedArray(ndarray):
             r._mask = nomask
         return r
 
-    (self, *s, **kwargs):
+    def reshape(self, *s, **kwargs):
         """
         Returns a reshaped masked array without changing its data.
 
