@@ -124,7 +124,7 @@ jobs:
           rm -f /usr/bin/ninja && ln -s /host/usr/bin/ninja /usr/bin/ninja &&
           git config --global --add safe.directory /numpy &&
 
-          uv venv --python 3.12 .venv &&
+          uv venv --python 3.13 .venv &&
           source .venv/bin/activate &&
 
           # Install build requirements, apart from ninja.
@@ -240,7 +240,7 @@ jobs:
               --extra-index-url https://mirrors.loong64.com/pypi/simple \
               --only-binary=":all:" uv &&
           export PATH="/root/.local/bin:$PATH" &&
-          uv venv --python 3.12 .venv &&
+          uv venv --python 3.13 .venv &&
           source .venv/bin/activate &&
 
           # Install build requirements, apart from ninja.
