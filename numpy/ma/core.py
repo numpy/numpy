@@ -4815,7 +4815,7 @@ class MaskedArray(ndarray):
         Returns a reshaped masked array without changing its data.
 
         Returns a masked array containing the same data, but with a new shape.
-        By default, the result is a view if possible; otherwise, a copy is made.
+        The result is a new view object if possible; otherwise, it will be a copy.
 
         Parameters
         ----------
@@ -4827,16 +4827,15 @@ class MaskedArray(ndarray):
             Determines whether the array data should be viewed as in C
             (row-major) or FORTRAN (column-major) order.
         copy : bool, optional
-            If ``True``, then the data and mask are copied. If ``None``,
-            a copy will only be made if it’s required by ``order``.
-            For ``False`` it raises a ``ValueError`` if a copy cannot be avoided.
-            Default: ``None``.
+            If ``True``, the data and mask are copied. If ``None``, a copy will
+            only be made if it's required by ``order``. If ``False``, it raises
+            a ``ValueError`` if a copy cannot be avoided. Default: ``None``.
 
         Returns
         -------
         reshaped_array : MaskedArray
-            The reshaped array. Depending on `copy` and the memory layout,
-            the data and mask may be views or copies of the originals.
+            This will be a new view object if possible; otherwise, it will
+            be a copy. 
 
         See Also
         --------
