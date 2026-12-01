@@ -386,6 +386,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: numpy/numpy-release
+        ref: maintenance/2.6.x
         path: numpy-release
         persist-credentials: false
     - name: Install build and test dependencies from PyPI
