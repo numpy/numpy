@@ -4823,7 +4823,7 @@ class MaskedArray(ndarray):
             The new shape should be compatible with the original shape. If an
             integer is supplied, then the result will be a 1-D array of that
             length.
-        order : {'C', 'F'}, optional
+        order : {'C', 'F', 'A'}, optional
             Determines whether the array data should be viewed as in C
             (row-major) or FORTRAN (column-major) order.
         copy : bool, optional
