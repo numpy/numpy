@@ -3,6 +3,7 @@
 
 #include <Python.h>
 #include <cstddef>
+#include <type_traits>
 #include <wchar.h>
 
 #define NPY_NO_DEPRECATED_API NPY_API_VERSION
@@ -269,6 +270,7 @@ struct call_buffer_member_function;
 
 template <ENCODING enc>
 struct Buffer {
+    using CodeUnit = std::conditional_t<enc == ENCODING::UTF32, npy_ucs4, char>;
     char *buf;
     char *after;
 
@@ -286,25 +288,17 @@ struct Buffer {
     inline size_t
     num_codepoints()
     {
-        Buffer tmp(after, 0);
-        size_t num_codepoints;
-        switch (enc) {
-            case ENCODING::ASCII:
-            case ENCODING::UTF32:
-            {
-                tmp--;
-                while (tmp >= *this && *tmp == '\0') {
-                    tmp--;
-                }
-                num_codepoints = (size_t) (tmp - *this + 1);
-                break;
-            }
-            case ENCODING::UTF8:
-            {
-                num_codepoints_for_utf8_bytes((unsigned char *)buf, &num_codepoints, (size_t)(after - buf));
-            }
+        if (enc == ENCODING::UTF8) {
+            size_t length;
+            num_codepoints_for_utf8_bytes((unsigned char *)buf, &length, after - buf);
+            return length;
         }
-        return num_codepoints;
+        size_t length = buffer_width();
+        const auto *data = reinterpret_cast<const CodeUnit *>(buf);
+        while (length && data[length - 1] == 0) {
+            --length;
+        }
+        return length;
     }
 
     inline size_t
@@ -319,6 +313,25 @@ struct Buffer {
         }
     }
 
+    inline void
+    trim_padding()
+    {
+        if (has_null_padding(enc)) {
+            after = buf + num_codepoints() * sizeof(CodeUnit);
+        }
+    }
+
+    inline void
+    truncate(npy_int64 max_characters)
+    {
+        // The byte length also bounds the number of UTF-8 characters.
+        if (max_characters < (npy_int64)buffer_width()) {
+            Buffer end = *this;
+            end += max_characters;
+            after = end.buf;
+        }
+    }
+
     inline Buffer<enc>&
     operator+=(npy_int64 rhs)
     {
@@ -330,13 +343,28 @@ struct Buffer {
             buf += rhs * (npy_int64)sizeof(npy_ucs4);
             break;
         case ENCODING::UTF8:
-            for (npy_int64 i = 0; i < rhs && buf < after; i++) {
-                buf += num_bytes_for_utf8_character_bounded(
-                        (unsigned char *)buf, (size_t)(after - buf));
-            }
+            advance(rhs);
             break;
         }
         return *this;
+    }
+
+    // Advance by at most n characters, returning the number consumed.
+    inline npy_int64
+    advance(npy_int64 n)
+    {
+        if (enc == ENCODING::UTF8) {
+            npy_int64 consumed = 0;
+            while (consumed < n && buf < after) {
+                buf += num_bytes_for_utf8_character_bounded(
+                        (unsigned char *)buf, (size_t)(after - buf));
+                ++consumed;
+            }
+            return consumed;
+        }
+        npy_int64 consumed = Py_MIN(n, (npy_int64)buffer_width());
+        *this += consumed;
+        return consumed;
     }
 
     inline Buffer<enc>&
@@ -540,18 +568,6 @@ struct Buffer {
     }
 
     inline bool
-    first_character_isspace()
-    {
-        switch (enc) {
-            case ENCODING::ASCII:
-                return NumPyOS_ascii_isspace(**this);
-            case ENCODING::UTF32:
-            case ENCODING::UTF8:
-                return Py_UNICODE_ISSPACE(**this);
-        }
-    }
-
-    inline bool
     isspace()
     {
         return unary_loop<IMPLEMENTED_UNARY_FUNCTIONS::ISSPACE>();
@@ -701,6 +717,133 @@ struct Buffer {
 };
 
 
+static inline void
+adjust_offsets(npy_int64 *start, npy_int64 *end, size_t len);
+
+/* Normalize the slice and advance to start, keeping its absolute character
+ * index for find/rfind and making end relative to start.  For UTF-8, defer
+ * locating end.  False distinguishes an out-of-range start from the valid
+ * empty slice at the end of a string. */
+template <ENCODING enc>
+static inline bool
+prepare_search_slice(Buffer<enc> &buf, npy_int64 &start, npy_int64 &end)
+{
+    if (enc != ENCODING::UTF8) {
+        adjust_offsets(&start, &end, buf.num_codepoints());
+        if (start > end) {
+            return false;
+        }
+        buf.after = (buf + end).buf;
+        buf += start;
+    }
+    else {
+        if (start < 0 || end < 0) {
+            adjust_offsets(&start, &end, buf.num_codepoints());
+        }
+        if (start > end || start > (npy_int64)buf.buffer_width() ||
+                buf.advance(start) != start) {
+            return false;
+        }
+    }
+    end -= start;
+    return true;
+}
+
+
+// Keep fastsearch's prework workspace out of the simple search paths.
+template <typename char_type>
+NPY_NOINLINE npy_intp
+buffer_search_general(char_type *s, npy_intp n, char_type *p, npy_intp m,
+                      npy_intp max_count, int mode)
+{
+    return fastsearch(s, n, p, m, max_count, mode);
+}
+
+
+template <typename char_type>
+static NPY_FINLINE npy_intp
+buffer_search(char_type *s, npy_intp n, char_type *p, npy_intp m,
+              npy_intp max_count, int mode)
+{
+    assert(m > 0);
+    if (n < m) {
+        return -1;
+    }
+    CheckedIndexer<char_type> haystack(s, n);
+    if (m == 1) {
+        if (mode == FAST_SEARCH) {
+            return find_char(haystack, n, *p);
+        }
+        if (mode == FAST_RSEARCH) {
+            return rfind_char(haystack, n, *p);
+        }
+        return countchar(haystack, n, *p, max_count);
+    }
+    if (mode == FAST_RSEARCH) {
+        return default_rfind(haystack, n, CheckedIndexer<char_type>(p, m),
+                             m, max_count, mode);
+    }
+    // Match fastsearch's short-haystack choice without its prework workspace.
+    if (n < 2500) {
+        return default_find(haystack, n, CheckedIndexer<char_type>(p, m),
+                            m, max_count, mode);
+    }
+    return buffer_search_general(s, n, p, m, max_count, mode);
+}
+
+
+// Offsets and lengths are bytes for UTF-8, code units for fixed-width strings.
+// The buffers must have their fixed-width padding removed.
+template <ENCODING enc>
+static NPY_FINLINE npy_intp
+buffer_search(Buffer<enc> buf, Buffer<enc> pattern, npy_intp max_count, int mode)
+{
+    if (enc == ENCODING::UTF32) {
+        return buffer_search((npy_ucs4 *)buf.buf, buf.buffer_width(),
+                             (npy_ucs4 *)pattern.buf, pattern.buffer_width(),
+                             max_count, mode);
+    }
+    return buffer_search(buf.buf, buf.buffer_width(), pattern.buf,
+                         pattern.buffer_width(), max_count, mode);
+}
+
+
+enum class STRIPTYPE {
+    LEFTSTRIP, RIGHTSTRIP, BOTHSTRIP
+};
+
+
+template <ENCODING enc, typename Predicate>
+static inline size_t
+string_strip(Buffer<enc> buf, Buffer<enc> out, STRIPTYPE strip_type,
+             Predicate should_strip)
+{
+    buf.trim_padding();
+    if (strip_type != STRIPTYPE::RIGHTSTRIP) {
+        while (buf.buf < buf.after && should_strip(buf, false)) {
+            ++buf;
+        }
+    }
+    if (strip_type != STRIPTYPE::LEFTSTRIP) {
+        while (buf.buf < buf.after) {
+            Buffer<enc> last(buf.after, 0);
+            --last;
+            if (!should_strip(last, true)) {
+                break;
+            }
+            buf.after = last.buf;
+        }
+    }
+
+    size_t length = buf.buffer_width();
+    buf.buffer_memcpy(out, length);
+    if (has_null_padding(enc)) {
+        out.buffer_fill_with_zeros_after_index(length);
+    }
+    return length;
+}
+
+
 template <IMPLEMENTED_UNARY_FUNCTIONS f, ENCODING enc, typename T>
 struct call_buffer_member_function {
     T operator()(Buffer<enc> buf) {
@@ -759,61 +902,10 @@ operator-(Buffer<enc> lhs, Buffer<enc> rhs)
 
 
 template <ENCODING enc>
-inline Buffer<enc>
-operator-(Buffer<enc> lhs, npy_int64 rhs)
-{
-    switch (enc) {
-        case ENCODING::ASCII:
-            return Buffer<enc>(lhs.buf - rhs, lhs.after - lhs.buf + rhs);
-        case ENCODING::UTF32:
-            return Buffer<enc>(lhs.buf - rhs * (npy_int64)sizeof(npy_ucs4),
-                          lhs.after - lhs.buf + rhs * (npy_int64)sizeof(npy_ucs4));
-        case ENCODING::UTF8:
-            char* buf = lhs.buf;
-            buf = (char *)find_previous_utf8_character((unsigned char *)buf, rhs);
-            return Buffer<enc>(buf, (npy_int64)(lhs.after - buf));
-    }
-
-}
-
-
-template <ENCODING enc>
-inline bool
-operator==(Buffer<enc> lhs, Buffer<enc> rhs)
-{
-    return lhs.buf == rhs.buf;
-}
-
-
-template <ENCODING enc>
-inline bool
-operator!=(Buffer<enc> lhs, Buffer<enc> rhs)
-{
-    return !(rhs == lhs);
-}
-
-
-template <ENCODING enc>
 inline bool
 operator<(Buffer<enc> lhs, Buffer<enc> rhs)
 {
     return lhs.buf < rhs.buf;
-}
-
-
-template <ENCODING enc>
-inline bool
-operator>(Buffer<enc> lhs, Buffer<enc> rhs)
-{
-    return rhs < lhs;
-}
-
-
-template <ENCODING enc>
-inline bool
-operator<=(Buffer<enc> lhs, Buffer<enc> rhs)
-{
-    return !(lhs > rhs);
 }
 
 
@@ -853,97 +945,36 @@ adjust_offsets(npy_int64 *start, npy_int64 *end, size_t len)
     }
 }
 
-template <ENCODING enc>
+template <ENCODING enc, int direction = FAST_SEARCH>
 static inline npy_intp
 string_find(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end)
 {
-    size_t len1 = buf1.num_codepoints();
-    size_t len2 = buf2.num_codepoints();
-
-    adjust_offsets(&start, &end, len1);
-    if (end - start < static_cast<npy_int64>(len2)) {
-        return (npy_intp) -1;
+    if (buf2.buffer_width() == 0) {
+        adjust_offsets(&start, &end, buf1.num_codepoints());
+        if (start > end) {
+            return -1;
+        }
+        return direction == FAST_SEARCH ? start : end;
     }
-    if (len2 == 0) {
-        return (npy_intp) start;
+    if ((enc == ENCODING::UTF8 && buf2.buffer_width() > buf1.buffer_width()) ||
+            !prepare_search_slice(buf1, start, end)) {
+        return -1;
     }
-
-    char *start_loc = NULL;
-    char *end_loc = NULL;
     if (enc == ENCODING::UTF8) {
-        find_start_end_locs(buf1.buf, (buf1.after - buf1.buf), start, end,
-                            &start_loc, &end_loc);
-    }
-    else {
-        start_loc = (buf1 + start).buf;
-        end_loc = (buf1 + end).buf;
+        buf1.truncate(end);
     }
 
-    if (len2 == 1) {
-        npy_intp result;
-        switch (enc) {
-            case ENCODING::UTF8:
-            {
-                if (num_bytes_for_utf8_character((const unsigned char *)buf2.buf) > 1) {
-                    goto multibyte_search;
-                }
-                // fall through to the ASCII case because this is a one-byte character
-            }
-            case ENCODING::ASCII:
-            {
-                char ch = *buf2;
-                CheckedIndexer<char> ind(start_loc, end_loc - start_loc);
-                result = (npy_intp) find_char(ind, end_loc - start_loc, ch);
-                if (enc == ENCODING::UTF8 && result > 0) {
-                    result = utf8_character_index(
-                            start_loc, start_loc - buf1.buf, start, result,
-                            buf1.after - start_loc);
-                }
-                break;
-            }
-            case ENCODING::UTF32:
-            {
-                npy_ucs4 ch = *buf2;
-                CheckedIndexer<npy_ucs4> ind((npy_ucs4 *)(buf1 + start).buf, end-start);
-                result = (npy_intp) find_char(ind, end - start, ch);
-                break;
-            }
-        }
-        if (result == -1) {
-            return (npy_intp) -1;
-        }
-        else {
-            return result + (npy_intp) start;
-        }
+    npy_intp pos = buffer_search(buf1, buf2, -1, direction);
+    if (pos < 0) {
+        return -1;
     }
-
-  multibyte_search:
-
-    npy_intp pos;
-    switch(enc) {
-        case ENCODING::UTF8:
-            pos = fastsearch(start_loc, end_loc - start_loc, buf2.buf,
-                    buf2.after - buf2.buf, -1, FAST_SEARCH);
-            // pos is the byte index, but we need the character index
-            if (pos > 0) {
-                pos = utf8_character_index(start_loc, start_loc - buf1.buf,
-                        start, pos, buf1.after - start_loc);
-            }
-            break;
-        case ENCODING::ASCII:
-            pos = fastsearch(start_loc, end - start, buf2.buf, len2, -1, FAST_SEARCH);
-            break;
-        case ENCODING::UTF32:
-            pos = fastsearch((npy_ucs4 *)start_loc, end - start,
-                             (npy_ucs4 *)buf2.buf, len2, -1, FAST_SEARCH);
-            break;
+    if (enc == ENCODING::UTF8 && pos > 0) {
+        // Only the prefix before a successful match needs a character count.
+        pos = utf8_character_index(buf1.buf, 0, 0, pos, buf1.buffer_width());
     }
-
-    if (pos >= 0) {
-        pos += start;
-    }
-    return pos;
+    return pos + start;
 }
+
 
 /* string_index returns -2 to signify a raised exception */
 template <ENCODING enc>
@@ -958,96 +989,60 @@ string_index(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end)
     return pos;
 }
 
+
+static inline npy_intp
+rfind_byte(char *s, npy_intp n, char ch)
+{
+    constexpr npy_uint64 ones = 0x0101010101010101ULL;
+    npy_uint64 repeated = ones * (unsigned char)ch;
+    while (n >= (npy_intp)sizeof(repeated)) {
+        npy_uint64 word;
+        memcpy(&word, s + n - sizeof(word), sizeof(word));
+        // XOR makes matching bytes zero. Subtracting one from each byte
+        // sets a high bit in a zero byte, irrespective of byte order.
+        word ^= repeated;
+        if ((word - ones) & ~word & (ones << 7)) {
+            break;
+        }
+        n -= sizeof(word);
+    }
+    return rfind_char(CheckedIndexer<char>(s, n), n, ch);
+}
+
+
 template <ENCODING enc>
 static inline npy_intp
 string_rfind(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end)
 {
-    size_t len1 = buf1.num_codepoints();
-    size_t len2 = buf2.num_codepoints();
-
-    adjust_offsets(&start, &end, len1);
-    if (end - start < static_cast<npy_int64>(len2)) {
-        return (npy_intp) -1;
-    }
-
-    if (len2 == 0) {
-        return (npy_intp) end;
-    }
-
-    char *start_loc = NULL;
-    char *end_loc = NULL;
     if (enc == ENCODING::UTF8) {
-        find_start_end_locs(buf1.buf, (buf1.after - buf1.buf), start, end,
-                            &start_loc, &end_loc);
+        return string_find<enc, FAST_RSEARCH>(buf1, buf2, start, end);
     }
-    else {
-        start_loc = (buf1 + start).buf;
-        end_loc = (buf1 + end).buf;
+    adjust_offsets(&start, &end, buf1.num_codepoints());
+    npy_intp m = buf2.buffer_width();
+    if (end - start < m) {
+        return -1;
     }
-
-    if (len2 == 1) {
-        npy_intp result;
-        switch (enc) {
-            case ENCODING::UTF8:
-            {
-                if (num_bytes_for_utf8_character((const unsigned char *)buf2.buf) > 1) {
-                    goto multibyte_search;
-                }
-                // fall through to the ASCII case because this is a one-byte character
-            }
-            case ENCODING::ASCII:
-            {
-                char ch = *buf2;
-                CheckedIndexer<char> ind(start_loc, end_loc - start_loc);
-                result = (npy_intp) rfind_char(ind, end_loc - start_loc, ch);
-                if (enc == ENCODING::UTF8 && result > 0) {
-                    result = utf8_character_index(
-                            start_loc, start_loc - buf1.buf, start, result,
-                            buf1.after - start_loc);
-                }
-                break;
-            }
-            case ENCODING::UTF32:
-            {
-                npy_ucs4 ch = *buf2;
-                CheckedIndexer<npy_ucs4> ind((npy_ucs4 *)(buf1 + start).buf, end - start);
-                result = (npy_intp) rfind_char(ind, end - start, ch);
-                break;
-            }
-        }
-        if (result == -1) {
-            return (npy_intp) -1;
-        }
-        else {
-            return result + (npy_intp) start;
-        }
+    if (m == 0) {
+        return end;
     }
-
-  multibyte_search:
-
-    npy_intp pos;
-    switch (enc) {
-        case ENCODING::UTF8:
-            pos = fastsearch(start_loc, end_loc - start_loc,
-                    buf2.buf, buf2.after - buf2.buf, -1, FAST_RSEARCH);
-            // pos is the byte index, but we need the character index
-            if (pos > 0) {
-                pos = utf8_character_index(start_loc, start_loc - buf1.buf,
-                        start, pos, buf1.after - start_loc);
-            }
-            break;
-        case ENCODING::ASCII:
-            pos = (npy_intp) fastsearch(start_loc, end - start, buf2.buf, len2, -1, FAST_RSEARCH);
-            break;
-        case ENCODING::UTF32:
-            pos = (npy_intp) fastsearch((npy_ucs4 *)start_loc, end - start,
-                                        (npy_ucs4 *)buf2.buf, len2, -1, FAST_RSEARCH);
-            break;
+    using Char = typename Buffer<enc>::CodeUnit;
+    Char *s = reinterpret_cast<Char *>(buf1.buf) + start;
+    Char *p = reinterpret_cast<Char *>(buf2.buf);
+    npy_intp n = end - start;
+    if (enc == ENCODING::ASCII && m == 1) {
+        npy_intp pos = rfind_byte(buf1.buf + start, n, *buf2.buf);
+        return pos < 0 ? -1 : start + pos;
     }
-    if (pos >= 0) {
-        pos += start;
+    // Check the last position before building the reverse search table.
+    npy_intp i = m;
+    while (i > 0 && s[n - m + i - 1] == p[i - 1]) {
+        --i;
     }
-    return pos;
+    if (i == 0) {
+        return end - m;
+    }
+    npy_intp pos = fastsearch(s, n - 1, p, m, -1, FAST_RSEARCH);
+    return pos < 0 ? -1 : pos + start;
 }
 
 
@@ -1065,6 +1060,25 @@ string_rindex(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end
 }
 
 
+// Count at most max_count matches in buffers without fixed-width padding.
+template <ENCODING enc>
+static inline npy_intp
+buffer_count(Buffer<enc> buf, Buffer<enc> pattern, npy_intp max_count)
+{
+    if (max_count == 0) {
+        return 0;
+    }
+    if (pattern.buffer_width() == 0) {
+        if ((size_t)max_count > buf.buffer_width()) {
+            return 1 + buf.num_codepoints();
+        }
+        return 1 + buf.advance(max_count - 1);
+    }
+    npy_intp count = buffer_search(buf, pattern, max_count, FAST_COUNT);
+    return count < 0 ? 0 : count;
+}
+
+
 /*
  * Count the number of occurrences of buf2 in buf1 between
  * start (inclusive) and end (exclusive)
@@ -1073,56 +1087,18 @@ template <ENCODING enc>
 static inline npy_intp
 string_count(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end)
 {
-    // a UTF-8 search over the whole string doesn't need codepoint offsets
-    if (enc == ENCODING::UTF8 && start == 0 && end >= buf1.after - buf1.buf &&
-            buf2.after > buf2.buf) {
-        npy_intp count = fastsearch(buf1.buf, buf1.after - buf1.buf, buf2.buf,
-                                    buf2.after - buf2.buf, PY_SSIZE_T_MAX, FAST_COUNT);
-        return count < 0 ? 0 : count;
+    if (buf2.buffer_width() == 0) {
+        adjust_offsets(&start, &end, buf1.num_codepoints());
+        return start > end ? 0 : end - start + 1;
     }
-    size_t len1 = buf1.num_codepoints();
-    size_t len2 = buf2.num_codepoints();
-
-    adjust_offsets(&start, &end, len1);
-    if (end < start || end - start < static_cast<npy_int64>(len2)) {
-        return (npy_intp) 0;
-    }
-
-    if (len2 == 0) {
-        return (end - start) < PY_SSIZE_T_MAX ? end - start + 1 : PY_SSIZE_T_MAX;
-    }
-
-    char *start_loc = NULL;
-    char *end_loc = NULL;
-    if (enc == ENCODING::UTF8) {
-        find_start_end_locs(buf1.buf, (buf1.after - buf1.buf), start, end,
-                            &start_loc, &end_loc);
-    }
-    else {
-        start_loc = (buf1 + start).buf;
-        end_loc = (buf1 + end).buf;
-    }
-    npy_intp count = 0;
-    switch (enc) {
-        case ENCODING::UTF8:
-            count = fastsearch(start_loc, end_loc - start_loc, buf2.buf,
-                               buf2.after - buf2.buf, PY_SSIZE_T_MAX,
-                               FAST_COUNT);
-            break;
-        case ENCODING::ASCII:
-            count = (npy_intp) fastsearch(start_loc, end - start, buf2.buf, len2,
-                                          PY_SSIZE_T_MAX, FAST_COUNT);
-            break;
-        case ENCODING::UTF32:
-            count = (npy_intp) fastsearch((npy_ucs4 *)start_loc, end - start,
-                                          (npy_ucs4 *)buf2.buf, len2,
-                                          PY_SSIZE_T_MAX, FAST_COUNT);
-            break;
-    }
-    if (count < 0) {
+    if ((enc == ENCODING::UTF8 && buf2.buffer_width() > buf1.buffer_width()) ||
+            !prepare_search_slice(buf1, start, end)) {
         return 0;
     }
-    return count;
+    if (enc == ENCODING::UTF8) {
+        buf1.truncate(end);
+    }
+    return buffer_count(buf1, buf2, PY_SSIZE_T_MAX);
 }
 
 enum class STARTPOSITION {
@@ -1134,6 +1110,42 @@ inline npy_bool
 tailmatch(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end,
           STARTPOSITION direction)
 {
+    if (enc == ENCODING::UTF8) {
+        size_t size2 = buf2.buffer_width();
+        if (size2 > buf1.buffer_width()) {
+            return 0;
+        }
+        if (start < 0 || end < 0) {
+            size_t length = buf1.num_codepoints();
+            adjust_offsets(&start, &end, length);
+            if (start > end || size2 == 0) {
+                return start <= end;
+            }
+            // Each character outside the slice excludes at least one byte.
+            size_t excluded = length - (size_t)(end - start);
+            if (size2 > buf1.buffer_width() - excluded) {
+                return 0;
+            }
+        }
+        if (!prepare_search_slice(buf1, start, end)) {
+            return 0;
+        }
+        if (direction == STARTPOSITION::BACK) {
+            buf1.truncate(end);
+            if (size2 > buf1.buffer_width()) {
+                return 0;
+            }
+            buf1.buf = buf1.after - size2;
+            return !buf1.buffer_memcmp(buf2, size2);
+        }
+
+        if (size2 > buf1.buffer_width() || buf1.buffer_memcmp(buf2, size2) != 0) {
+            return 0;
+        }
+        // Count characters only when the byte length cannot prove it fits.
+        return end >= (npy_int64)size2 || (npy_int64)buf2.num_codepoints() <= end;
+    }
+
     size_t len1 = buf1.num_codepoints();
     size_t len2 = buf2.num_codepoints();
 
@@ -1156,92 +1168,25 @@ tailmatch(Buffer<enc> buf1, Buffer<enc> buf2, npy_int64 start, npy_int64 end,
         offset = start;
     }
 
-    size_t size2 = len2;
-    if (enc == ENCODING::UTF8) {
-        size2 = (buf2.after - buf2.buf);
-    }
-
     Buffer start_buf = (buf1 + offset);
     Buffer end_buf = start_buf + end_sub;
-    if (enc == ENCODING::UTF8) {
-        size_t size1 = (end_buf.buf - start_buf.buf) + end_buf.num_bytes_next_character();
-        if (size1 != size2) {
-            return 0;
-        }
-    }
     if (*start_buf == *buf2 && *end_buf == *(buf2 + end_sub)) {
-        return !start_buf.buffer_memcmp(buf2, size2);
+        return !start_buf.buffer_memcmp(buf2, len2);
     }
 
     return 0;
 }
 
-enum class STRIPTYPE {
-    LEFTSTRIP, RIGHTSTRIP, BOTHSTRIP
-};
-
-
 template <ENCODING enc>
 static inline size_t
 string_lrstrip_whitespace(Buffer<enc> buf, Buffer<enc> out, STRIPTYPE strip_type)
 {
-    size_t len = buf.num_codepoints();
-    if (len == 0) {
-        if (has_null_padding(enc)) {
-            out.buffer_fill_with_zeros_after_index(0);
-        }
-        return 0;
-    }
-
-    size_t new_start = 0;
-
-    size_t num_bytes = (buf.after - buf.buf);
-    Buffer traverse_buf = Buffer<enc>(buf.buf, num_bytes);
-
-    if (strip_type != STRIPTYPE::RIGHTSTRIP) {
-        while (new_start < len) {
-            if (!traverse_buf.first_character_isspace()) {
-                break;
-            }
-            num_bytes -= traverse_buf.num_bytes_next_character();
-            new_start++;
-            traverse_buf++;  // may go one beyond buffer
-        }
-    }
-
-    size_t new_stop = len;  // New stop is a range (beyond last char)
-    if (enc == ENCODING::UTF8) {
-        traverse_buf = Buffer<enc>(buf.after, 0) - 1;
-    }
-    else {
-        traverse_buf = buf + (new_stop - 1);
-    }
-
-    if (strip_type != STRIPTYPE::LEFTSTRIP) {
-        while (new_stop > new_start) {
-            if (!traverse_buf.first_character_isspace() &&
-                    (!has_null_padding(enc) || *traverse_buf != 0)) {
-                break;
-            }
-
-            num_bytes -= traverse_buf.num_bytes_next_character();
-            new_stop--;
-
-            // Do not step to character -1: can't find it's start for utf-8.
-            if (new_stop > 0) {
-                traverse_buf--;
-            }
-        }
-    }
-
-    Buffer offset_buf = buf + new_start;
-    if (!has_null_padding(enc)) {
-        offset_buf.buffer_memcpy(out, num_bytes);
-        return num_bytes;
-    }
-    offset_buf.buffer_memcpy(out, new_stop - new_start);
-    out.buffer_fill_with_zeros_after_index(new_stop - new_start);
-    return new_stop - new_start;
+    return string_strip(buf, out, strip_type, [](Buffer<enc> c, bool right) {
+        // Fixed-width strings treat NULs at the right as padding.
+        npy_ucs4 character = *c;
+        return (right && has_null_padding(enc) && character == 0) ||
+               codepoint_isspace<enc>(character);
+    });
 }
 
 
@@ -1249,185 +1194,27 @@ template <ENCODING enc>
 static inline size_t
 string_lrstrip_chars(Buffer<enc> buf1, Buffer<enc> buf2, Buffer<enc> out, STRIPTYPE strip_type)
 {
-    size_t len1 = buf1.num_codepoints();
-    if (len1 == 0) {
-        if (has_null_padding(enc)) {
-            out.buffer_fill_with_zeros_after_index(0);
-        }
-        return 0;
-    }
-
-    size_t len2 = buf2.num_codepoints();
-    if (len2 == 0) {
-        if (enc == ENCODING::UTF8) {
-            buf1.buffer_memcpy(out, (buf1.after - buf1.buf));
-            return buf1.after - buf1.buf;
-        }
-        buf1.buffer_memcpy(out, len1);
-        out.buffer_fill_with_zeros_after_index(len1);
-        return len1;
-    }
-
-    size_t len2_bytes = (size_t)(buf2.after - buf2.buf);
-
-    size_t new_start = 0;
-
-    size_t num_bytes = (buf1.after - buf1.buf);
-    Buffer traverse_buf = Buffer<enc>(buf1.buf, num_bytes);
-
-    if (strip_type != STRIPTYPE::RIGHTSTRIP) {
-        for (; new_start < len1; traverse_buf++) {
-            Py_ssize_t res = 0;
-            size_t current_point_bytes = traverse_buf.num_bytes_next_character();
-            switch (enc) {
-                case ENCODING::ASCII:
-                {
-                    CheckedIndexer<char> ind(buf2.buf, len2);
-                    res = find_char<char>(ind, len2, *traverse_buf);
-                    break;
-                }
-                case ENCODING::UTF8:
-                {
-                    if (current_point_bytes == 1) {
-                        CheckedIndexer<char> ind(buf2.buf, len2_bytes);
-                        res = find_char<char>(ind, len2_bytes, *traverse_buf);
-                    } else {
-                        res = fastsearch(buf2.buf, buf2.after - buf2.buf,
-                                traverse_buf.buf, current_point_bytes,
-                                -1, FAST_SEARCH);
-                    }
-                    break;
-                }
-                case ENCODING::UTF32:
-                {
-                    CheckedIndexer<npy_ucs4> ind((npy_ucs4 *)buf2.buf, len2);
-                    res = find_char<npy_ucs4>(ind, len2, *traverse_buf);
-                    break;
-                }
-            }
-            if (res < 0) {
-                break;
-            }
-            num_bytes -= traverse_buf.num_bytes_next_character();
-            new_start++;
-        }
-    }
-
-    size_t new_stop = len1;  // New stop is a range (beyond last char)
-    if (enc == ENCODING::UTF8) {
-        traverse_buf = Buffer<enc>(buf1.after, 0) - 1;
-    }
-    else {
-        traverse_buf = buf1 + (new_stop - 1);
-    }
-
-    if (strip_type != STRIPTYPE::LEFTSTRIP) {
-        while (new_stop > new_start) {
-            size_t current_point_bytes = traverse_buf.num_bytes_next_character();
-            Py_ssize_t res = 0;
-            switch (enc) {
-                case ENCODING::ASCII:
-                {
-                    CheckedIndexer<char> ind(buf2.buf, len2);
-                    res = find_char<char>(ind, len2, *traverse_buf);
-                    break;
-                }
-                case ENCODING::UTF8:
-                {
-                    if (current_point_bytes == 1) {
-                        CheckedIndexer<char> ind(buf2.buf, len2_bytes);
-                        res = find_char<char>(ind, len2_bytes, *traverse_buf);
-                    } else {
-                        res = fastsearch(buf2.buf, buf2.after - buf2.buf,
-                                traverse_buf.buf, current_point_bytes,
-                                -1, FAST_RSEARCH);
-                    }
-                    break;
-                }
-                case ENCODING::UTF32:
-                {
-                    CheckedIndexer<npy_ucs4> ind((npy_ucs4 *)buf2.buf, len2);
-                    res = find_char<npy_ucs4>(ind, len2, *traverse_buf);
-                    break;
-                }
-            }
-            if (res < 0) {
-                break;
-            }
-            num_bytes -= current_point_bytes;;
-            new_stop--;
-            // Do not step to character -1: can't find it's start for utf-8.
-            if (new_stop > 0) {
-                traverse_buf--;
-            }
-        }
-    }
-
-    Buffer offset_buf = buf1 + new_start;
-    if (!has_null_padding(enc)) {
-        offset_buf.buffer_memcpy(out, num_bytes);
-        return num_bytes;
-    }
-    offset_buf.buffer_memcpy(out, new_stop - new_start);
-    out.buffer_fill_with_zeros_after_index(new_stop - new_start);
-    return new_stop - new_start;
+    buf2.trim_padding();
+    return string_strip(buf1, out, strip_type, [buf2](Buffer<enc> c, bool right) {
+        c.after = (c + 1).buf;
+        return buffer_search(buf2, c, -1,
+                             enc == ENCODING::UTF8 && right ?
+                             FAST_RSEARCH : FAST_SEARCH) >= 0;
+    });
 }
-
-template <typename char_type>
-static inline npy_intp
-findslice_for_replace(CheckedIndexer<char_type> buf1, npy_intp len1,
-                      CheckedIndexer<char_type> buf2, npy_intp len2)
-{
-    if (len2 == 0) {
-        return 0;
-    }
-    if (len2 == 1) {
-        return (npy_intp) find_char(buf1, len1, *buf2);
-    }
-    return (npy_intp) fastsearch(buf1.buffer, len1, buf2.buffer, len2,
-            -1, FAST_SEARCH);
-}
-
 
 template <ENCODING enc>
 static inline size_t
 string_replace(Buffer<enc> buf1, Buffer<enc> buf2, Buffer<enc> buf3, npy_int64 count,
                Buffer<enc> out)
 {
-    size_t len1 = buf1.num_codepoints();
-    size_t len2 = buf2.num_codepoints();
-    size_t len3 = buf3.num_codepoints();
-    char *start;
-    size_t length = len1;
-    if (!has_null_padding(enc)) {
-        start = buf1.after;
-        length = 0;
-    }
-    else if (enc == ENCODING::UTF32) {
-        start = buf1.buf + sizeof(npy_ucs4) * len1;
-    }
-    else {
-        start = buf1.buf + len1;
-    }
-
-    Buffer<enc> end1(start, length);
-    size_t span2, span3;
-
-    switch(enc) {
-        case ENCODING::ASCII:
-        case ENCODING::UTF32:
-        {
-            span2 = len2;
-            span3 = len3;
-            break;
-        }
-        case ENCODING::UTF8:
-        {
-            span2 = buf2.after - buf2.buf;
-            span3 = buf3.after - buf3.buf;
-            break;
-        }
-    }
+    buf1.trim_padding();
+    buf2.trim_padding();
+    buf3.trim_padding();
+    size_t len1 = buf1.buffer_width();
+    size_t len2 = buf2.buffer_width();
+    size_t len3 = buf3.buffer_width();
+    Buffer<enc> end1(buf1.after, 0);
 
     size_t ret = 0;
 
@@ -1442,24 +1229,7 @@ string_replace(Buffer<enc> buf1, Buffer<enc> buf2, Buffer<enc> buf3, npy_int64 c
 
     if (len2 > 0) {
         for (npy_int64 time = 0; time < count; time++) {
-            npy_intp pos;
-            switch (enc) {
-                case ENCODING::ASCII:
-                case ENCODING::UTF8:
-                {
-                    CheckedIndexer<char> ind1(buf1.buf, end1 - buf1);
-                    CheckedIndexer<char> ind2(buf2.buf, span2);
-                    pos = findslice_for_replace(ind1, end1 - buf1, ind2, span2);
-                    break;
-                }
-                case ENCODING::UTF32:
-                {
-                    CheckedIndexer<npy_ucs4> ind1((npy_ucs4 *)buf1.buf, end1 - buf1);
-                    CheckedIndexer<npy_ucs4> ind2((npy_ucs4 *)buf2.buf, span2);
-                    pos = findslice_for_replace(ind1, end1 - buf1, ind2, span2);
-                    break;
-                }
-            }
+            npy_intp pos = buffer_search(buf1, buf2, -1, FAST_SEARCH);
             if (pos < 0) {
                 break;
             }
@@ -1469,19 +1239,28 @@ string_replace(Buffer<enc> buf1, Buffer<enc> buf2, Buffer<enc> buf3, npy_int64 c
             out.advance_chars_or_bytes(pos);
             buf1.advance_chars_or_bytes(pos);
 
-            buf3.buffer_memcpy(out, span3);
-            ret += span3;
-            out.advance_chars_or_bytes(span3);
-            buf1.advance_chars_or_bytes(span2);
+            buf3.buffer_memcpy(out, len3);
+            ret += len3;
+            out.advance_chars_or_bytes(len3);
+            buf1.advance_chars_or_bytes(len2);
         }
     }
     else {  // If match string empty, interleave.
+        // For fixed-width strings the trimmed width gives the insertion limit.
+        if (has_null_padding(enc) && count - 1 > (npy_int64)len1) {
+            count = (npy_int64)len1 + 1;
+        }
         while (count > 0) {
-            buf3.buffer_memcpy(out, span3);
-            ret += span3;
-            out.advance_chars_or_bytes(span3);
+            if (has_null_padding(enc) && len3 == 1) {
+                buf3.buffer_memcpy(out, 1);
+            }
+            else {
+                buf3.buffer_memcpy(out, len3);
+            }
+            ret += len3;
+            out.advance_chars_or_bytes(len3);
 
-            if (--count <= 0) {
+            if (--count <= 0 || (enc == ENCODING::UTF8 && buf1.buf == buf1.after)) {
                 break;
             }
 
