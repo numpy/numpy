@@ -9189,6 +9189,9 @@ class TestDotFamilyFallback:
         assert_raises_regex(ValueError, "function not available",
                             np.vdot, s, s)
 
+    @pytest.mark.thread_unsafe(
+        reason="crashes when GIL disabled, dtype setup is thread-unsafe",
+    )
     def test_legacy_user_dtype_unchanged(self):
         class mytype:
             pass
