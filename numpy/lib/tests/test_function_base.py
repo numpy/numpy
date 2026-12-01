@@ -541,6 +541,17 @@ class TestAverage:
         a = np.array([Fraction(1, 5), Fraction(3, 5)])
         assert_equal(np.average(a), Fraction(2, 5))
 
+    def test_returned_object_dtype(self):
+        a = np.array([[1, 2], [3, 4]], dtype=object)
+        avg, scl = np.average(a, axis=1, returned=True)
+        assert_array_equal(avg, [1.5, 3.5])
+        assert_array_equal(scl, [2, 2])
+        assert avg.dtype == object
+        assert scl.dtype == object
+        avg, scl = np.average(a[0], weights=[1, 3], returned=True)
+        assert_equal(avg, 1.75)
+        assert_equal(scl, 4)
+
 
 class TestSelect:
     choices = [np.array([1, 2, 3]),
