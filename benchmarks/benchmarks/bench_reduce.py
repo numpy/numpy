@@ -25,6 +25,26 @@ class AddReduceSeparate(Benchmark):
         np.add.reduce(self.a, axis=axis)
 
 
+class Accumulate(Benchmark):
+    params = [['add', 'subtract', 'multiply'],
+              ['int32', 'int64', 'float32', 'float64']]
+    param_names = ['ufunc', 'dtype']
+
+    def setup(self, ufunc, dtype):
+        self.ufunc = getattr(np, ufunc)
+        self.a1 = np.ones(10**6, dtype=dtype)
+        self.a2 = np.ones((1000, 1000), dtype=dtype)
+
+    def time_accumulate_1d(self, ufunc, dtype):
+        self.ufunc.accumulate(self.a1)
+
+    def time_accumulate_axis_0(self, ufunc, dtype):
+        self.ufunc.accumulate(self.a2, axis=0)
+
+    def time_accumulate_axis_1(self, ufunc, dtype):
+        self.ufunc.accumulate(self.a2, axis=1)
+
+
 class AnyAll(Benchmark):
     def setup(self):
         # avoid np.zeros's lazy allocation that would
