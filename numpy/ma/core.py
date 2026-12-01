@@ -7791,9 +7791,9 @@ def reshape(a, new_shape, order='C'):
     """
     Returns an array containing the same data with a new shape.
 
-    Refer to `MaskedArray.reshape` for full documentation,
-    except that this function does not accept the ``copy`` argument.
-    Use `MaskedArray.reshape` when this argument is needed.
+    Refer to `MaskedArray.reshape` for full documentation.
+    The `MaskedArray.reshape` method additionally accepts a ``copy``
+    argument to control whether a copy is made.
 
     See Also
     --------
