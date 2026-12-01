@@ -641,6 +641,47 @@ PyArray_Round(PyArrayObject *a, int decimals, PyArrayObject *out)
         return arr;
     }
     /* do the most common case first */
+    /* Exact integer path for rounding to tens and higher powers of ten. */
+    if (decimals < 0 && PyArray_ISINTEGER(a) &&
+            (!out || PyArray_TYPE(out) == PyArray_TYPE(a))) {
+        PyArrayObject *result = (PyArrayObject *)PyArray_NewCopy(a, NPY_KEEPORDER);
+        if (result == NULL) {
+            return NULL;
+        }
+        PyArrayIterObject *it = (PyArrayIterObject *)PyArray_IterNew((PyObject *)result);
+        if (it == NULL) {
+            Py_DECREF(result);
+            return NULL;
+        }
+        while (PyArray_ITER_NOTDONE(it)) {
+            char *ptr = PyArray_ITER_DATA(it);
+            PyObject *scalar = PyArray_GETITEM(result, ptr);
+            PyObject *value = scalar == NULL ? NULL : PyNumber_Index(scalar);
+            Py_XDECREF(scalar);
+            PyObject *rounded = value == NULL ? NULL :
+                PyObject_CallMethod(value, "__round__", "i", decimals < -20 ? -20 : decimals);
+            Py_XDECREF(value);
+            int status = rounded == NULL ? -1 : PyArray_SETITEM(result, ptr, rounded);
+            Py_XDECREF(rounded);
+            if (status < 0) {
+                Py_DECREF(it);
+                Py_DECREF(result);
+                return NULL;
+            }
+            PyArray_ITER_NEXT(it);
+        }
+        Py_DECREF(it);
+        if (out != NULL) {
+            int status = PyArray_CopyInto(out, result);
+            Py_DECREF(result);
+            if (status < 0) {
+                return NULL;
+            }
+            Py_INCREF(out);
+            return (PyObject *)out;
+        }
+        return (PyObject *)result;
+    }
     if (decimals >= 0) {
         if (PyArray_ISINTEGER(a)) {
             if (out) {
