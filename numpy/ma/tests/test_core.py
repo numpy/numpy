@@ -2220,6 +2220,9 @@ class TestMaskedArrayAttributes:
         b[0] = masked
         assert_equal(a.mask, [False, True, False])
         assert_equal(b.mask, [True, True, False])
+        # a second call does not copy the mask again
+        mask = b._mask
+        assert_(b.unshare_mask()._mask is mask)
 
     def test_flat(self):
         # Test that flat can return all types of items [#4585, #4615]
@@ -2425,8 +2428,9 @@ class TestFillingValues:
     def test_get_fill_value(self):
         a = array([1, 2, 3], fill_value=-999)
         assert_equal(get_fill_value(a), -999)
+        # an array that is not masked gives the default for its dtype
         b = np.array([1, 2, 3])
-        assert_equal(get_fill_value(b), default_fill_value(b))
+        assert_equal(get_fill_value(b), 999999)
 
     def test_fillvalue(self):
         # Yet more fun with the fill_value
@@ -5217,10 +5221,11 @@ class TestMaskedArrayFunctions:
         assert_equal(test, masked_equal([-1, -1, -1, -1, -1], -1))
 
     def test_ptp_func(self):
-        x = array([[4, 9, 2, 10], [6, 9, 7, 12]], mask=[[0, 0, 0, 1], [0, 0, 0, 0]])
-        assert_equal(ptp(x, axis=1), [7, 6])
+        # the masked value is the largest one, so it must not be counted
+        x = array([[4, 9, 2, 50], [6, 9, 7, 12]],
+                  mask=[[0, 0, 0, 1], [0, 0, 0, 0]])
         assert_equal(ptp(x), 10)
-        assert_equal(ptp(x, axis=1, fill_value=0), [9, 6])
+        assert_equal(ptp(x, axis=1), [7, 6])
         assert_equal(ptp([1, 5, 3]), 4)
 
 
