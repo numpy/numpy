@@ -1696,7 +1696,7 @@ class TestSpecialFloats:
             assert_raises(FloatingPointError, callable,
                 np.array([value], dtype=dtype))
 
-    @pytest.mark.parametrize('callable', [np.sin, np.cos])
+    @pytest.mark.parametrize('callable', [np.sin, np.cos, np.sinc])
     @pytest.mark.parametrize('dtype', ['f', 'd'])
     @pytest.mark.parametrize('stride', [-1, 1, 2, 4, 5])
     def test_sincos_overlaps(self, callable, dtype, stride):
@@ -4732,7 +4732,7 @@ class TestComplexFunctions:
     funcs = [np.arcsin,  np.arccos,  np.arctan, np.arcsinh, np.arccosh,
              np.arctanh, np.sin,     np.cos,    np.tan,     np.exp,
              np.exp2,    np.log,     np.sqrt,   np.log10,   np.log2,
-             np.log1p]
+             np.log1p,   np.sinc]
 
     def test_it(self):
         for f in self.funcs:

@@ -2874,9 +2874,29 @@ class TestSinc:
             -4.347704734003524e-06 - 1.1111014411707648e-09j,
             2.5095407291837937e-09 + 7.325225748117916e-07j])
         assert_allclose(sinc(z), expected, rtol=4 * np.finfo(np.float64).eps)
-        assert_equal(sinc(np.complex128(0)), 1)
+        assert sinc(np.complex128(0)) == 1
         assert_equal(sinc(np.complex128(complex(np.inf, 1))), 0)
         assert_equal(sinc(np.complex128(complex(-np.inf, -1))), 0)
+
+    def test_complex_near_zero(self):
+        # the small imaginary part must not be lost to cancellation,
+        # reference values computed with mpmath at 60 digits
+        z = np.array([1e-12 + 1e-12j, 1e-5 - 2e-5j, 0.1 + 0.2j, 0.2 - 0.25j])
+        expected = np.array([1 - 3.2898681336964528e-24j,
+                             1.0000000004934801 + 6.579736269341088e-10j,
+                             1.0487573464913158 - 0.06775384898553588j,
+                             1.0291798030929524 + 0.16798224408906234j])
+        res = sinc(z)
+        rtol = 4 * np.finfo(np.float64).eps
+        assert_allclose(res.real, expected.real, rtol=rtol)
+        assert_allclose(res.imag, expected.imag, rtol=rtol)
+
+    @pytest.mark.parametrize("dtype", [np.complex64, np.complex128,
+                                       np.clongdouble])
+    def test_complex_subnormal(self, dtype):
+        tiny = np.finfo(dtype).smallest_subnormal
+        z = np.array([tiny, tiny * 1j, tiny * (1 + 1j)], dtype=dtype)
+        assert_equal(sinc(z), 1)
 
 
 class TestUnique:
