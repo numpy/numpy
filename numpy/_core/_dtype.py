@@ -19,13 +19,9 @@ _kind_to_stem = {
     'U': 'str',
 }
 
-# Fixed-size builtin numeric dtypes only depend on kind and itemsize.  Keep
-# their common names ready so dtype.name does not need to build a new string.
-_fixed_builtin_names = {
-    kind: {size: f"{stem}{size * 8}" for size in (1, 2, 4, 8, 10, 12, 16, 32)}
-    for kind, stem in (("i", "int"), ("u", "uint"),
-                       ("f", "float"), ("c", "complex"))
-}
+# bool, object and numeric dtypes have one name per DType class
+# (e.g. Int32DType -> "int32"); _name_get caches it on first use.
+_class_names = {}
 
 _no_suffix_kinds = "Ob"
 _datetime_kinds = "Mm"
@@ -333,18 +329,19 @@ def _subarray_str(dtype):
 def _name_get(dtype):
     # provides dtype.name.__get__, documented as returning a "bit name"
 
+    name = _class_names.get(type(dtype))
+    if name is not None:
+        return name
+
     builtin = dtype.isbuiltin
     if builtin == 1:
         kind = dtype.kind
-        if kind == 'b':
-            return 'bool'
-        if kind == 'O':
-            return 'object'
-        names = _fixed_builtin_names.get(kind)
-        if names is not None:
-            name = names.get(dtype.itemsize)
-            if name is not None:
-                return name
+        if kind in "bOiufc":
+            name = _kind_to_stem[kind]
+            if kind not in "bO":
+                name += str(dtype.itemsize * 8)
+            _class_names[type(dtype)] = name
+            return name
         elif kind in ('S', 'U', 'V') and dtype.itemsize == 0:
             # Unsized flexible dtypes also have fixed names.
             return _kind_to_stem[kind]
