@@ -265,9 +265,9 @@ jobs:
 
     - name: Test
       run: |
-        # do not use the test-extending group, it will install coverage, which requires
+        # do not use the a packages that will install coverage (e.g. pytest-cov), which requires
         # sqlite3, which is not available on OpenSUSE python
-        pip install --break-system-packages --group test-core
+        pip install --break-system-packages --group test-extending
         spin test -j auto -- numpy/linalg  --timeout=600 --durations=10
 
 

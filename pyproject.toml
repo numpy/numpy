@@ -138,9 +138,6 @@ test-extending = [            # includes tests that build extensions / f2py
     "Cython",
     "meson",
     'ninja; sys_platform != "emscripten"',
-    "charset-normalizer",
-    "pytest-cov==7.1.0",
-    'numpy_quaddtype; python_version < "3.15" and sys_platform == "darwin"',
 ]
 
 # hypothesis is an *optional* test dependency: it supplements the deterministic
@@ -151,7 +148,13 @@ test-extending = [            # includes tests that build extensions / f2py
 # skips the property-based tests when hypothesis is not installed.
 hypothesis = ["hypothesis==6.168.3"]
 
-test = [{ include-group = "test-extending" }, { include-group = "hypothesis" }]
+test = [
+    { include-group = "test-extending" },
+    { include-group = "hypothesis" },
+    "charset-normalizer",
+    "pytest-cov==7.1.0",
+    'numpy_quaddtype; python_version < "3.15" and sys_platform == "darwin"',
+]
 
 typing = [
     { include-group = "test" },
