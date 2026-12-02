@@ -7,6 +7,7 @@
 #include <Python.h>
 #include <assert.h>
 
+#include <type_traits>
 #include <vector>
 
 #include "numpy/arrayobject.h"
@@ -21,8 +22,8 @@ static const admiral::options adm_options{
     /*nthreads=*/0, admiral::effort::estimate};
 
 /*
- * In order to ensure that C++ exceptions are converted to Python
- * ones before crossing over to the C machinery, we must catch them.
+ * C++ exceptions must become Python errors before they reach the C
+ * machinery, so the wrapper catches them.
  * This template can be used to wrap a C++ written ufunc to do this via:
  *      wrap_legacy_cpp_ufunc<cpp_ufunc>
  */
@@ -96,8 +97,32 @@ fft_loop(char **args, npy_intp const *dimensions, npy_intp const *steps,
     assert (nout > 0);
 
     /*
-     * Use a loop in which we try to minimize copies.
-     * We do still need a buffer if the output is not contiguous.
+     * Full-length lines at positive whole-element strides with one scale
+     * factor (sf == 0): one strides_plan transforms every line, and strided
+     * columns run as batched SIMD passes. strides_plan takes float and double.
+     */
+    if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
+        const npy_intp cs = (npy_intp)sizeof(std::complex<T>);
+        if (nin == nout && n_outer > 0 && sf == 0 &&
+                si > 0 && so > 0 && step_in > 0 && step_out > 0 &&
+                si % cs == 0 && so % cs == 0 &&
+                step_in % cs == 0 && step_out % cs == 0) {
+            admiral::strides_plan<T> lines(
+                    nout, n_outer, (size_t)(step_in / cs), (size_t)(si / cs),
+                    (size_t)(step_out / cs), (size_t)(so / cs), adm_options);
+            if (direction) {
+                lines.forward((std::complex<T> *)ip, (std::complex<T> *)op, *(T *)fp);
+            }
+            else {
+                lines.inverse((std::complex<T> *)ip, (std::complex<T> *)op, *(T *)fp);
+            }
+            return;
+        }
+    }
+
+    /*
+     * One line at a time, transformed in the output when it is contiguous,
+     * else in a buffer.
      */
     admiral::plan<T> plan(nout, adm_options);
     auto buffered = (step_out != sizeof(std::complex<T>));
@@ -160,10 +185,9 @@ rfft_impl(char **args, npy_intp const *dimensions, npy_intp const *steps,
 }
 
 /*
- * For the forward real, we cannot know what the requested number of points is
- * just based on the number of points in the complex output array (e.g., 10
- * and 11 real input points both lead to 6 complex output points), so we
- * define versions for both even and odd number of points.
+ * The complex output length does not fix the real input length (10 and 11
+ * real points both give 6 complex points), so there is one loop for even
+ * and one for odd lengths.
  */
 template <typename T>
 static void
