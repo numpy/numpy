@@ -285,6 +285,39 @@ npy_sinc@c@(@type@ x)
 
 
 /*
+ * Taylor coefficients (-1)**k / (2k+1)! of sin(u) / u in u**2 up to the first
+ * one below machine epsilon (IEEE quad for longdouble), highest degree first.
+ */
+static const npy_float sinc_taylorf[] = {
+    -2.50521084e-8f, 2.75573192e-6f, -1.98412698e-4f, 8.33333333e-3f,
+    -1.66666667e-1f, 1.0f,
+};
+static const npy_double sinc_taylor[] = {
+    -8.2206352466243297e-18, 2.8114572543455208e-15, -7.6471637318198165e-13,
+    1.6059043836821615e-10, -2.5052108385441719e-8, 2.7557319223985891e-6,
+    -1.9841269841269841e-4, 8.3333333333333333e-3, -1.6666666666666667e-1,
+    1.0,
+};
+static const npy_longdouble sinc_taylorl[] = {
+    -1.21612504155351794962997468569229215e-34L,
+    1.13099628864477169315587645769383170e-31L,
+    -9.18368986379554614842571683647391340e-29L,
+    6.44695028438447339619485321920468721e-26L,
+    -3.86817017063068403771691193152281232e-23L,
+    1.95729410633912612308475743735054304e-20L,
+    -8.22063524662432971695598123687228075e-18L,
+    2.81145725434552076319894558301032002e-15L,
+    -7.64716373181981647590113198578807044e-13L,
+    1.60590438368216145993923771701549479e-10L,
+    -2.50521083854417187750521083854417188e-8L,
+    2.75573192239858906525573192239858907e-6L,
+    -1.98412698412698412698412698412698413e-4L,
+    8.33333333333333333333333333333333333e-3L,
+    -1.66666666666666666666666666666666667e-1L,
+    1.0L,
+};
+
+/*
  * Don't pass structures between functions (only pointers) because how
  * structures are passed is compiler dependent and could cause segfaults if
  * umath_ufunc_object.inc is compiled with a different compiler than an
@@ -297,7 +330,6 @@ npy_sinc@c@(@type@ x)
  * #ctype = npy_cfloat, npy_cdouble, npy_clongdouble#
  * #ftype = npy_float, npy_double, npy_longdouble#
  * #c = f, ,l#
- * #sinc_nterms = 5, 9, 15#
  */
 
 static void
@@ -481,18 +513,17 @@ nc_sinc@c@(@ctype@ *x, @ctype@ *r)
     if (npy_hypot@c@(xr, xi) < NPY_1_PI@c@) {
         const @ftype@ ur = NPY_PI@c@ * xr;
         const @ftype@ ui = NPY_PI@c@ * xi;
-        const @ftype@ tr = ur * ur - ui * ui;
-        const @ftype@ ti = 2 * ur * ui;
-        @ftype@ sr = 1, si = 0;
-        for (int k = @sinc_nterms@; k > 0; k--) {
-            const @ftype@ f = 1 / (@ftype@)(2 * k * (2 * k + 1));
-            const @ftype@ qr = tr * sr - ti * si;
-            const @ftype@ qi = tr * si + ti * sr;
-            /* +0 for real z */
-            sr = 1 - f * qr;
-            si = 0 - f * qi;
+        const @ftype@ wr = ur * ur - ui * ui;
+        const @ftype@ wi = 2 * ur * ui;
+        const size_t n = sizeof(sinc_taylor@c@) / sizeof(sinc_taylor@c@[0]);
+        @ftype@ sr = sinc_taylor@c@[0], si = 0;
+        for (size_t k = 1; k < n; k++) {
+            const @ftype@ tr = sr * wr - si * wi + sinc_taylor@c@[k];
+            si = sr * wi + si * wr;
+            sr = tr;
         }
-        *r = npy_cpack@c@(sr, si);
+        /* +0 for real z */
+        *r = npy_cpack@c@(sr, si + 0);
         return;
     }
     if (npy_isinf(xr) && npy_isfinite(xi)) {
