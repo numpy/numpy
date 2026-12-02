@@ -432,13 +432,15 @@ class TestDateTime:
         arr = np.array([dt, dt]).astype('datetime64')
         assert_equal(arr.dtype, np.dtype('M8[us]'))
 
+    @pytest.mark.parametrize("unit", [
+        "Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"])
     @pytest.mark.parametrize("dtype", np.typecodes["AllInteger"])
-    def test_datetime_np_int_construction(self, dtype):
+    def test_datetime_np_int_construction(self, dtype, unit):
         # gh-10004: NumPy integers and 0-D integer arrays work like Python ints
         value = np.dtype(dtype).type(100)
-        expected = np.datetime64(100, "D")
+        expected = np.datetime64(100, unit)
         for obj in [value, np.array(value)]:
-            result = np.datetime64(obj, "D")
+            result = np.datetime64(obj, unit)
             assert result == expected
             assert result.dtype == expected.dtype
 
@@ -446,10 +448,15 @@ class TestDateTime:
         # gh-10004: NumPy integers raise the same errors as Python ints
         assert (np.datetime64(np.int64(1478476800), "s")
                 == np.datetime64(1478476800, "s"))
-        with pytest.raises(ValueError, match="requires a specified unit"):
-            np.datetime64(np.int64(100))
-        with pytest.raises(OverflowError):
-            np.datetime64(np.uint64(2**63), "s")
+        for obj in [np.int64(100), np.array(100)]:
+            # A unit is still required, as for Python ints
+            with pytest.raises(ValueError, match="requires a specified unit"):
+                np.datetime64(obj)
+            with pytest.raises(ValueError, match="requires a specified unit"):
+                np.datetime64(obj, "generic")
+        for obj in [np.uint64(2**63), np.array(2**63, dtype=np.uint64)]:
+            with pytest.raises(OverflowError):
+                np.datetime64(obj, "s")
         # Objects that are not integers are still rejected
         for obj in [np.float64(1.0), np.True_, np.array([1])]:
             with pytest.raises(ValueError, match="Could not convert"):
