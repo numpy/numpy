@@ -28,6 +28,14 @@ jobs:
     runs-on: ubuntu-24.04
     # To enable this workflow on a fork, comment out:
     if: github.repository == 'numpy/numpy'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build: cp314-pyodide_wasm32
+          - build: cp315-pyodide_wasm32
+            # Temporarily pinned until a cibuildwheel release provides 315.0.0a3 or later for cp315
+            pyodide_version: "315.0.0a3"
     steps:
       - name: Checkout NumPy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -38,6 +46,7 @@ jobs:
       - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
           CIBW_PLATFORM: pyodide
-          CIBW_BUILD: cp314-pyodide_wasm32
+          CIBW_BUILD: ${{ matrix.build }}
+          CIBW_PYODIDE_VERSION: ${{ matrix.pyodide_version }}
           CIBW_ENABLE: pyodide-prerelease
           CIBW_BUILD_VERBOSITY: 3
