@@ -12,8 +12,18 @@ import pytest
 import numpy as np
 from numpy._core import _rational_tests
 from numpy._core.tests.test_stringdtype import random_unicode_string_list
-from numpy.testing import HAS_SUBPROCESSES, IS_64BIT, IS_WASM
-from numpy.testing._private.utils import run_subprocess, run_threaded
+from numpy.testing import (
+    HAS_REFCOUNT,
+    HAS_SUBPROCESSES,
+    IS_64BIT,
+    IS_WASM,
+    assert_equal,
+)
+from numpy.testing._private.utils import (
+    run_function_with_args_in_subprocess,
+    run_subprocess,
+    run_threaded,
+)
 
 if IS_WASM:
     pytest.skip(allow_module_level=True, reason="no threading support in wasm")
@@ -540,6 +550,43 @@ def test_void_dtype__buffer__thread_safety():
             x.__buffer__(flags[i % 2])
 
     run_threaded(func, max_workers=8, pass_barrier=True)
+
+
+RACING_THREADS = 8
+
+# np.dtype("i4,f8") imports numpy._core._internal._commastring on first use and
+# caches it in C. Threads racing to fill that cache must leave exactly one new
+# reference behind. This runs in a subprocess because the cache is
+# process-global and earlier tests may already have filled it.
+def _race_runtime_import_cache():
+    from numpy._core import _internal
+
+    commastring = _internal._commastring
+    del _internal._commastring
+    barrier = threading.Barrier(RACING_THREADS, timeout=30)
+
+    # Each thread blocks inside the import until every thread gets there, so all
+    # of them find the cache empty and all but one lose the race to fill it.
+    def __getattr__(name):
+        if name != "_commastring":
+            raise AttributeError(name)
+        barrier.wait()
+        return commastring
+
+    _internal.__getattr__ = __getattr__
+    refcount = sys.getrefcount(commastring)
+
+    def func():
+        np.dtype("i4,f8")
+
+    run_threaded(func, max_workers=RACING_THREADS)
+    # pytest does not rewrite asserts in the subprocess, so a bare assert would
+    # fail without showing the two counts.
+    assert_equal(sys.getrefcount(commastring), refcount + 1)
+
+@pytest.mark.skipif(not HAS_REFCOUNT, reason="needs sys.getrefcount")
+def test_runtime_import_cache_thread_safety():
+    run_function_with_args_in_subprocess(_race_runtime_import_cache)
 
 
 def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,

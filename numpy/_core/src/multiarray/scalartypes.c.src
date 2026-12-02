@@ -873,7 +873,8 @@ _void_scalar_to_string(PyObject *obj, int repr) {
     }
     PyObject *is_repr = repr ? Py_True : Py_False;
     return PyObject_CallFunctionObjArgs(
-            state->runtime_imports._void_scalar_to_string, obj, is_repr, NULL);
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._void_scalar_to_string),
+            obj, is_repr, NULL);
 }
 
 static PyObject *

@@ -906,7 +906,7 @@ void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
             return NULL;
         }
         PyObject *result = PyObject_CallFunctionObjArgs(
-                state->runtime_imports._promote_fields,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._promote_fields),
                 descr1, descr2, NULL);
         if (result == NULL) {
             return NULL;
@@ -1356,7 +1356,7 @@ dtypemeta_wrap_legacy_descriptor(
         }
 
         if (PyObject_CallFunction(
-                state->runtime_imports._add_dtype_helper,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
                 "Os", (PyObject *)dtype_class, alias) == NULL) {
             goto fail;
         }
