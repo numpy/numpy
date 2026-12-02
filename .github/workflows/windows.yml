@@ -122,7 +122,7 @@ jobs:
 
       - name: Install test dependencies
         run: |
-          python -m pip install --group test-extending
+          python -m pip install --group test-c-extending
 
       - name: Run test suite (full)
         run: |
