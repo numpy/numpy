@@ -432,6 +432,29 @@ class TestDateTime:
         arr = np.array([dt, dt]).astype('datetime64')
         assert_equal(arr.dtype, np.dtype('M8[us]'))
 
+    @pytest.mark.parametrize("dtype", np.typecodes["AllInteger"])
+    def test_datetime_np_int_construction(self, dtype):
+        # gh-10004: NumPy integers and 0-D integer arrays work like Python ints
+        value = np.dtype(dtype).type(100)
+        expected = np.datetime64(100, "D")
+        for obj in [value, np.array(value)]:
+            result = np.datetime64(obj, "D")
+            assert result == expected
+            assert result.dtype == expected.dtype
+
+    def test_datetime_np_int_construction_errors(self):
+        # gh-10004: NumPy integers raise the same errors as Python ints
+        assert (np.datetime64(np.int64(1478476800), "s")
+                == np.datetime64(1478476800, "s"))
+        with pytest.raises(ValueError, match="requires a specified unit"):
+            np.datetime64(np.int64(100))
+        with pytest.raises(OverflowError):
+            np.datetime64(np.uint64(2**63), "s")
+        # Objects that are not integers are still rejected
+        for obj in [np.float64(1.0), np.True_, np.array([1])]:
+            with pytest.raises(ValueError, match="Could not convert"):
+                np.datetime64(obj, "s")
+
     @pytest.mark.parametrize("unit", [
     # test all date / time units and use
     # "generic" to select generic unit
