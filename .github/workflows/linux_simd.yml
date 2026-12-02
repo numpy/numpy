@@ -131,7 +131,7 @@ jobs:
         python-version: '3.13'
     - name: Install dependencies
       run: |
-        python -m pip install --group dev-cli --group test-extending
+        python -m pip install --group dev-cli --group test-c-extending
     - name: Build
       run: |
         spin build -- ${{ matrix.config.args }}

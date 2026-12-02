@@ -81,7 +81,7 @@ jobs:
 
     - name: Install Python deps
       run: |
-        uv pip install --group dev-cli --group test-extending
+        uv pip install --group dev-cli --group test-c-extending
 
     - name: Install clang
       if: matrix.config.compiler == 'clang'
