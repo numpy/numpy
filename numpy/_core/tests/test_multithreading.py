@@ -471,6 +471,7 @@ def test_arg_locking(kernel, outcome):
     # should complete without triggering races but may error
 
     done = 0
+    done_lock = threading.Lock()
     arrs = [np.array([1, 2, 3]) for _ in range(1000)]
 
     def read_arrs(b):
@@ -479,7 +480,8 @@ def test_arg_locking(kernel, outcome):
         try:
             kernel(arrs)
         finally:
-            done += 1
+            with done_lock:
+                done += 1
 
     def contract_and_expand_list(b):
         b.wait()
@@ -498,6 +500,7 @@ def test_arg_locking(kernel, outcome):
             arrs[data[0]] = data[1:]
 
     for mutation_func in (replace_list_items, contract_and_expand_list):
+        done = 0
         b = threading.Barrier(5)
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=5) as tpe:
