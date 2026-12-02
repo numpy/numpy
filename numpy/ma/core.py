@@ -3213,7 +3213,7 @@ class MaskedArray(ndarray):
                         m = (m | d)
 
             # Make sure the mask has the proper size
-            if result is not self and result.shape == () and m:
+            if return_scalar and m:
                 return masked
             else:
                 result._mask = m
@@ -4815,8 +4815,7 @@ class MaskedArray(ndarray):
         Returns a reshaped masked array without changing its data.
 
         Returns a masked array containing the same data, but with a new shape.
-        The result is a view on the original array; if this is not possible, a
-        ValueError is raised.
+        The result is a new view object if possible; otherwise, it will be a copy.
 
         Parameters
         ----------
@@ -4824,14 +4823,21 @@ class MaskedArray(ndarray):
             The new shape should be compatible with the original shape. If an
             integer is supplied, then the result will be a 1-D array of that
             length.
-        order : {'C', 'F'}, optional
+        order : {'C', 'F', 'A'}, optional
             Determines whether the array data should be viewed as in C
             (row-major) or FORTRAN (column-major) order.
+            'A' uses FORTRAN order for Fortran-contiguous data,
+            C order otherwise.
+        copy : bool, optional
+            If ``True``, the data and mask are copied. If ``None``, a copy will
+            only be made if it's required by ``order``. If ``False``, it raises
+            a ``ValueError`` if a copy cannot be avoided. Default: ``None``.
 
         Returns
         -------
-        reshaped_array : array
-            A new view on the array.
+        reshaped_array : MaskedArray
+            This will be a new view object if possible; otherwise, it will
+            be a copy.
 
         See Also
         --------
@@ -4958,10 +4964,10 @@ class MaskedArray(ndarray):
         """
         # Hard mask: Get rid of the values/indices that fall on masked data
         if self._hardmask and self._mask is not nomask:
-            mask = self._mask[indices]
+            mask = np.take(self._mask, indices, mode=mode)
             indices = narray(indices, copy=None)
             values = narray(values, copy=None, subok=True)
-            values.resize(indices.shape)
+            values = resize(values, indices.shape)
             indices = indices[~mask]
             values = values[~mask]
 
@@ -6840,7 +6846,9 @@ class MaskedConstant(MaskedArray):
             MaskedArray.__array_finalize__(self, obj)
 
     def __array_wrap__(self, obj, context=None, return_scalar=False):
-        return self.view(MaskedArray).__array_wrap__(obj, context)
+        return self.view(MaskedArray).__array_wrap__(
+            obj, context, return_scalar=return_scalar
+        )
 
     def __str__(self):
         return str(masked_print_option._display)
@@ -7786,6 +7794,9 @@ def reshape(a, new_shape, order='C'):
     Returns an array containing the same data with a new shape.
 
     Refer to `MaskedArray.reshape` for full documentation.
+    This function returns a view if possible; otherwise, a copy is made
+    as required by ``order``. The `MaskedArray.reshape` method additionally
+    accepts a ``copy`` argument to control whether a copy is made.
 
     See Also
     --------

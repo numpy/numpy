@@ -541,6 +541,17 @@ class TestAverage:
         a = np.array([Fraction(1, 5), Fraction(3, 5)])
         assert_equal(np.average(a), Fraction(2, 5))
 
+    def test_returned_object_dtype(self):
+        a = np.array([[1, 2], [3, 4]], dtype=object)
+        avg, scl = np.average(a, axis=1, returned=True)
+        assert_array_equal(avg, [1.5, 3.5])
+        assert_array_equal(scl, [2, 2])
+        assert avg.dtype == object
+        assert scl.dtype == object
+        avg, scl = np.average(a[0], weights=[1, 3], returned=True)
+        assert_equal(avg, 1.75)
+        assert_equal(scl, 4)
+
 
 class TestSelect:
     choices = [np.array([1, 2, 3]),
@@ -860,6 +871,13 @@ def test_cumulative_include_initial():
     assert_array_equal(
         np.cumulative_prod(np.array([2, 2]), include_initial=True), expected
     )
+
+    arr = np.array(['a', 'bc'], dtype='T')
+    expected = ['', 'a', 'abc']
+    assert_array_equal(np.cumulative_sum(arr, include_initial=True), expected)
+    out = np.empty(3, dtype='T')
+    np.cumulative_sum(arr, out=out, include_initial=True)
+    assert_array_equal(out, expected)
 
 
 class TestDiff:
@@ -4808,6 +4826,23 @@ class TestQuantile:
         # Check that we don't do accidental promotion either:
         value = np.quantile(a, np.float32(0.5), method=method)
         assert value.dtype == np.float32
+
+    @pytest.mark.parametrize(
+        "func, qs",
+        [
+            (np.nanpercentile, (10, 90, [10, 90])),
+            (np.percentile, (10, 90, [10, 90])),
+            (np.nanquantile, (0.1, 0.9, [0.1, 0.9])),
+            (np.quantile, (0.1, 0.9, [0.1, 0.9])),
+        ],
+    )
+    def test_all_masked(self, func, qs):
+        # gh-29117
+        a = np.ma.masked_array([1.0, 2.0, 3.0], mask=True)
+        for q in qs:
+            with pytest.warns(UserWarning, match="'partition' will ignore the 'mask'"):
+                res = func(a, q)
+            assert np.all(np.ma.getmaskarray(res))
 
 
 class TestLerp:

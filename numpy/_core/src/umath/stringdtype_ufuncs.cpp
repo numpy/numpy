@@ -403,6 +403,16 @@ fail:
     return -1;
 }
 
+static int
+add_get_reduction_initial(PyArrayMethod_Context *context,
+                          npy_bool NPY_UNUSED(reduction_is_empty),
+                          void *initial)
+{
+    // a zero-filled packed string is the empty string
+    memset(initial, 0, context->descriptors[0]->elsize);
+    return 1;
+}
+
 
 static int
 minimum_maximum_strided_loop(PyArrayMethod_Context *context, char *const data[],
@@ -2586,7 +2596,8 @@ init_ufunc(PyObject *umath, const char *ufunc_name, PyArray_DTypeMeta **dtypes,
            PyArrayMethod_ResolveDescriptors *resolve_func,
            PyArrayMethod_StridedLoop *loop_func, int nin, int nout,
            NPY_CASTING casting, NPY_ARRAYMETHOD_FLAGS flags,
-           void *static_data)
+           void *static_data,
+           PyArrayMethod_GetReductionInitial *get_reduction_initial = NULL)
 {
     PyObject *ufunc = PyObject_GetAttrString(umath, ufunc_name);
     if (ufunc == NULL) {
@@ -2609,6 +2620,7 @@ init_ufunc(PyObject *umath, const char *ufunc_name, PyArray_DTypeMeta **dtypes,
             {NPY_METH_resolve_descriptors, (void *)resolve_func},
             {NPY_METH_strided_loop, (void *)loop_func},
             {_NPY_METH_static_data, static_data},
+            {NPY_METH_get_reduction_initial, (void *)get_reduction_initial},
             {0, NULL}};
 
     spec.slots = resolve_slots;
@@ -2868,7 +2880,8 @@ init_stringdtype_ufuncs(PyObject *umath)
 
     if (init_ufunc(umath, "add", binary_dtypes, binary_resolve_descriptors,
                    &add_strided_loop, 2, 1, NPY_NO_CASTING,
-                   (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) {
+                   (NPY_ARRAYMETHOD_FLAGS) 0, NULL,
+                   &add_get_reduction_initial) < 0) {
         return -1;
     }
 

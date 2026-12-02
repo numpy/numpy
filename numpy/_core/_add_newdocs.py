@@ -2225,6 +2225,8 @@ add_newdoc('numpy._core.multiarray', 'c_einsum',
     parameter is provided, a view into the operand is returned instead
     of a new array.  Thus, taking the diagonal as ``np.einsum('ii->i', a)``
     produces a view (changed in version 1.10.0).
+    If ``dtype`` is given and is not equivalent to the data type of the
+    operand, a copy with that data type is returned instead of a view.
 
     `einsum` also provides an alternative way to provide the subscripts
     and operands as ``einsum(op0, sublist0, op1, sublist1, ..., [sublistout])``.
@@ -3489,7 +3491,7 @@ _array_method_doc('__deepcopy__', "memo, /",
 
 _array_method_doc('all', "axis=None, out=None, keepdims=False, *, where=True",
     """
-    a.all(axis=None, out=None, *, keepdims=<no value>, where=<no value>)
+    a.all(axis=None, out=None, keepdims=<no value>, *, where=<no value>)
 
     Returns True if all elements evaluate to True.
 
@@ -3502,7 +3504,7 @@ _array_method_doc('all', "axis=None, out=None, keepdims=False, *, where=True",
 
 _array_method_doc('any', "axis=None, out=None, keepdims=False, *, where=True",
     """
-    a.any(axis=None, out=None, *, keepdims=<no value>, where=<no value>)
+    a.any(axis=None, out=None, keepdims=<no value>, *, where=<no value>)
 
     Returns True if any of the elements of `a` evaluate to True.
 
@@ -3632,8 +3634,9 @@ _array_method_doc('astype', "dtype, order='K', casting='unsafe', subok=True, cop
     scalar_doc="""
     Cast the scalar to a specified data type.
 
-    For immutable scalars, an equivalent ``dtype`` returns the original
-    scalar, regardless of the value of ``copy``.
+    For immutable scalars, the original scalar is returned if ``copy`` is
+    False and ``dtype`` is equivalent, or regardless of ``copy`` if the
+    scalar already has exactly the requested type.
     """)
 
 _array_method_doc('byteswap', "inplace=False",
@@ -4283,28 +4286,29 @@ _array_method_doc('resize', "*new_shape, refcheck=True",
 
     >>> import numpy as np
 
-    >>> a = np.array([[0, 1], [2, 3]], order='C')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='C')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [1]])
 
-    >>> a = np.array([[0, 1], [2, 3]], order='F')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='F')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [2]])
 
     Enlarging an array: as above, but missing entries are filled with zeros:
 
-    >>> b = np.array([[0, 1], [2, 3]])
-    >>> b.resize(2, 3) # new_shape parameter doesn't have to be a tuple
+    >>> b = np.array([[0, 1], [2, 3]])  # doctest: +SKIPBLOCK
+    >>> b.resize(2, 3)  # Fails on Python 3.14+
     >>> b
     array([[0, 1, 2],
            [3, 0, 0]])
 
     Referencing an array prevents resizing...
 
+    >>> a = np.array([[0, 1], [2, 3]], order='F')
     >>> c = a
     >>> a.resize((1, 1))
     Traceback (most recent call last):
