@@ -7,6 +7,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -297,6 +298,33 @@ def test_parallel_legacy_user_dtype_registration():
 
     run_threaded(closure, 8, pass_count=True, pass_barrier=True)
     assert len(set(nums)) == len(nums) == 40
+
+
+@pytest.mark.leaks_references(reason="registers legacy user dtypes")
+@pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
+def test_parallel_scalar_type_mapping():
+    from numpy._core._multiarray_tests import create_custom_field_dtype
+
+    class SlowHash(type):
+        def __hash__(cls):
+            # Lets other threads run between looking up and inserting.
+            time.sleep(0.001)
+            return type.__hash__(cls)
+
+    blueprint = np.dtype([("field", object)])
+    scalar_type = SlowHash("scalar", (np.void,), {})
+    registered = []
+
+    def closure(b):
+        b.wait()
+        try:
+            registered.append(
+                create_custom_field_dtype(blueprint, scalar_type, 0))
+        except RuntimeError as e:
+            assert "Can only map one python type" in str(e)
+
+    run_threaded(closure, 8, pass_barrier=True)
+    assert len(registered) == 1
 
 
 def test_parallel_reduction():
