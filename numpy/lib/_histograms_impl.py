@@ -885,6 +885,7 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     elif weights is not None and ntype.kind in 'fc':
         # Sum each bin in isolation: differencing cumulative weights loses
         # small bin totals that follow a much larger out-of-bin prefix.
+        ntype = ntype.newbyteorder('=')
         n = np.zeros_like(bin_edges[1:], dtype=ntype)
         for i in _range(0, len(a), BLOCK):
             tmp_a = a[i:i + BLOCK]

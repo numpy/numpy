@@ -202,12 +202,19 @@ class TestHistogram:
         # edge includes x == 4 but not the final large weight.
         a = [-4, 0, 1, 2, 3, 4, 5]
         bins = [0, 1, 1, 2, 4]
-        weights = np.array([large, large, one, 2*one, 3*one, 4*one, large],
+        weights = np.array([large, large, one, 2 * one, 3 * one, 4 * one, large],
                            dtype=dtype)
         hist, edges = np.histogram(a, bins=bins, weights=weights)
-        assert_equal(hist, np.array([large, 0, one, 9*one], dtype=dtype))
+        assert_equal(hist, np.array([large, 0, one, 9 * one], dtype=dtype))
         assert_equal(hist.dtype, weights.dtype)
         assert_equal(edges, bins)
+
+    @pytest.mark.parametrize("dtype", [np.float32, np.complex64])
+    def test_weighted_bins_with_byte_swapped_weights(self, dtype):
+        weights = np.array([2.0**26, 1], dtype=np.dtype(dtype).newbyteorder('S'))
+        hist, _ = np.histogram([0, 1], bins=[0, 1, 3], weights=weights)
+        assert_equal(hist, [2.0**26, 1])
+        assert_equal(hist.dtype, np.dtype(dtype))
 
     def test_weighted_bins_across_blocks(self):
         # Offset weights excluded by the range must not leak into any bin.
@@ -225,7 +232,7 @@ class TestHistogram:
         bins = [0, 1, 3]
         weights = np.array([2.0**55, 2., 1., 3.])
         hist, _ = np.histogram(a, bins=bins, weights=weights, density=True)
-        assert_allclose(hist, [1/3, 1/3], rtol=0, atol=1e-15)
+        assert_allclose(hist, [1 / 3, 1 / 3], rtol=0, atol=1e-15)
         assert_equal(np.dot(hist, np.diff(bins)), 1)
 
     def test_exotic_weights(self):

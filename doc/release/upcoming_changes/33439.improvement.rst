@@ -1,0 +1,5 @@
+Improved accuracy for weighted histograms
+-----------------------------------------
+When `numpy.histogram` uses explicit bin edges and floating-point or complex
+weights, a large weight in one bin no longer causes small weights in a later
+bin to disappear through cancellation between cumulative sums.
