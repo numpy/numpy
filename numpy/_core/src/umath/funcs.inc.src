@@ -297,6 +297,7 @@ npy_sinc@c@(@type@ x)
  * #ctype = npy_cfloat, npy_cdouble, npy_clongdouble#
  * #ftype = npy_float, npy_double, npy_longdouble#
  * #c = f, ,l#
+ * #sinc_nterms = 5, 9, 15#
  */
 
 static void
@@ -469,15 +470,29 @@ nc_sinh@c@(@ctype@ *x, @ctype@ *r)
 
 /*
  * Normalized sinc, sin(pi*z) / (pi*z), using the exact reduction
- * sin(pi*z) = (-1)**n * sin(pi*(z - n)) with n = rint(Re(z)).
+ * sin(pi*z) = (-1)**n * sin(pi*(z - n)) with n = rint(Re(z)), and the
+ * Taylor series in (pi*z)**2 for |pi*z| < 1.
  */
 static void
 nc_sinc@c@(@ctype@ *x, @ctype@ *r)
 {
     const @ftype@ xr = npy_creal@c@(*x);
     const @ftype@ xi = npy_cimag@c@(*x);
-    if (xr == 0 && xi == 0) {
-        *r = npy_cpack@c@(1, 0);
+    if (npy_hypot@c@(xr, xi) < NPY_1_PI@c@) {
+        const @ftype@ ur = NPY_PI@c@ * xr;
+        const @ftype@ ui = NPY_PI@c@ * xi;
+        const @ftype@ tr = ur * ur - ui * ui;
+        const @ftype@ ti = 2 * ur * ui;
+        @ftype@ sr = 1, si = 0;
+        for (int k = @sinc_nterms@; k > 0; k--) {
+            const @ftype@ f = 1 / (@ftype@)(2 * k * (2 * k + 1));
+            const @ftype@ qr = tr * sr - ti * si;
+            const @ftype@ qi = tr * si + ti * sr;
+            /* +0 for real z */
+            sr = 1 - f * qr;
+            si = 0 - f * qi;
+        }
+        *r = npy_cpack@c@(sr, si);
         return;
     }
     if (npy_isinf(xr) && npy_isfinite(xi)) {
