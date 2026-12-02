@@ -133,7 +133,10 @@ test-core = [
     "pytest-timeout",
     "tzdata",
 ]
-test-extending = [            # includes tests that build extensions / f2py
+
+# Minimal deps to test the C and Cython APIs. Do not add more to this
+# group unless there's a good reason - this is used in the numpy-release repo.
+test-c-extending = [            # includes tests that build extensions / f2py
     { include-group = "test-core" },
     "Cython",
     "meson",
@@ -149,7 +152,7 @@ test-extending = [            # includes tests that build extensions / f2py
 hypothesis = ["hypothesis==6.168.3"]
 
 test = [
-    { include-group = "test-extending" },
+    { include-group = "test-c-extending" },
     { include-group = "hypothesis" },
     "charset-normalizer",
     "pytest-cov==7.1.0",

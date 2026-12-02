@@ -77,7 +77,7 @@ jobs:
 
     - name: Install dependencies
       run: |
-        pip install --group dev-cli --group test-extending
+        pip install --group dev-cli --group test-c-extending
         python -m pip install -i https://pypi.anaconda.org/scientific-python-nightly-wheels/simple scipy-openblas32
         mkdir -p ./.openblas
         python -c"import scipy_openblas32 as ob32; print(ob32.get_pkg_config())" > ./.openblas/scipy-openblas.pc
@@ -267,7 +267,7 @@ jobs:
       run: |
         # do not use the a packages that will install coverage (e.g. pytest-cov), which requires
         # sqlite3, which is not available on OpenSUSE python
-        pip install --break-system-packages --group test-extending
+        pip install --break-system-packages --group test-c-extending
         spin test -j auto -- numpy/linalg  --timeout=600 --durations=10
 
 
