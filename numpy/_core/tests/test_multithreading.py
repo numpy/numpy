@@ -551,6 +551,16 @@ def test_void_dtype__buffer__thread_safety():
 
     run_threaded(func, max_workers=8, pass_barrier=True)
 
+def test_str_scalar__buffer__thread_safety():
+    scalars = [np.str_(f"scalar {i}") for i in range(100)]
+
+    def func(b):
+        b.wait()
+        for s in scalars:
+            assert memoryview(s).format == f"{len(s)}w"
+
+    run_threaded(func, max_workers=8, pass_barrier=True)
+
 
 RACING_THREADS = 8
 

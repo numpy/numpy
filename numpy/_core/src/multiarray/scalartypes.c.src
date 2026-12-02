@@ -37,6 +37,7 @@
 #include "datetime_strings.h"
 #include "alloc.h"
 #include "npy_import.h"
+#include "npy_atomic_helpers.h"
 #include "dragon4.h"
 #include "npy_argparse.h"
 #include "npy_longdouble.h"
@@ -3495,21 +3496,21 @@ unicode_getbuffer(PyObject *self, Py_buffer *view, int flags)
     Py_INCREF(self);
     view->obj = self;
 
-    if (scalar->obval == NULL) {
+    view->buf = NPY_ATOMIC_LOAD_PTR_ACQUIRE(scalar->obval);
+    if (view->buf == NULL) {
         /*
          * Unicode may not have the representation available, `scalar_value`
          * ensures materialization.
          */
         PyArray_Descr *descr = PyArray_DescrFromType(NPY_UNICODE);
-        scalar_value(self, descr);
+        view->buf = scalar_value(self, descr);
         Py_DECREF(descr);
-        if (scalar->obval == NULL) {
+        if (view->buf == NULL) {
             /* allocating memory failed */
             Py_SETREF(view->obj, NULL);
             return -1;
         }
     }
-    view->buf = scalar->obval;
 
     if ((flags & PyBUF_FORMAT) != PyBUF_FORMAT) {
         /* It is unnecessary to find the correct format */
@@ -3517,18 +3518,24 @@ unicode_getbuffer(PyObject *self, Py_buffer *view, int flags)
         return 0;
     }
 
-    if (scalar->buffer_fmt != NULL) {
-        view->format = scalar->buffer_fmt;
-    }
-    else {
-        scalar->buffer_fmt = PyMem_Malloc(22);
-        if (scalar->buffer_fmt == NULL) {
+    char *fmt = NPY_ATOMIC_LOAD_PTR_ACQUIRE(scalar->buffer_fmt);
+    if (fmt == NULL) {
+        char *new_fmt = PyMem_Malloc(22);
+        if (new_fmt == NULL) {
+            PyErr_NoMemory();
             Py_SETREF(view->obj, NULL);
             return -1;
         }
-        PyOS_snprintf(scalar->buffer_fmt, 22, "%" NPY_INTP_FMT "w", length);
-        view->format = scalar->buffer_fmt;
+        PyOS_snprintf(new_fmt, 22, "%" NPY_INTP_FMT "w", length);
+        fmt = npy_publish_once(&scalar->buffer_fmt, new_fmt);
+        if (fmt == NULL) {
+            fmt = new_fmt;
+        }
+        else {
+            PyMem_Free(new_fmt);
+        }
     }
+    view->format = fmt;
 
     return 0;
 }

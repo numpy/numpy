@@ -21,6 +21,7 @@
 
 #include "common.h"
 #include "module_state.h"
+#include "npy_atomic_helpers.h"
 
 static PyArray_Descr *
 _descr_from_subtype(PyObject *type)
@@ -73,17 +74,24 @@ scalar_value(PyObject *scalar, PyArray_Descr *descr)
 #undef CASE
         case NPY_STRING:
             return (void *)PyBytes_AsString(scalar);
-        case NPY_UNICODE:
+        case NPY_UNICODE: {
             /* lazy initialization, to reduce the memory used by string scalars */
-            if (PyArrayScalar_VAL(scalar, Unicode) == NULL) {
-                Py_UCS4 *raw_data = PyUnicode_AsUCS4Copy(scalar);
-                if (raw_data == NULL) {
+            Py_UCS4 *raw_data = NPY_ATOMIC_LOAD_PTR_ACQUIRE(PyArrayScalar_VAL(scalar, Unicode));
+            if (raw_data == NULL) {
+                Py_UCS4 *new_data = PyUnicode_AsUCS4Copy(scalar);
+                if (new_data == NULL) {
                     return NULL;
                 }
-                PyArrayScalar_VAL(scalar, Unicode) = raw_data;
-                return (void *)raw_data;
+                raw_data = npy_publish_once(&PyArrayScalar_VAL(scalar, Unicode), new_data);
+                if (raw_data == NULL) {
+                    raw_data = new_data;
+                }
+                else {
+                    PyMem_Free(new_data);
+                }
             }
-            return PyArrayScalar_VAL(scalar, Unicode);
+            return (void *)raw_data;
+        }
         case NPY_VOID:
             /* Note: no & needed here, so can't use CASE */
             return PyArrayScalar_VAL(scalar, Void);
