@@ -1,5 +1,6 @@
 import concurrent.futures
 import inspect
+import os
 import pickle
 import random
 import subprocess
@@ -254,6 +255,48 @@ def test_printoptions_thread_safety():
     task2.start()
     task1.join()
     task2.join()
+
+
+@pytest.mark.leaks_references(reason="registers legacy user dtypes")
+@pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
+def test_parallel_legacy_user_dtype_registration():
+    from numpy._core._multiarray_tests import create_custom_field_dtype
+
+    blueprint = np.dtype([("field", object)])
+    nums = []
+    in_flight = []
+    finished = []
+    done = threading.Event()
+
+    def closure(i, b):
+        b.wait()
+        if i % 2:
+            # Uses the dtypes while other threads register them.
+            while not done.is_set():
+                np.dtype(np.float64)
+                if in_flight:
+                    np.dtype(in_flight[-1])
+            return
+        try:
+            for k in range(10):
+                scalar_type = type(f"scalar{i}_{k}", (np.void,), {})
+                in_flight.append(scalar_type)
+                dt = create_custom_field_dtype(blueprint, scalar_type, 0)
+                assert dt.type is scalar_type
+                nums.append(dt.num)
+                for _ in range(20):
+                    # Fails after picking a type number.
+                    with pytest.raises(RuntimeError,
+                                       match="was not of PyArrayDescr_Type"):
+                        create_custom_field_dtype(
+                            blueprint, type("bad", (np.void,), {}), 2)
+        finally:
+            finished.append(i)
+            if len(finished) == 4:
+                done.set()
+
+    run_threaded(closure, 8, pass_count=True, pass_barrier=True)
+    assert len(set(nums)) == len(nums) == 40
 
 
 def test_parallel_reduction():

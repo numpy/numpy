@@ -395,37 +395,28 @@ dtypemeta_initialize_struct_from_spec(
             return -1;
         }
 
+        npy_lock_usertypes();
         int typenum = NPY_USERDEF + NPY_NUMUSERTYPES;
         if (typenum >= NPY_VSTRING) {
+            npy_unlock_usertypes();
             PyErr_SetString(PyExc_ValueError,
                     "Too many user defined dtypes registered");
             return -1;
         }
 
-        /*
-         * Like PyArray_RegisterDataType, this mutates global userdescrs state
-         * and is expected to run during module import while single-threaded.
-         */
-        _PyArray_LegacyDescr **tmp = PyMem_RawRealloc(userdescrs,
-                (NPY_NUMUSERTYPES + 1) * sizeof(void *));
-        if (tmp == NULL) {
-            PyErr_NoMemory();
-            return -1;
-        }
-        userdescrs = tmp;
-
         _PyArray_LegacyDescr *descr = _PyArray_LegacyDescrNewFromPrototype(
                 (PyTypeObject *)DType, legacy_proto, 0);
         if (descr == NULL) {
+            npy_unlock_usertypes();
             return -1;
         }
-
-        userdescrs[NPY_NUMUSERTYPES++] = descr;
 
         descr->type_num = typenum;
         legacy_proto->type_num = typenum;
         DType->type_num = typenum;
         DType->singleton = (PyArray_Descr *)descr;
+        npy_publish_usertype(descr);
+        npy_unlock_usertypes();
     }
     else {
         /* invalid type num. Ideally, we get away with it! */
@@ -1206,11 +1197,11 @@ dtypemeta_wrap_legacy_descriptor(
         PyErr_Format(PyExc_RuntimeError,
                 "During creation/wrapping of legacy DType, the original class "
                 "was not of PyArrayDescr_Type (it is replaced in this step). "
-                "The extension creating a custom DType for type %S must be "
+                "The extension creating a custom DType for type %s must be "
                 "modified to ensure `Py_TYPE(descr) == &PyArrayDescr_Type` or "
                 "that of an existing dtype (with the assumption it is just "
                 "copied over and can be replaced).",
-                descr->typeobj, Py_TYPE(descr));
+                descr->typeobj->tp_name);
         return NULL;
     }
 
@@ -1286,7 +1277,9 @@ dtypemeta_wrap_legacy_descriptor(
         dt_slots->is_known_scalar_type = signed_integers_is_known_scalar_types;
     }
 
-    if (PyTypeNum_ISUSERDEF(descr->type_num)) {
+    /* User dtypes are not published yet, so PyTypeNum_ISUSERDEF is false */
+    int is_user = descr->type_num >= NPY_USERDEF;
+    if (is_user) {
         dt_slots->common_dtype = legacy_userdtype_common_dtype_function;
     }
     else if (descr->type_num == NPY_OBJECT) {
@@ -1339,8 +1332,9 @@ dtypemeta_wrap_legacy_descriptor(
         dtype_class->flags |= NPY_DT_NUMERIC;
     }
 
-    if (_PyArray_MapPyTypeToDType(dtype_class, descr->typeobj,
-            PyTypeNum_ISUSERDEF(dtype_class->type_num)) < 0) {
+    /* User dtypes are mapped by the caller once published */
+    if (!is_user && _PyArray_MapPyTypeToDType(
+            dtype_class, descr->typeobj, NPY_FALSE) < 0) {
         goto fail;
     }
 
@@ -1348,7 +1342,7 @@ dtypemeta_wrap_legacy_descriptor(
     Py_SET_TYPE(descr, (PyTypeObject *)dtype_class);
 
     /* And it to the types submodule if it is a builtin dtype */
-    if (!PyTypeNum_ISUSERDEF(descr->type_num)) {
+    if (!is_user) {
         if (npy_cache_import_runtime(
                 "numpy.dtypes", "_add_dtype_helper",
                 &state->runtime_imports._add_dtype_helper) == -1) {
