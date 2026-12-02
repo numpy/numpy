@@ -209,9 +209,9 @@ def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
         The number of largest/smallest elements to return. ``k`` must
         be a non-negative integer and within indexable range specified by
         ``axis``.
-    axis: int, optional
-        Axis along which to find the largest/smallest elements.
-        The default is -1 (the last axis).
+    axis: int or None, optional
+        Axis along which to find the largest/smallest elements. If None,
+        the flattened array is used. The default is -1 (the last axis).
     mode: {"largest", "smallest"}, optional
         If "largest", the largest elements are returned. If "smallest",
         the smallest elements are returned. The default is "largest".
@@ -230,7 +230,7 @@ def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
         ``topk_values`` are the top ``k`` values and ``topk_indices``
         are the corresponding indices. Both arrays are of the shape
         of the input array with the dimension along ``axis`` replaced
-        by ``k``.
+        by ``k``. If ``axis`` is None, both arrays are of shape (k,).
 
 
     Notes
@@ -268,13 +268,14 @@ def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
     """
     if k < 0:
         raise ValueError(f'k(={k}) provided must be a non-negative integer.')
-    if axis is None:
-        raise ValueError('axis=None is not supported. Please provide a valid axis.')
     if mode not in ["largest", "smallest"]:
         raise ValueError(f'mode(="{mode}") must be either "largest" or "smallest".')
     largest = mode == "largest"
 
     arr = np.asanyarray(a)
+    if axis is None:
+        arr = arr.ravel()
+        axis = -1
     axis = normalize_axis_index(axis, arr.ndim)
 
     kth = k - 1 if k > 0 else np.array([], dtype=np.intp)
@@ -2793,6 +2794,19 @@ def all(a, axis=None, out=None, keepdims=np._NoValue, *, where=np._NoValue):
                                   keepdims, where)
 
 
+def _cumulative_initial(func, arr, axis):
+    item = [slice(None)] * arr.ndim
+    item[axis] = slice(0, 0)
+    try:
+        return func.reduce(arr[tuple(item)], axis=axis,
+                           dtype=type(arr.dtype), keepdims=True)
+    except ValueError:
+        # the loop defines no initial value, use the ufunc's default identity
+        shape = list(arr.shape)
+        shape[axis] = 1
+        return np.full_like(arr, func.identity, shape=shape)
+
+
 def _cumulative_func(x, func, axis, dtype, out, include_initial):
     x = np.atleast_1d(x)
     x_ndim = x.ndim
@@ -2806,18 +2820,13 @@ def _cumulative_func(x, func, axis, dtype, out, include_initial):
         item = [slice(None)] * x_ndim
         item[axis] = slice(1, None)
         func.accumulate(x, axis=axis, dtype=dtype, out=out[tuple(item)])
-        item[axis] = 0
-        out[tuple(item)] = func.identity
+        item[axis] = slice(0, 1)
+        out[tuple(item)] = _cumulative_initial(func, out, axis)
         return out
 
     res = func.accumulate(x, axis=axis, dtype=dtype, out=out)
     if include_initial:
-        initial_shape = list(x.shape)
-        initial_shape[axis] = 1
-        res = np.concat(
-            [np.full_like(res, func.identity, shape=initial_shape), res],
-            axis=axis,
-        )
+        res = np.concat([_cumulative_initial(func, res, axis), res], axis=axis)
 
     return res
 

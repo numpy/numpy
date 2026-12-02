@@ -951,6 +951,16 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         goto fail;
     }
     if (broadcast) {
+        if (counts[0] < 0) {
+            PyErr_SetString(PyExc_ValueError,
+                            "repeats may not contain negative values");
+            goto fail;
+        }
+        if (counts[0] > 0 && n > NPY_MAX_INTP / counts[0]) {
+            PyErr_SetString(PyExc_ValueError,
+                            "total number of repeats is too large");
+            goto fail;
+        }
         total = counts[0] * n;
     }
     else {
@@ -958,6 +968,11 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
             if (counts[j] < 0) {
                 PyErr_SetString(PyExc_ValueError,
                                 "repeats may not contain negative values.");
+                goto fail;
+            }
+            if (total > NPY_MAX_INTP - counts[j]) {
+                PyErr_SetString(PyExc_ValueError,
+                                "total number of repeats is too large");
                 goto fail;
             }
             total += counts[j];
@@ -1667,6 +1682,9 @@ fail:
         PyDataMem_UserFREE(valbuffer, N * elsize, mem_handler);
     }
     PyDataMem_UserFREE(idxbuffer, N * sizeof(npy_intp), mem_handler);
+    if (ret == 0 && PyErr_Occurred()) {
+        ret = -1;
+    }
     if (ret < 0) {
         if (!PyErr_Occurred()) {
             /* Out of memory during sorting or buffer creation */
@@ -2127,8 +2145,7 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
                     _strided_byte_swap(valbuffer, (npy_intp) elsize, N, elsize);
                 }
                 rcode = argsort(valbuffer, (npy_intp *)indbuffer, N, mps[j]);
-                if (rcode < 0 || (PyDataType_REFCHK(PyArray_DESCR(mps[j]))
-                            && PyErr_Occurred())) {
+                if (rcode < 0 || (object && PyErr_Occurred())) {
                     PyDataMem_FREE(valbuffer);
                     PyDataMem_FREE(indbuffer);
                     PyMem_RawFree(swaps);
@@ -2169,6 +2186,9 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
 
     if (!object) {
         NPY_END_THREADS;
+        if (PyErr_Occurred()) {
+            goto fail;
+        }
     }
 
  finish:
@@ -2391,6 +2411,9 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
 
     if (error < 0) {
         PyErr_SetString(PyExc_ValueError, "Sorter index out of range.");
+        goto fail;
+    }
+    if (PyErr_Occurred()) {
         goto fail;
     }
     if (ap3 != NULL) {

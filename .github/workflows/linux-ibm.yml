@@ -67,15 +67,21 @@ jobs:
         fetch-tags: true
         persist-credentials: false
 
-    - name: Install dependencies
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        python-version: "3.13"
+        activate-environment: true
+
+    - name: Install system build deps
       timeout-minutes: ${{ fromJSON(env.APT_TIMEOUT_MINUTES) }}
       run: |
         sudo apt update
-        sudo apt install -y python3.12 python3-pip python3-dev ninja-build gfortran \
-                            build-essential libopenblas-dev liblapack-dev pkg-config
-        pip install --upgrade pip
-        pip install --group dev-cli --group test-c-extending
-        echo "/home/runner/.local/bin" >> $GITHUB_PATH
+        sudo apt install -y ninja-build gfortran build-essential \
+                            libopenblas-dev liblapack-dev pkg-config
+
+    - name: Install Python deps
+      run: |
+        uv pip install --group dev-cli --group test-c-extending
 
     - name: Install clang
       if: matrix.config.compiler == 'clang'

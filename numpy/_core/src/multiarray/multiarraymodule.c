@@ -921,7 +921,6 @@ PyArray_InnerProduct(PyObject *op1, PyObject *op2)
     ap1 = (PyArrayObject *)PyArray_FromAny(op1, typec, 0, 0,
                                            NPY_ARRAY_ALIGNED, NULL);
     if (ap1 == NULL) {
-        Py_DECREF(typec);
         goto fail;
     }
 
@@ -969,6 +968,26 @@ fail:
     Py_XDECREF(ret);
     Py_XDECREF(typec);
     return NULL;
+}
+
+static PyObject *
+call_dot_gufunc(PyObject *gufunc, PyArrayObject *a, PyArrayObject *b,
+                PyArray_Descr *dtype, PyObject *out, const char *noloop_msg)
+{
+    /* Keep allocation consistent with dot's C-contiguous out rule. */
+    PyObject *args[] = {
+        (PyObject *)a, (PyObject *)b, (PyObject *)NPY_DTYPE(dtype),
+        _npy_module_state->interned_str.C, out == NULL ? Py_None : out};
+    PyObject *kwnames = _npy_module_state->static_pydata.kwnames_dtype_order_out;
+    PyObject *res = PyObject_Vectorcall(gufunc, args, 2, kwnames);
+    if (res == NULL && PyErr_ExceptionMatches(
+            _npy_module_state->static_pydata._UFuncNoLoopError)) {
+        PyObject *exc, *val, *tb;
+        PyErr_Fetch(&exc, &val, &tb);
+        PyErr_SetString(PyExc_ValueError, noloop_msg);
+        npy_PyErr_ChainExceptions(exc, val, tb);
+    }
+    return res;
 }
 
 /*NUMPY_API
@@ -1024,6 +1043,7 @@ PyArray_MatrixProduct_int(PyObject *op1, PyObject *op2, PyArrayObject* out,
                                         NPY_ARRAY_ALIGNED, NULL);
     if (ap2 == NULL) {
         Py_DECREF(ap1);
+        Py_DECREF(typec);
         return NULL;
     }
 
@@ -1031,7 +1051,9 @@ PyArray_MatrixProduct_int(PyObject *op1, PyObject *op2, PyArrayObject* out,
     if (PyArray_NDIM(ap1) <= 2 && PyArray_NDIM(ap2) <= 2 &&
             (NPY_DOUBLE == typec->type_num || NPY_CDOUBLE == typec->type_num ||
              NPY_FLOAT == typec->type_num || NPY_CFLOAT == typec->type_num)) {
-        return cblas_matrixproduct(typec, ap1, ap2, out);
+        PyObject *res = cblas_matrixproduct(typec, ap1, ap2, out);
+        Py_DECREF(typec);
+        return res;
     }
 #endif
 
@@ -1040,8 +1062,10 @@ PyArray_MatrixProduct_int(PyObject *op1, PyObject *op2, PyArrayObject* out,
                 _npy_module_state->n_ops.multiply, ap1, ap2, out, NULL);
         Py_DECREF(ap1);
         Py_DECREF(ap2);
+        Py_DECREF(typec);
         return mul_res;
     }
+
     l = PyArray_DIMS(ap1)[PyArray_NDIM(ap1) - 1];
     if (PyArray_NDIM(ap2) > 1) {
         matchDim = PyArray_NDIM(ap2) - 2;
@@ -1056,6 +1080,19 @@ PyArray_MatrixProduct_int(PyObject *op1, PyObject *op2, PyArrayObject* out,
     nd = PyArray_NDIM(ap1) + PyArray_NDIM(ap2) - 2;
     if (nd > NPY_MAXDIMS) {
         PyErr_SetString(PyExc_ValueError, "dot: too many dimensions in result");
+        goto fail;
+    }
+
+    int use_gufunc = PyDataType_GetArrFuncs(typec)->dotfunc == NULL;
+
+    if (use_gufunc && PyArray_NDIM(ap1) >= 2 && PyArray_NDIM(ap2) > 2) {
+        /* np.inner passes funcname == NULL and an already transposed b */
+        // This error may also be raised even the dtypes do not make sense
+        PyErr_Format(PyExc_ValueError,
+                "%s with a.ndim >= 2 and b.ndim > 2 is not supported for "
+                "this dtype; use numpy.tensordot(a, b, axes=%s) instead.",
+                funcname != NULL ? "dot" : "inner",
+                funcname != NULL ? "[-1, -2]" : "[-1, -1]");
         goto fail;
     }
 
@@ -1079,6 +1116,23 @@ PyArray_MatrixProduct_int(PyObject *op1, PyObject *op2, PyArrayObject* out,
     }
     if (PyArray_NDIM(ap2) > 1) {
         dimensions[j++] = PyArray_DIMS(ap2)[PyArray_NDIM(ap2)-1];
+    }
+
+    /* Must stay after the 0-D path, which casts before multiply. */
+    if (use_gufunc) {
+        /* Keep dot's stricter out validation for now. */
+        if (out != NULL && check_out_for_sum(out, nd, dimensions, typec) < 0) {
+            goto fail;
+        }
+        /* out=... lets the gufunc allocate but keeps 0-D C-API results arrays. */
+        PyObject *res = call_dot_gufunc(
+                _npy_module_state->n_ops.matmul, ap1, ap2, typec,
+                out == NULL ? Py_Ellipsis : (PyObject *)out,
+                "dot not available for this type");
+        Py_DECREF(ap1);
+        Py_DECREF(ap2);
+        Py_DECREF(typec);
+        return res;
     }
 
     is1 = PyArray_STRIDES(ap1)[PyArray_NDIM(ap1)-1];
@@ -2665,13 +2719,11 @@ array_vdot(PyObject *NPY_UNUSED(dummy), PyObject *const *args, Py_ssize_t len_ar
     Py_INCREF(type);
     ap1 = (PyArrayObject *)PyArray_FromAny(op1, type, 0, 0, 0, NULL);
     if (ap1 == NULL) {
-        Py_DECREF(type);
         goto fail;
     }
 
     op1 = PyArray_Newshape(ap1, &newdims, NPY_CORDER);
     if (op1 == NULL) {
-        Py_DECREF(type);
         goto fail;
     }
     Py_DECREF(ap1);
@@ -2693,6 +2745,17 @@ array_vdot(PyObject *NPY_UNUSED(dummy), PyObject *const *args, Py_ssize_t len_ar
         PyErr_SetString(PyExc_ValueError,
                 "vectors have different lengths");
         goto fail;
+    }
+
+    if (PyDataType_GetArrFuncs(type)->dotfunc == NULL) {
+        /* vecdot conjugates the first operand, like vdot. */
+        PyObject *res = call_dot_gufunc(
+                _npy_module_state->n_ops.vecdot, ap1, ap2, type, NULL,
+                "function not available for this data type");
+        Py_DECREF(ap1);
+        Py_DECREF(ap2);
+        Py_DECREF(type);
+        return res;
     }
 
     /* array scalar output */
@@ -3607,6 +3670,88 @@ array_can_cast_safely(PyObject *self,
     return retobj;
 }
 
+/* Built-in dtypes do not override __bases__ or .type. */
+static int
+issubdtype_is_builtin_descr(PyObject *obj)
+{
+    return PyArray_DescrCheck(obj) &&
+            ((unsigned int)((PyArray_Descr *)obj)->type_num < NPY_NTYPES_LEGACY ||
+             Py_IS_TYPE(obj, (PyTypeObject *)&PyArray_StringDType));
+}
+
+/* Return the scalar type as a new reference. */
+static PyObject *
+issubdtype_scalar_type(PyObject *obj)
+{
+    if (issubdtype_is_builtin_descr(obj)) {
+        return Py_NewRef((PyObject *)((PyArray_Descr *)obj)->typeobj);
+    }
+    if (!PyUnicode_CheckExact(obj) && !PyBytes_CheckExact(obj) && obj != Py_None) {
+        int is_scalar = PyObject_IsSubclass(
+                obj, (PyObject *)&PyGenericArrType_Type);
+        if (is_scalar > 0) {
+            return Py_NewRef(obj);
+        }
+        if (is_scalar < 0) {
+            if (!PyErr_ExceptionMatches(PyExc_TypeError)) {
+                return NULL;
+            }
+            PyErr_Clear();
+        }
+    }
+
+    PyArray_Descr *descr;
+    if (!PyArray_DescrConverter(obj, &descr)) {
+        return NULL;
+    }
+    PyObject *result;
+    if (issubdtype_is_builtin_descr((PyObject *)descr)) {
+        result = Py_NewRef((PyObject *)descr->typeobj);
+    }
+    else {
+        /* User dtypes may override .type. */
+        result = PyObject_GetAttrString((PyObject *)descr, "type");
+    }
+    Py_DECREF(descr);
+    return result;
+}
+
+static PyObject *
+array_issubdtype(PyObject *NPY_UNUSED(dummy), PyObject *const *args,
+                Py_ssize_t len_args, PyObject *kwnames)
+{
+    PyObject *arg1, *arg2;
+    if (len_args == 2 && kwnames == NULL) {
+        arg1 = args[0];
+        arg2 = args[1];
+    }
+    else {
+        NPY_PREPARE_ARGPARSER;
+        if (npy_parse_arguments("issubdtype", args, len_args, kwnames,
+                {"arg1", NULL, &arg1}, {"arg2", NULL, &arg2}) < 0) {
+            return NULL;
+        }
+    }
+
+    PyObject *type1 = issubdtype_scalar_type(arg1);
+    if (type1 == NULL) {
+        return NULL;
+    }
+    PyObject *type2 = issubdtype_scalar_type(arg2);
+    if (type2 == NULL) {
+        Py_DECREF(type1);
+        return NULL;
+    }
+    /* Allow classes to customize subclass checks via __subclasscheck__. */
+    int result = PyObject_IsSubclass(type1, type2);
+    Py_DECREF(type1);
+    Py_DECREF(type2);
+    if (result < 0) {
+        return NULL;
+    }
+    return PyBool_FromLong(result);
+}
+
 static PyObject *
 array_promote_types(PyObject *NPY_UNUSED(dummy), PyObject *const *args, Py_ssize_t len_args)
 {
@@ -4003,43 +4148,73 @@ compare_chararrays(PyObject *NPY_UNUSED(dummy), PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
-_vec_string_with_args(PyArrayObject* char_array, PyArray_Descr* type,
+_vec_string_with_args(PyObject* input, PyArray_Descr* type,
                       PyObject* method, PyObject* args)
 {
-    PyObject* broadcast_args[NPY_MAXARGS];
+    PyObject* broadcast_args[NPY_MAXARGS] = {NULL};
     PyArrayMultiIterObject* in_iter = NULL;
     PyArrayObject* result = NULL;
     PyArrayIterObject* out_iter = NULL;
-    Py_ssize_t i, n, nargs;
+    Py_ssize_t i, n, nargs = 0;
 
-    nargs = PySequence_Size(args) + 1;
-    if (nargs == -1 || nargs > NPY_MAXARGS) {
+    n = PySequence_Size(args);
+    if (n < 0) {
+        goto err;
+    }
+    if (n >= NPY_MAXARGS) {
         PyErr_Format(PyExc_ValueError,
                 "len(args) must be < %d", NPY_MAXARGS - 1);
-        Py_DECREF(type);
         goto err;
     }
 
-    broadcast_args[0] = (PyObject*)char_array;
-    for (i = 1; i < nargs; i++) {
-        PyObject* item = PySequence_GetItem(args, i-1);
+    nargs = n + 1;
+    int has_stringdtype = 0;
+    for (i = 0; i < nargs; i++) {
+        PyObject *item = i == 0 ? Py_NewRef(input)
+                               : PySequence_GetItem(args, i-1);
         if (item == NULL) {
-            Py_DECREF(type);
             goto err;
         }
+        /* Keep Python strings intact until we know the other operands. */
+        if (!PyUnicode_CheckExact(item)) {
+            PyArrayObject *array = (PyArrayObject *)PyArray_FROM_O(item);
+            Py_DECREF(item);
+            if (array == NULL) {
+                goto err;
+            }
+            has_stringdtype |= NPY_DTYPE(PyArray_DESCR(array)) == &PyArray_StringDType;
+            item = (PyObject *)array;
+        }
         broadcast_args[i] = item;
-        Py_DECREF(item);
     }
-    in_iter = (PyArrayMultiIterObject*)PyArray_MultiIterFromObjects
-        (broadcast_args, nargs, 0);
+    if (has_stringdtype) {
+        /* Object scalars retain Python strings without copying or losing NULs.
+         * They are only broadcast operands; output dtype selection is unchanged.
+         */
+        for (i = 0; i < nargs; i++) {
+            if (!PyUnicode_CheckExact(broadcast_args[i])) {
+                continue;
+            }
+            PyObject *array = PyArray_FROM_OT(broadcast_args[i], NPY_OBJECT);
+            if (array == NULL) {
+                goto err;
+            }
+            Py_SETREF(broadcast_args[i], array);
+        }
+    }
+    in_iter = (PyArrayMultiIterObject*)PyArray_MultiIterFromObjects(
+            broadcast_args, nargs, 0);
     if (in_iter == NULL) {
-        Py_DECREF(type);
         goto err;
+    }
+    for (i = 0; i < nargs; i++) {
+        Py_CLEAR(broadcast_args[i]);
     }
     n = in_iter->numiter;
 
     result = (PyArrayObject*)PyArray_SimpleNewFromDescr(in_iter->nd,
             in_iter->dimensions, type);
+    type = NULL;  /* PyArray_SimpleNewFromDescr steals type. */
     if (result == NULL) {
         goto err;
     }
@@ -4091,6 +4266,10 @@ _vec_string_with_args(PyArrayObject* char_array, PyArray_Descr* type,
     return (PyObject*)result;
 
  err:
+    for (i = 0; i < nargs; i++) {
+        Py_XDECREF(broadcast_args[i]);
+    }
+    Py_XDECREF(type);
     Py_XDECREF(in_iter);
     Py_XDECREF(out_iter);
     Py_XDECREF(result);
@@ -4213,7 +4392,12 @@ _vec_string(PyObject *NPY_UNUSED(dummy), PyObject *args, PyObject *NPY_UNUSED(kw
         result = _vec_string_no_args(char_array, type, method);
     }
     else if (PySequence_Check(args_seq)) {
-        result = _vec_string_with_args(char_array, type, method, args_seq);
+        /* Pass the original Python string so broadcasting can preserve it. */
+        PyObject *input = PyTuple_GET_ITEM(args, 0);
+        if (!PyUnicode_CheckExact(input)) {
+            input = (PyObject *)char_array;
+        }
+        result = _vec_string_with_args(input, type, method, args_seq);
     }
     else {
         Py_DECREF(type);
@@ -4838,6 +5022,9 @@ static struct PyMethodDef array_module_methods[] = {
         METH_FASTCALL, NULL},
     {"lexsort",
         (PyCFunction)array_lexsort,
+        METH_FASTCALL | METH_KEYWORDS, NULL},
+    {"issubdtype",
+        (PyCFunction)array_issubdtype,
         METH_FASTCALL | METH_KEYWORDS, NULL},
     {"putmask",
         (PyCFunction)array_putmask,
