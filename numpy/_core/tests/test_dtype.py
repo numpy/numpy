@@ -2248,6 +2248,23 @@ class TestUserDType:
             # or in this case a builtin instance.
             create_custom_field_dtype(blueprint, mytype, 2)
 
+    @pytest.mark.leaks_references(reason="dynamically creates custom dtype.")
+    @pytest.mark.thread_unsafe(reason="checks the next user dtype number")
+    @pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
+    def test_custom_dtype_scalar_type_taken(self):
+        blueprint = np.dtype([("field", object)])
+        scalar_type = type("scalar_type", (np.generic,), {})
+        dt = create_custom_field_dtype(blueprint, scalar_type, 0)
+
+        with pytest.raises(RuntimeError, match="Can only map one python type"):
+            create_custom_field_dtype(blueprint, scalar_type, 0)
+        assert np.dtype(scalar_type) is dt
+
+        # The failed registration did not use up a type number
+        other = create_custom_field_dtype(
+            blueprint, type("other", (np.generic,), {}), 0)
+        assert other.num == dt.num + 1
+
 
 class TestClassGetItem:
     def test_dtype(self) -> None:

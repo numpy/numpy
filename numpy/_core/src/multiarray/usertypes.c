@@ -28,12 +28,15 @@ maintainer email:  oliphant.travis@ieee.org
 #include <structmember.h>
 #include <stdio.h>
 #include <stdatomic.h>
+#include <string.h>
+#if defined(Py_GIL_DISABLED) && defined(HAVE_FORK)
+#include <pthread.h>
+#endif
 
 #include "numpy/arrayobject.h"
 #include "numpy/arrayscalars.h"
 
 #include "npy_config.h"
-#include "npy_pycompat.h"
 
 #include "common.h"
 
@@ -60,12 +63,36 @@ NPY_NO_EXPORT _PyArray_LegacyDescr *userdescrs[NPY_MAX_USERTYPES] = {NULL};
 
 #ifdef Py_GIL_DISABLED
 static PyMutex usertypes_mutex = {0};
+
+#ifdef HAVE_FORK
+/*
+ * A fork while another thread registers leaves the lock held in the child,
+ * where that thread does not exist.  Nothing is published before it is
+ * complete, so like CPython for its own locks, the child just resets it.
+ */
+static void
+reset_usertypes_mutex(void)
+{
+    memset(&usertypes_mutex, 0, sizeof(usertypes_mutex));
+}
+
+static void
+register_usertypes_atfork(void)
+{
+    pthread_atfork(NULL, NULL, reset_usertypes_mutex);
+}
+
+static pthread_once_t usertypes_atfork_once = PTHREAD_ONCE_INIT;
+#endif
 #endif
 
 NPY_NO_EXPORT void
 npy_lock_usertypes(void)
 {
 #ifdef Py_GIL_DISABLED
+#ifdef HAVE_FORK
+    pthread_once(&usertypes_atfork_once, register_usertypes_atfork);
+#endif
     PyMutex_Lock(&usertypes_mutex);
 #endif
 }
@@ -295,37 +322,29 @@ validate_descr_proto(PyArray_DescrProto *descr_proto)
 
 
 /*
- * Fails like mapping the scalar type would, but before a type number is used
- * up.  A scalar type already mapped by this prototype is registered already.
+ * Whether the scalar type is mapped to a DType already, in which case mapping
+ * it again fails (see `_PyArray_MapPyTypeToDType`, only `np.generic`
+ * subclasses are mapped).  Checked before a type number is used up.
  */
 static int
-check_scalar_type_unmapped(PyArray_DescrProto *descr_proto)
+scalar_type_is_mapped(PyTypeObject *typeobj)
 {
     PyObject *dict = _npy_module_state->global_pytype_to_type_dict;
-    PyObject *DType;
+    int res = PyObject_IsSubclass(
+            (PyObject *)typeobj, (PyObject *)&PyGenericArrType_Type);
 
-    if (dict == NULL) {
-        return 0;
-    }
-    int res = PyDict_GetItemRef(dict, (PyObject *)descr_proto->typeobj, &DType);
-    if (res <= 0) {
+    if (res <= 0 || dict == NULL) {
         return res;
     }
-    int same = ((PyArray_DTypeMeta *)DType)->type_num == descr_proto->type_num;
-    Py_DECREF(DType);
-    if (!same) {
-        PyErr_SetString(PyExc_RuntimeError,
-                "Can only map one python type to DType.");
-        return -1;
-    }
-    return 0;
+    return PyDict_Contains(dict, (PyObject *)typeobj);
 }
 
 
 /* Must hold the lock, `*published` is set if `descr` was registered. */
 static int
 register_data_type(PyArray_DescrProto *descr_proto,
-                   _PyArray_LegacyDescr *descr, int *published)
+                   _PyArray_LegacyDescr *descr, int scalar_mapped,
+                   int *published)
 {
     int typenum;
     int i;
@@ -335,6 +354,11 @@ register_data_type(PyArray_DescrProto *descr_proto,
         if (userdescrs[i]->type_num == descr_proto->type_num) {
             return descr_proto->type_num;
         }
+    }
+    if (scalar_mapped) {
+        PyErr_SetString(PyExc_RuntimeError,
+                "Can only map one python type to DType.");
+        return -1;
     }
     typenum = NPY_USERDEF + NPY_NUMUSERTYPES;
     if (typenum >= NPY_VSTRING) {
@@ -383,9 +407,9 @@ register_data_type(PyArray_DescrProto *descr_proto,
                 (PyArrayMethod_GetTraverseLoop *)&npy_get_zerofill_void_and_legacy_user_dtype_loop);
     }
 
-    npy_publish_usertype(descr);
     /* update prototype to notice duplicate registration */
     descr_proto->type_num = typenum;
+    npy_publish_usertype(descr);
     *published = 1;
     return typenum;
 }
@@ -416,8 +440,12 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
 {
     int published = 0;
 
-    if (validate_descr_proto(descr_proto) < 0 ||
-            check_scalar_type_unmapped(descr_proto) < 0) {
+    if (validate_descr_proto(descr_proto) < 0) {
+        return -1;
+    }
+    /* Not under the lock, since hashing the scalar type may run Python */
+    int scalar_mapped = scalar_type_is_mapped(descr_proto->typeobj);
+    if (scalar_mapped < 0) {
         return -1;
     }
     /*
@@ -434,7 +462,8 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
     descr->type_num = -1;
 
     npy_lock_usertypes();
-    int typenum = register_data_type(descr_proto, descr, &published);
+    int typenum = register_data_type(
+            descr_proto, descr, scalar_mapped, &published);
     npy_unlock_usertypes();
     if (!published) {
         /* Override the type, it might be wrong and then decref crashes */
