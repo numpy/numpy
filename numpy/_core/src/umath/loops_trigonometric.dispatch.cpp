@@ -437,8 +437,8 @@ NPY_CPU_DISPATCH_CURFX(FLOAT_sinc)(char **args, npy_intp const *dimensions,
     else {
         const npy_float *src = (npy_float *)args[0];
         npy_float *dst = (npy_float *)args[1];
-        const npy_intp ssrc = steps[0] / sizeof(npy_float);
-        const npy_intp sdst = steps[1] / sizeof(npy_float);
+        const npy_intp ssrc = steps[0] / (npy_intp)sizeof(npy_float);
+        const npy_intp sdst = steps[1] / (npy_intp)sizeof(npy_float);
 
         simd_sinc(src, ssrc, dst, sdst, len);
     }
@@ -469,8 +469,8 @@ NPY_CPU_DISPATCH_CURFX(DOUBLE_sinc)(char **args, npy_intp const *dimensions,
     else {
         const npy_double *src = (npy_double *)args[0];
         npy_double *dst = (npy_double *)args[1];
-        const npy_intp ssrc = steps[0] / sizeof(npy_double);
-        const npy_intp sdst = steps[1] / sizeof(npy_double);
+        const npy_intp ssrc = steps[0] / (npy_intp)sizeof(npy_double);
+        const npy_intp sdst = steps[1] / (npy_intp)sizeof(npy_double);
 
         simd_sinc(src, ssrc, dst, sdst, len);
     }
