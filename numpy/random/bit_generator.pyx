@@ -45,6 +45,9 @@ from cpython.pycapsule cimport PyCapsule_New
 import numpy as np
 cimport numpy as np
 
+import operator
+from cython cimport critical_section
+
 from ._common cimport (random_raw, benchmark, prepare_ctypes, prepare_cffi)
 
 __all__ = ['SeedSequence', 'BitGenerator']
@@ -483,20 +486,34 @@ cdef class SeedSequence:
             Equivalent method on the generator and bit generator.
 
         """
-        cdef uint32_t i
+        cdef uint32_t i, count, start
+        cdef uint64_t stop
+
+        # Resolve Python level integer conversion before reserving spawn indices.
+        n_children = operator.index(n_children)
 
         if n_children < 0:
             raise ValueError("n_children must be non-negative")
 
+        # converting to C integer
+        count = n_children
+
+        with critical_section(self):
+            start = self.n_children_spawned
+            stop = <uint64_t>start + count
+            if stop <= MASK32:
+                self.n_children_spawned = <uint32_t>stop
+
+        if stop > MASK32:
+            raise OverflowError("too many children spawned")
+
         seqs = []
-        for i in range(self.n_children_spawned,
-                       self.n_children_spawned + n_children):
+        for i in range(start, stop):
             seqs.append(type(self)(
                 self.entropy,
                 spawn_key=self.spawn_key + (i,),
                 pool_size=self.pool_size,
             ))
-        self.n_children_spawned += n_children
         return seqs
 
 
