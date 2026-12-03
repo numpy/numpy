@@ -139,16 +139,21 @@ concepts to remember include:
 
 - The basic slice syntax is ``i:j:k`` where *i* is the starting index,
   *j* is the stopping index, and *k* is the step (:math:`k\neq0`).
-  This selects the *m* elements (in the corresponding dimension) with
-  index values *i*, *i + k*, ..., *i + (m - 1) k* where
-  :math:`m = q + (r\neq0)` and *q* and *r* are the quotient and remainder
-  obtained by dividing *j - i* by *k*: *j - i = q k + r*, so that
-  *i + (m - 1) k < j*. 
+  After adjusting the bounds for the length of the axis, the selected
+  indices are those in ``range(i, j, k)``. The stop index is excluded
+  for either sign of the step. The result is empty if the start equals
+  the stop or if the step leads away from the stop.
   For example::
 
      >>> x = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
      >>> x[1:7:2]
      array([1, 3, 5])
+     >>> x[1:0:-1]
+     array([1])
+     >>> x[1:0:1].size
+     0
+     >>> x[0:1:-1].size
+     0
 
 - Negative *i* and *j* are interpreted as *n + i* and *n + j* where
   *n* is the number of elements in the corresponding dimension.
@@ -192,10 +197,9 @@ concepts to remember include:
   explained in :ref:`arrays.scalars`.
 
 - If the selection tuple has all entries ``:`` except the
-  *p*-th entry which is a slice object ``i:j:k``,
-  then the returned array has dimension *N* formed by
-  stacking, along the *p*-th axis, the sub-arrays returned by integer
-  indexing of elements *i*, *i+k*, ..., *i + (m - 1) k < j*.
+  *p*-th entry, which is a slice object ``i:j:k``, the returned array
+  still has *N* dimensions. The length of its *p*-th axis is the number
+  of indices selected by the slice, which can be zero.
 
 - Basic slicing with more than one non-``:`` entry in the slicing
   tuple, acts like repeated application of slicing using a single
