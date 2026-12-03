@@ -140,7 +140,7 @@ concepts to remember include:
 - The basic slice syntax is ``i:j:k`` where *i* is the starting index,
   *j* is the stopping index, and *k* is the step (:math:`k\neq0`).
   Starting at *i*, successive indices are obtained by adding *k*.
-  The stoppingindex *j* is excluded: selected indices are less than
+  The stopping index *j* is excluded: selected indices are less than
   *j* for positive *k*, and greater than *j* for negative *k*.
   If the starting index does not satisfy this condition, the slice is empty.
   For example::
