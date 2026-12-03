@@ -468,48 +468,41 @@ def test_arg_locking(kernel, outcome):
 
     arrs = [np.array([1, 2, 3]) for _ in range(1000)]
 
-    def read_arrs(b):
+    def read_arrs(b, mutation_func):
         b.wait()
-        kernel(arrs)
+        try:
+            kernel(arrs)
+        except RuntimeError as e:
+            if outcome != "error" or mutation_func is not contract_and_expand_list:
+                raise
+            assert "Inconsistent object during array creation?" in str(e)
 
-    def contract_and_expand_list(b, stop):
+    def contract_and_expand_list(b, readers):
         b.wait()
-        while not stop.is_set():
+        while not all(t.done() for t in readers):
             if len(arrs) > 10:
                 arrs.pop(0)
             elif len(arrs) <= 10:
                 arrs.extend([np.array([1, 2, 3]) for _ in range(1000)])
 
-    def replace_list_items(b, stop):
+    def replace_list_items(b, readers):
         b.wait()
         rng = np.random.RandomState()
         rng.seed(0x4d3d3d3)
-        while not stop.is_set():
+        while not all(t.done() for t in readers):
             data = rng.randint(0, 1000, size=4)
             arrs[data[0]] = data[1:]
 
     for mutation_func in (replace_list_items, contract_and_expand_list):
         b = threading.Barrier(5)
-        stop = threading.Event()
-        try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as tpe:
-                mutator = None
-                try:
-                    readers = [tpe.submit(read_arrs, b) for _ in range(4)]
-                    mutator = tpe.submit(mutation_func, b, stop)
-                    for t in readers:
-                        t.result()
-                finally:
-                    stop.set()
-                    if mutator is None:
-                        b.abort()
-                mutator.result()
-        except RuntimeError as e:
-            if outcome == "success":
-                raise
-            assert "Inconsistent object during array creation?" in str(e)
-            msg = "replace_list_items should not raise errors"
-            assert mutation_func is contract_and_expand_list, msg
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as tpe:
+            try:
+                readers = [tpe.submit(read_arrs, b, mutation_func) for _ in range(4)]
+                mutation_func(b, readers)
+            finally:
+                b.abort()
+        for t in readers:
+            t.result()
 
 def test_array__buffer__thread_safety():
     import inspect
