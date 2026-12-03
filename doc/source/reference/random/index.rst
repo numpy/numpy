@@ -197,7 +197,7 @@ See :doc:`generator` for all of its methods and distributions.
 BitGenerators
 ~~~~~~~~~~~~~
 
-BitGenerators provide the stream of random bits used by `Generator`.
+A `BitGenerator` provides the stream of random bits used by a `Generator`.
 See :doc:`bit_generators/index` for the attributes and methods of each.
 
 .. autosummary::
@@ -212,8 +212,8 @@ See :doc:`bit_generators/index` for the attributes and methods of each.
 Seeding
 ~~~~~~~
 
-`SeedSequence` turns a seed into high-quality initial states for
-BitGenerators. See :ref:`seeding_and_entropy` for usage.
+A `SeedSequence` turns a seed into a high-quality sequence of initial
+states for creating BitGenerators. See :ref:`seeding_and_entropy` for usage.
 
 .. autosummary::
 
@@ -225,8 +225,9 @@ Legacy interface
 The `RandomState` class is the legacy interface for generating random
 numbers. It is frozen and kept for backward compatibility; new code
 should use `Generator`. See :doc:`legacy` for the methods of
-`RandomState` and the functions in `numpy.random` that use a global
-`RandomState` instance.
+`RandomState` and the
+:ref:`functions in numpy.random <functions-in-numpy-random>` that use a
+global `RandomState` instance.
 
 .. autosummary::
 
