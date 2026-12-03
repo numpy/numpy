@@ -493,16 +493,16 @@ def test_arg_locking(kernel, outcome):
         stop = threading.Event()
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=5) as tpe:
+                mutator = None
                 try:
                     readers = [tpe.submit(read_arrs, b) for _ in range(4)]
                     mutator = tpe.submit(mutation_func, b, stop)
                     for t in readers:
                         t.result()
                 finally:
-                    # stop the mutator and release any thread still at the
-                    # barrier before the executor waits for them
                     stop.set()
-                    b.abort()
+                    if mutator is None:
+                        b.abort()
                 mutator.result()
         except RuntimeError as e:
             if outcome == "success":
