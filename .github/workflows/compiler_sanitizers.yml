@@ -104,10 +104,10 @@ jobs:
         run: |
           version=$(python - <<'EOF'
           import tomllib
-          
+
           with open("pyproject.toml", "rb") as f:
               req = tomllib.load(f)["dependency-groups"]["openblas64"][0]
-          
+
           print(".".join(req.split("==")[1].split(".")[:3]))
           EOF
           )

@@ -2858,8 +2858,13 @@ def run_threaded(func, max_workers=8, pass_count=False,
             finally:
                 if len(futures) < max_workers and pass_barrier:
                     barrier.abort()
-            for f in futures:
-                f.result()
+            try:
+                for f in concurrent.futures.as_completed(futures):
+                    f.result()
+            except BaseException:
+                if pass_barrier:
+                    barrier.abort()
+                raise
 
 
 def requires_deep_recursion(func):
