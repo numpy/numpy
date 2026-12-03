@@ -15,9 +15,14 @@ def bool_array_writer(shm_name, n):
     from multiprocessing import shared_memory
     shm = shared_memory.SharedMemory(name=shm_name)
     arr = np.ndarray(n, dtype=np.bool_, buffer=shm.buf)
-    for i in range(n):
-        arr[i] = True
-        time.sleep(0.00001)
+    try:
+        for i in range(n):
+            arr[i] = True
+            time.sleep(0.00001)
+    except BaseException:
+        # let the reader finish instead of spinning forever
+        arr[:] = True
+        raise
 
 def bool_array_reader(shm_name, n):
     # reader routine for test_read_write_bool_array

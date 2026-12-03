@@ -2829,13 +2829,22 @@ def run_threaded(func, max_workers=8, pass_count=False,
                 args = []
             else:
                 args = prepare_args()
+            worker = func
             if pass_barrier:
                 barrier = threading.Barrier(max_workers)
                 args.append(barrier)
+
+                def worker(*worker_args, func=func, barrier=barrier):
+                    try:
+                        return func(*worker_args)
+                    except BaseException:
+                        # release the other workers waiting at the barrier
+                        barrier.abort()
+                        raise
             if pass_count:
-                all_args = [(func, i, *args) for i in range(max_workers)]
+                all_args = [(worker, i, *args) for i in range(max_workers)]
             else:
-                all_args = [(func, *args) for i in range(max_workers)]
+                all_args = [(worker, *args) for i in range(max_workers)]
             try:
                 futures = []
                 for arg in all_args:
@@ -2848,8 +2857,13 @@ def run_threaded(func, max_workers=8, pass_count=False,
             finally:
                 if len(futures) < max_workers and pass_barrier:
                     barrier.abort()
-            for f in futures:
-                f.result()
+            errors = [f.exception() for f in futures]
+            # raise the original failure, not the BrokenBarrierError it
+            # caused in the other workers
+            errors.sort(key=lambda e: isinstance(e, threading.BrokenBarrierError))
+            for e in errors:
+                if e is not None:
+                    raise e
 
 
 def requires_deep_recursion(func):

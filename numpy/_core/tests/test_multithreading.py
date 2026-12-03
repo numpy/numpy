@@ -211,9 +211,8 @@ def test_blas_gemm_thread_safety():
 def test_printoptions_thread_safety():
     # until NumPy 2.1 the printoptions state was stored in globals
     # this verifies that they are now stored in a context variable
-    b = threading.Barrier(2)
 
-    def legacy_113():
+    def legacy_113(b):
         np.set_printoptions(legacy='1.13', precision=12)
         b.wait()
         po = np.get_printoptions()
@@ -230,7 +229,7 @@ def test_printoptions_thread_safety():
         assert po['legacy'] == '1.13'
         assert po['precision'] == 12
 
-    def legacy_125():
+    def legacy_125(b):
         np.set_printoptions(legacy='1.25', precision=7)
         b.wait()
         po = np.get_printoptions()
@@ -247,13 +246,10 @@ def test_printoptions_thread_safety():
         assert po['legacy'] == '1.25'
         assert po['precision'] == 7
 
-    task1 = threading.Thread(target=legacy_113)
-    task2 = threading.Thread(target=legacy_125)
+    def closure(i, b):
+        (legacy_113, legacy_125)[i](b)
 
-    task1.start()
-    task2.start()
-    task1.join()
-    task2.join()
+    run_threaded(closure, 2, pass_count=True, pass_barrier=True)
 
 
 def test_parallel_reduction():
@@ -470,53 +466,50 @@ def create_nditer(arrs):
 def test_arg_locking(kernel, outcome):
     # should complete without triggering races but may error
 
-    done = 0
-    done_lock = threading.Lock()
     arrs = [np.array([1, 2, 3]) for _ in range(1000)]
 
     def read_arrs(b):
-        nonlocal done
         b.wait()
-        try:
-            kernel(arrs)
-        finally:
-            with done_lock:
-                done += 1
+        kernel(arrs)
 
-    def contract_and_expand_list(b):
+    def contract_and_expand_list(b, stop):
         b.wait()
-        while done < 4:
+        while not stop.is_set():
             if len(arrs) > 10:
                 arrs.pop(0)
             elif len(arrs) <= 10:
                 arrs.extend([np.array([1, 2, 3]) for _ in range(1000)])
 
-    def replace_list_items(b):
+    def replace_list_items(b, stop):
         b.wait()
         rng = np.random.RandomState()
         rng.seed(0x4d3d3d3)
-        while done < 4:
+        while not stop.is_set():
             data = rng.randint(0, 1000, size=4)
             arrs[data[0]] = data[1:]
 
     for mutation_func in (replace_list_items, contract_and_expand_list):
-        done = 0
         b = threading.Barrier(5)
+        stop = threading.Event()
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=5) as tpe:
-                tasks = [tpe.submit(read_arrs, b) for _ in range(4)]
-                tasks.append(tpe.submit(mutation_func, b))
-                for t in tasks:
-                    t.result()
+                try:
+                    readers = [tpe.submit(read_arrs, b) for _ in range(4)]
+                    mutator = tpe.submit(mutation_func, b, stop)
+                    for t in readers:
+                        t.result()
+                finally:
+                    # stop the mutator and release any thread still at the
+                    # barrier before the executor waits for them
+                    stop.set()
+                    b.abort()
+                mutator.result()
         except RuntimeError as e:
             if outcome == "success":
                 raise
             assert "Inconsistent object during array creation?" in str(e)
             msg = "replace_list_items should not raise errors"
             assert mutation_func is contract_and_expand_list, msg
-        finally:
-            if len(tasks) < 5:
-                b.abort()
 
 def test_array__buffer__thread_safety():
     import inspect
