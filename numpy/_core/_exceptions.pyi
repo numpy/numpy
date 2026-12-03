@@ -12,6 +12,7 @@ class UFuncTypeError(TypeError):
 
 class _UFuncNoLoopError(UFuncTypeError):
     dtypes: tuple[np.dtype, ...]
+    call_inputs: tuple[np.dtype | type | bool, ...] | None
     def __init__(self, /, ufunc: np.ufunc, dtypes: Iterable[np.dtype]) -> None: ...
 
 class _UFuncBinaryResolutionError(_UFuncNoLoopError):

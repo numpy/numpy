@@ -2,6 +2,7 @@ import ctypes as ct
 import inspect
 import itertools
 import pickle
+import re
 import sys
 import warnings
 
@@ -3620,3 +3621,30 @@ class TestUFuncInspectSignature:
                           for name, param in sig.parameters.items()
                           if param.kind is param.KEYWORD_ONLY}
         assert keyword_params == self.PARAMS_GUFUNC
+
+
+def test_no_loop_error_for_numbers_and_strings():
+    strs = np.array(["1.5", "2.5"])
+
+    hint = (
+        "-> None. x1 has a string dtype and x2 has a numeric dtype, and NumPy "
+        "does not automatically convert between strings and numbers. If the "
+        "strings hold values that can be converted to numbers, convert them "
+        "explicitly, for example:\n\n"
+        "    np.multiply(x1.astype(float), x2)")
+    with pytest.raises(TypeError, match=re.escape(hint) + "$"):
+        strs * 2.5
+    x1, x2 = strs, 2.5
+    assert_array_equal(np.multiply(x1.astype(float), x2), [3.75, 6.25])
+
+    # a comparison, and a list has no astype method
+    with pytest.raises(TypeError, match=re.escape(
+            "np.less(x1, np.array(x2, dtype=float))")):
+        np.less(np.array([1., 2.]), ["1.5", "2.5"])
+
+    # not if the call writes to the strings, or for a ufunc method
+    for call in [lambda: np.add(strs, 1, out=strs),
+                 lambda: np.multiply.outer(strs, 2.5)]:
+        with pytest.raises(TypeError, match="did not contain a loop") as exc:
+            call()
+        assert "string dtype" not in str(exc.value)

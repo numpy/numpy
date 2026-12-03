@@ -1,3 +1,4 @@
+import re
 from itertools import permutations
 from tempfile import NamedTemporaryFile
 
@@ -200,6 +201,7 @@ class TestSFloat:
             a.astype(SF(2e-300))
 
     def test_sfloat_promotion(self):
+        assert np.result_type(SF(2.)) == SF(2.)
         assert np.result_type(SF(2.), SF(3.)) == SF(3.)
         assert np.result_type(SF(3.), SF(2.)) == SF(3.)
         # Float64 -> SF(1.) and then promotes normally, so both of this work:
@@ -642,3 +644,61 @@ def test_structured_field_allowed():
     arr["a"] = [1., 2.]
     assert_array_equal(arr["a"].astype(np.float64), [1., 2.])
     assert np.dtype((SF(2.), 3)).subdtype[0] == SF(2.)
+
+
+def test_no_loop_error_suggests_astype():
+    arr = np.array([1., 2.]).astype(SF(1.))
+    other = np.array([3., 4.])
+
+    # The scaled float has an addition loop but no promotion with float64.
+    hint = (
+        f"A loop exists if x2 is converted to {arr.dtype!r}, for example:\n\n"
+        "    np.add(x1, x2.astype(x1.dtype))")
+    with pytest.raises(TypeError, match=re.escape(hint) + "$"):
+        np.add(arr, other)
+    x1, x2 = arr, other
+    res = np.add(x1, x2.astype(x1.dtype))
+    assert_array_equal(res.view(np.float64), [4., 6.])
+
+    # The float64 array is the one to convert, unless the call may write
+    # to it.
+    with pytest.raises(TypeError, match=re.escape(
+            "np.add(x1.astype(x2.dtype), x2)")):
+        np.add(other, arr)
+    for out in [other, other[::-1]]:
+        with pytest.raises(TypeError, match=re.escape(
+                "np.add(x1, x2.astype(x1.dtype))")):
+            np.add(other, arr, out=out)
+
+
+@pytest.mark.parametrize("call", [
+    pytest.param(lambda arr, other, nested: np.add(arr, 2.5), id="scalar"),
+    pytest.param(lambda arr, other, nested: np.add(
+        arr, np.array([True, False])), id="lossy-cast"),
+    pytest.param(lambda arr, other, nested: np.add.outer(
+        arr, other), id="outer"),
+    pytest.param(lambda arr, other, nested: np.add(
+        arr, other, dtype=np.float64), id="dtype"),
+    pytest.param(lambda arr, other, nested: np.add(
+        nested[:1], nested[1:]), id="nested-call"),
+    pytest.param(lambda arr, other, nested: nested.sum(), id="nested-reduce"),
+    pytest.param(lambda arr, other, nested: np.add.accumulate(
+        nested), id="nested-accumulate"),
+    pytest.param(lambda arr, other, nested: np.add.at(
+        nested[:1], [0], nested[1:]), id="nested-at"),
+])
+def test_no_loop_error_without_astype_hint(call):
+    # No suggestion to convert a Python scalar, for a lossy cast, for a ufunc
+    # method such as `outer`, when `dtype=` fixes the loop, or for an error
+    # that a call made for the elements of an array raised.
+    arr = np.array([1., 2.]).astype(SF(1.))
+    other = np.array([3., 4.])
+    nested = np.empty(2, dtype=object)
+    nested[:] = [arr, other]
+
+    # the plain call gets a suggestion
+    with pytest.raises(TypeError, match="A loop exists"):
+        np.add(arr, other)
+    with pytest.raises(TypeError, match="did not contain a loop") as exc:
+        call(arr, other, nested)
+    assert "A loop exists" not in str(exc.value)

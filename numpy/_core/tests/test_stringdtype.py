@@ -4,6 +4,7 @@ import itertools
 import operator
 import os
 import pickle
+import re
 import string
 import sys
 import tempfile
@@ -2377,6 +2378,34 @@ def test_multiply_two_string_raises():
     arr = np.array(["hello", "world"], dtype="T")
     with pytest.raises(np._core._exceptions._UFuncNoLoopError):
         np.multiply(arr, arr)
+
+
+def test_no_loop_error_suggests_astype():
+    arr = np.array(["abc"], dtype=StringDType(na_object=None))
+    obj = np.array(["b"], dtype=object)
+
+    # find has no loop for an object array, but has one if it is converted
+    hint = (
+        "-> None. A loop exists if sub is converted to "
+        "StringDType(na_object=None), for example:\n\n"
+        "    np.strings.find(a, sub.astype(a.dtype))")
+    with pytest.raises(TypeError, match=re.escape(hint) + "$"):
+        np.strings.find(arr, obj)
+
+    # a bytes array converts to StringDType without loss
+    with pytest.raises(TypeError, match=re.escape(
+            "np.add(x1.astype(x2.dtype), x2)")):
+        np.add(np.array([b"abc"]), arr)
+
+    # a list has no astype method, and a sized string dtype could truncate
+    with pytest.raises(TypeError, match=re.escape(
+            "np.less(np.array(x1, dtype=str), x2)")):
+        np.less([b"abc"], arr.astype("U"))
+
+    # no suggestion to convert between numbers and strings
+    with pytest.raises(TypeError, match="did not contain a loop") as exc:
+        np.less(np.array([1.5]), arr.astype("U"))
+    assert "A loop exists" not in str(exc.value)
 
 
 def test_multiply_nonpositive_factor_or_empty():
