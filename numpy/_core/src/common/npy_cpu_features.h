@@ -165,6 +165,14 @@ npy_cpu_have(int feature_id);
 npy_cpu_have(NPY_CPU_FEATURE_##FEATURE_NAME)
 
 /*
+ * return 1 if the AVX-512 compress instructions with a memory destination
+ * are microcoded and slow, as they are on AMD Zen 4.
+ * note: `npy_cpu_init` must be called first otherwise it will always return 0
+ */
+NPY_VISIBILITY_HIDDEN int
+npy_cpu_avx512_compress_store_is_slow(void);
+
+/*
  * return a new dictionary contains CPU feature names
  * with runtime availability.
  * same as npy_cpu_have, `npy_cpu_init` must be called first.

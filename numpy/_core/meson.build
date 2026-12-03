@@ -153,6 +153,11 @@ if not fs.exists('src/common/pythoncapi-compat')
         'Run `git submodule update --init` to fix this.')
 endif
 
+if not fs.exists('src/common/unordered_dense/include/ankerl/unordered_dense.h')
+  error('Missing the `unordered_dense` git submodule! ' +
+        'Run `git submodule update --init` to fix this.')
+endif
+
 # Check sizes of types. Note, some of these landed in config.h before, but were
 # unused. So clean that up and only define the NPY_SIZEOF flavors rather than
 # the SIZEOF ones
@@ -1317,6 +1322,7 @@ src_multiarray = multiarray_gen_headers + [
   'src/npysort/timsort_generic.cpp',
   'src/npysort/heapsort.cpp',
   'src/npysort/npysort_methods.cpp',
+  'src/npysort/sort_kernel.cpp',
   'src/common/npy_partition.h',
   'src/npysort/selection_methods.cpp',
   'src/common/npy_binsearch.h',
@@ -1332,7 +1338,6 @@ src_multiarray = multiarray_gen_headers + [
   # Remove this `arm64_exports.c` file once scipy macos arm64 build correctly
   # links to the arm64 npymath library, see gh-22673
   'src/npymath/arm64_exports.c',
-  'src/multiarray/fnv.c',
 ]
 
 src_umath = umath_gen_headers + [
@@ -1406,7 +1411,9 @@ unique_hash_so = static_library(
   include_directories: [
     'include',
     'src/common',
+    'src/common/unordered_dense/include',
     'src/npymath',
+    'src/umath',
   ],
   dependencies: [
     py_dep,
