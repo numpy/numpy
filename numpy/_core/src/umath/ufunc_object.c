@@ -2384,7 +2384,7 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
     }
 
     if (ufuncimpl->get_reduction_loop == NULL) {
-        raise_no_reduction_loop_found_error(ufunc, method, (PyObject **)fwd_descrs);
+        raise_no_reduction_loop_found_error(ufunc, (PyObject **)fwd_descrs, method);
         goto fail;
     }
 

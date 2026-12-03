@@ -171,7 +171,7 @@ raise_no_loop_found_error(
  */
 NPY_NO_EXPORT int
 raise_no_reduction_loop_found_error(
-        PyUFuncObject *ufunc, const char *method, PyObject **dtypes)
+        PyUFuncObject *ufunc, PyObject **dtypes, const char *method)
 {
     PyObject *dtypes_tup = PyArray_TupleFromItems(ufunc->nargs, dtypes, 1);
     if (dtypes_tup == NULL) {
