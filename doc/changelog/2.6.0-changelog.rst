@@ -1,0 +1,1305 @@
+
+Contributors
+============
+
+A total of 186 people contributed to this release.  People with a "+" by their
+names contributed a patch for the first time.
+
+* !DWesl
+* !GalaxySnail
+* !ageorgou +
+* !dhrub chatterjee +
+* !dukotheduckie +
+* !fjokiv +
+* !h-vetinari
+* !ndthr +
+* !rahulkotargasthi +
+* Abhinay Reddy Keesara +
+* Abhijeetsingh Meena +
+* Adhyan Gupta +
+* Adnan Sami +
+* Adrian +
+* Adrián Muñoz Perera +
+* Agriya Khetarpal
+* Albert T. Wong +
+* Alejandro Garcia de Paredes
+* Alfred E. Heggestad +
+* Anastasis Georgoulas +
+* Andrew Nelson
+* Andy +
+* Aniket Singh Yadav
+* Anirudh +
+* Ankit Ahlawat
+* Anshika Gupta +
+* Antareep Sarkar
+* Anush Vishwakarma +
+* Ari Kahan +
+* Arthur Lacote
+* Aryan Gorde +
+* Ashutosh Devpura +
+* Atharva Kulkarni +
+* Badri Vishal Pandey +
+* Bharath Pranav +
+* Bhuvansh Kataria +
+* Brad Smith
+* Calvin Zeng +
+* Charalampos Stratakis
+* Charles Harris
+* Chirag Dhamange +
+* Chris Ninham +
+* Christof Kaufmann +
+* Corencas +
+* DV-AG +
+* Daniele Parmeggiani +
+* Dante +
+* David King +
+* David Woods
+* Devam0311 +
+* Dimitri Papadopoulos Orfanos
+* Dragos-Georgian Ion +
+* Eero Vaher
+* Eugenio "Jay" Zuccarelli +
+* Faris Basha TM +
+* Francesca Rizzo +
+* Fun-Projects-Learn +
+* Ganesh Kathiresan
+* Geonho +
+* Gleb Popov +
+* Gopu Yeshwanth Reddy +
+* Greg Wong +
+* Grzegorz Bokota
+* Gustav Lantz +
+* Hariom +
+* Harsh K. Singh +
+* Harshil Kain +
+* HughStanway +
+* Iason Krommydas
+* Ijtihed Kilani
+* Inessa Pawson
+* Isha Zhang +
+* James Davies +
+* Jelle Zijlstra +
+* Johnny Kao +
+* Joren Hammudoglu
+* Jost Migenda +
+* Jules Vanaret +
+* Julia Poo
+* Kadir Barut +
+* Kevin Sheppard
+* Kevin Turcios +
+* Kumar Aditya
+* Lakshay Garg
+* Lance Li +
+* Lawson Darrow +
+* Lazizbek Ergashev +
+* LeeMEow23 +
+* Likhitha J +
+* Lim Jooyoung +
+* Luca Citi +
+* Lucas Colley
+* Ludovic Henry +
+* Maanas Arora
+* Malcolm Smith
+* Manuel Jacob +
+* Marco Edward Gorelli
+* Maria Korotkina +
+* Markus Großer +
+* Marten van Kerkwijk
+* Matt Haberland
+* Matthew Digman +
+* Matthias Bussonnier
+* Matti Picus
+* Mayank Devnani +
+* Michael Cogan +
+* Michael Newman +
+* Michael Niklas +
+* Michael Prokop +
+* Michael Zhan +
+* Mike Boyle
+* Mohammad Altamash +
+* Mohd Maaz Khan +
+* Muhammad Hafiz Azhari +
+* MyUserNameWasTakenLinux +
+* NGUYỄN QUỐC TUẤN +
+* Naseweisssss +
+* Nathan Goldbaum
+* Nikhil Tamvada +
+* Nikita Berezyuk +
+* Nishidh +
+* Paul Caprioli
+* Peter Hawkins
+* Philipp A. +
+* Pieter Eendebak
+* Pragyaan Gaur +
+* Prahi +
+* Prashik Humane +
+* Pratham Hole +
+* Raghuveer Devulapalli
+* Ralf Gommers
+* Rayson Yeap +
+* Ria Khatoniar +
+* Riaz1729 +
+* Riku Sakamoto
+* Rito Takeuchi +
+* Rohan Santhosh Kumar +
+* Rohit Goswami
+* Rudransh Shekhar +
+* Rupesh Sharma
+* Russell Keith-Magee
+* Saad +
+* Saba Siddique
+* Sacha Jungerman +
+* Sahil Faizal +
+* Sarvesh Vetrivel +
+* Sayed Awad
+* Scott Shambaugh
+* Seaic Mac Murchadha +
+* Sebastian Berg
+* Sharat Krishnan +
+* Shikhar Goel +
+* Shiv +
+* Shoumik Chakravarty +
+* Shubham Bansal +
+* Stanisław Wasiutyński +
+* Steve Stagg
+* Sukey Zhou +
+* Swayam Singh
+* Syed Labeeq Sajid Bukhari +
+* Thomas Gu +
+* Ties Jan Hefting +
+* Tongde Sun +
+* Travis Fortney +
+* Tyler Pacheco +
+* Tyler Reddy
+* VectorPeak +
+* Vineet Kumar
+* Vishal Kerlekar +
+* Vishal Rajesh Kushwaha +
+* Wang Yang (杨旺)
+* Wanja Schulze +
+* Warren Weckesser
+* William Andrea
+* Wizzerinus +
+* Yasmina Balalina +
+* Yeonho Kim +
+* Yuka Sadaoka +
+* Yuta Nakamura +
+* Zenub Naqvi +
+* artem dmitriev +
+* ernie +
+* farisbasha +
+* layeh +
+* linzch3 +
+* ssmore +
+
+Pull requests merged
+====================
+
+A total of 1105 pull requests were merged for this release.
+
+* `#26214 <https://github.com/numpy/numpy/pull/26214>`__: ENH: Improve performance of np.broadcast_arrays and expire deprecation...
+* `#26255 <https://github.com/numpy/numpy/pull/26255>`__: ENH: Added display modes for ``show_runtime``
+* `#28574 <https://github.com/numpy/numpy/pull/28574>`__: ENH: Add parsing for ISO_FORTRAN_ENV to F2Py.
+* `#28759 <https://github.com/numpy/numpy/pull/28759>`__: BLD: Add support for building iOS wheels
+* `#29746 <https://github.com/numpy/numpy/pull/29746>`__: BUG: clongdouble(str) loses precision during string conversion
+* `#29857 <https://github.com/numpy/numpy/pull/29857>`__: BUG: param_parse couldn't handle nested parentheses
+* `#30338 <https://github.com/numpy/numpy/pull/30338>`__: BUG: Avoid hwcap for RVV version detection due to faulty v0.7/v1.0...
+* `#30363 <https://github.com/numpy/numpy/pull/30363>`__: BUG: f2py: mask string literals in depend harvest and fix sort...
+* `#30412 <https://github.com/numpy/numpy/pull/30412>`__: BLD: Add Android support
+* `#30617 <https://github.com/numpy/numpy/pull/30617>`__: ENH: Add ``np.ma.assert_array_equal``
+* `#30731 <https://github.com/numpy/numpy/pull/30731>`__: BLD: fix build failure with PYTHONSAFEPATH=1
+* `#30820 <https://github.com/numpy/numpy/pull/30820>`__: DOC: add Python-level parallelism tips section
+* `#30967 <https://github.com/numpy/numpy/pull/30967>`__: BUG: Fix F77/F90 line wrapping generating invalid continuations
+* `#30971 <https://github.com/numpy/numpy/pull/30971>`__: BUG: f2py: fix allocatable character arrays in module data
+* `#31002 <https://github.com/numpy/numpy/pull/31002>`__: DOC: removed python2-specific include path from nditer cython...
+* `#31003 <https://github.com/numpy/numpy/pull/31003>`__: DOC: add missing one-character dtype codes to arrays.dtypes table...
+* `#31009 <https://github.com/numpy/numpy/pull/31009>`__: ENH: Refactor ufunc implementation to avoid intermediate tuples
+* `#31068 <https://github.com/numpy/numpy/pull/31068>`__: ENH: Improve ufunc performance by caching the loop function
+* `#31069 <https://github.com/numpy/numpy/pull/31069>`__: BUG: Fix ValueError in nanfunctions when MaskedArray is fully...
+* `#31229 <https://github.com/numpy/numpy/pull/31229>`__: DOC: fix project name capitalization (Numpy -> NumPy)
+* `#31231 <https://github.com/numpy/numpy/pull/31231>`__: DOC: clarify that read_array_header requires prior read_magic...
+* `#31290 <https://github.com/numpy/numpy/pull/31290>`__: BUG: Raise warning for integer arithmetic with timedelta64/datetime64...
+* `#31294 <https://github.com/numpy/numpy/pull/31294>`__: MAINT: fix implicit conversion warnings
+* `#31332 <https://github.com/numpy/numpy/pull/31332>`__: ENH: allow larger than C int sized structured dtypes
+* `#31355 <https://github.com/numpy/numpy/pull/31355>`__: BENCH: add datetime64 conversion benchmarks
+* `#31364 <https://github.com/numpy/numpy/pull/31364>`__: MAINT: Make most DTypes (not ``np.dtype``\ ) HeapTypes
+* `#31375 <https://github.com/numpy/numpy/pull/31375>`__: BUG,TST: Fix condition for whether long double is “IBM double...
+* `#31377 <https://github.com/numpy/numpy/pull/31377>`__: DOC: fix nitpicky Sphinx warnings in NEP 13
+* `#31387 <https://github.com/numpy/numpy/pull/31387>`__: DEP: remove deprecated 'full' and 'economic' modes from numpy.linalg.qr
+* `#31412 <https://github.com/numpy/numpy/pull/31412>`__: BUG: ``np.ones`` does not raise ValueError for generic datetime64
+* `#31428 <https://github.com/numpy/numpy/pull/31428>`__: MAINT,DOC: Clean up consolidated sorting code
+* `#31431 <https://github.com/numpy/numpy/pull/31431>`__: ENH: New-style object sorting with descending support and NaN...
+* `#31457 <https://github.com/numpy/numpy/pull/31457>`__: CI: add ``zizmor`` security scanning for GitHub Actions workflows
+* `#31482 <https://github.com/numpy/numpy/pull/31482>`__: TYP: Fix ``ma.[as[any]]array`` fallback overloads
+* `#31503 <https://github.com/numpy/numpy/pull/31503>`__: ENH: use PyMem_RawMalloc instead of system allocator for better...
+* `#31507 <https://github.com/numpy/numpy/pull/31507>`__: MAINT: Bump github/codeql-action from 4.35.4 to 4.35.5
+* `#31508 <https://github.com/numpy/numpy/pull/31508>`__: MAINT: Bump int128/hide-comment-action from 1.58.0 to 1.59.0
+* `#31511 <https://github.com/numpy/numpy/pull/31511>`__: ENH: Descending partitioning
+* `#31514 <https://github.com/numpy/numpy/pull/31514>`__: DOC: inline-role to code, and item present twice in See-also
+* `#31515 <https://github.com/numpy/numpy/pull/31515>`__: TYP: widen einsum subscripts param to accept complex arrays in...
+* `#31517 <https://github.com/numpy/numpy/pull/31517>`__: MAINT/TYP: bump ``pyrefly`` to ``1.0.0``
+* `#31519 <https://github.com/numpy/numpy/pull/31519>`__: MAINT: Bump the python-deps group in /requirements with 3 updates
+* `#31522 <https://github.com/numpy/numpy/pull/31522>`__: DOC/NEP: promote RISC-V to a Tier 3 platform in NEP 57
+* `#31524 <https://github.com/numpy/numpy/pull/31524>`__: DOC: More single to double backticks
+* `#31527 <https://github.com/numpy/numpy/pull/31527>`__: MAINT: Bump the python-deps group in /requirements with 3 updates
+* `#31529 <https://github.com/numpy/numpy/pull/31529>`__: MAINT: Bump prefix-dev/setup-pixi from 0.9.5 to 0.9.6
+* `#31530 <https://github.com/numpy/numpy/pull/31530>`__: MAINT: Bump ruff from 0.15.13 to 0.15.14 in /requirements in...
+* `#31532 <https://github.com/numpy/numpy/pull/31532>`__: DOC: Update tox python version from 3.9 to 3.12 in development...
+* `#31535 <https://github.com/numpy/numpy/pull/31535>`__: BUG: Avoid heap buffer overflow for stringdtype searchsorted
+* `#31536 <https://github.com/numpy/numpy/pull/31536>`__: MAINT: Bump github/codeql-action from 4.35.5 to 4.36.0
+* `#31541 <https://github.com/numpy/numpy/pull/31541>`__: DOC: Document Cython and Numba as ways of generating ufuncs
+* `#31543 <https://github.com/numpy/numpy/pull/31543>`__: DOC: match tensordot parameter name to its docstring
+* `#31550 <https://github.com/numpy/numpy/pull/31550>`__: TYP: Annotate untyped attributes and dunder methods
+* `#31552 <https://github.com/numpy/numpy/pull/31552>`__: DOC: Add element-wise repeat example to numpy.repeat
+* `#31553 <https://github.com/numpy/numpy/pull/31553>`__: MAINT: specify encoding in numpy/testing/_private/utils.py
+* `#31554 <https://github.com/numpy/numpy/pull/31554>`__: MAINT: reflect msvc lower bound in error message
+* `#31555 <https://github.com/numpy/numpy/pull/31555>`__: MAINT: Bump int128/hide-comment-action from 1.59.0 to 1.60.0
+* `#31556 <https://github.com/numpy/numpy/pull/31556>`__: MAINT: Update cython requirement from >=3.2.4 to >=3.2.5 in /requirements...
+* `#31557 <https://github.com/numpy/numpy/pull/31557>`__: BUG: Fix order of real and imaginary NaNs when sorting complex...
+* `#31560 <https://github.com/numpy/numpy/pull/31560>`__: DOC: fix median docstrings around float16/float32 inputs
+* `#31562 <https://github.com/numpy/numpy/pull/31562>`__: BUG: For new-style wrapped legacy dtypes use old array printing...
+* `#31563 <https://github.com/numpy/numpy/pull/31563>`__: BUG,ENH: Relax finfo to be easier accessible for all user dtypes
+* `#31565 <https://github.com/numpy/numpy/pull/31565>`__: BUG: avoid SystemError in np.dot object loop when an error is...
+* `#31567 <https://github.com/numpy/numpy/pull/31567>`__: MAINT: Bump ruff from 0.15.14 to 0.15.15 in /requirements in...
+* `#31568 <https://github.com/numpy/numpy/pull/31568>`__: MAINT: Bump delvewheel from 1.12.1 to 1.13.0 in /requirements...
+* `#31573 <https://github.com/numpy/numpy/pull/31573>`__: PERF, BUG: speed up conversion of Python datetime/date to datetime64
+* `#31574 <https://github.com/numpy/numpy/pull/31574>`__: ENH: Support the ``dot`` family for user-dtypes
+* `#31577 <https://github.com/numpy/numpy/pull/31577>`__: BUG: Limited API fix for INCREF/DECREF in Numpy headers
+* `#31578 <https://github.com/numpy/numpy/pull/31578>`__: ENH: Make f2py use multiphase init
+* `#31582 <https://github.com/numpy/numpy/pull/31582>`__: CI: Add 3.15(t) CI for Windows and MacOS
+* `#31583 <https://github.com/numpy/numpy/pull/31583>`__: DOC: fix alignment
+* `#31584 <https://github.com/numpy/numpy/pull/31584>`__: MAINT: Use Python C API functions for f2py error formatting
+* `#31588 <https://github.com/numpy/numpy/pull/31588>`__: MAINT: Bump github/codeql-action from 4.36.0 to 4.36.1
+* `#31589 <https://github.com/numpy/numpy/pull/31589>`__: MAINT: Bump actions/checkout from 6.0.2 to 6.0.3
+* `#31592 <https://github.com/numpy/numpy/pull/31592>`__: BUG: raise a clear error in common_type for non-array input
+* `#31596 <https://github.com/numpy/numpy/pull/31596>`__: DOC: fix typo in ``PyUFunc_FromFuncAndData`` call in "Writing...
+* `#31597 <https://github.com/numpy/numpy/pull/31597>`__: MAINT: Bump astral-sh/setup-uv from 8.1.0 to 8.2.0
+* `#31603 <https://github.com/numpy/numpy/pull/31603>`__: MAINT: Replace CTLF with LF.
+* `#31605 <https://github.com/numpy/numpy/pull/31605>`__: MAINT: Bump ruff from 0.15.15 to 0.15.16 in /requirements in...
+* `#31606 <https://github.com/numpy/numpy/pull/31606>`__: MAINT: Bump github/codeql-action from 4.36.1 to 4.36.2
+* `#31607 <https://github.com/numpy/numpy/pull/31607>`__: TST: add 3.15t win32 CI and fix issues seen in that build
+* `#31609 <https://github.com/numpy/numpy/pull/31609>`__: BUG: fix StringDType distinct-allocator bugs and add tests
+* `#31610 <https://github.com/numpy/numpy/pull/31610>`__: MAINT: add gitattribute to make all line endings LF
+* `#31611 <https://github.com/numpy/numpy/pull/31611>`__: BUG: Fix pandas NaT conversion to datetime64 (gh-31608)
+* `#31612 <https://github.com/numpy/numpy/pull/31612>`__: STY: remove trailing whitespace in numpy.random.
+* `#31614 <https://github.com/numpy/numpy/pull/31614>`__: ENH: New-style ArrayMethods for partitioning
+* `#31615 <https://github.com/numpy/numpy/pull/31615>`__: BUG: fix incorrect alignment handling and error handling in several...
+* `#31616 <https://github.com/numpy/numpy/pull/31616>`__: MAINT: Bump int128/hide-comment-action from 1.60.0 to 1.61.0
+* `#31617 <https://github.com/numpy/numpy/pull/31617>`__: BUG: Fix interaction between warnings and the promotion cache
+* `#31620 <https://github.com/numpy/numpy/pull/31620>`__: BUG: fix linspace returning NaN for equal infinite endpoints...
+* `#31623 <https://github.com/numpy/numpy/pull/31623>`__: TST: Use pytest.warns as ignore filters+suppress_warnings interfere
+* `#31626 <https://github.com/numpy/numpy/pull/31626>`__: DOC: Prevent arrow ligatures in generalized ufunc signatures...
+* `#31628 <https://github.com/numpy/numpy/pull/31628>`__: BUG: fix suppress_warnings when context-aware warnings is on
+* `#31633 <https://github.com/numpy/numpy/pull/31633>`__: Update vendored-meson to v1.11
+* `#31638 <https://github.com/numpy/numpy/pull/31638>`__: Fix typo in release notes: 'have have' → 'have'
+* `#31640 <https://github.com/numpy/numpy/pull/31640>`__: MAINT: Clean up use for PyObject_\* APIs when PyMem_\* would...
+* `#31642 <https://github.com/numpy/numpy/pull/31642>`__: TST, TYP: Pin to windows-2022 for typecheck on windows.
+* `#31644 <https://github.com/numpy/numpy/pull/31644>`__: TST: Fix new pytest 9.1.0 warnings
+* `#31647 <https://github.com/numpy/numpy/pull/31647>`__: MAINT, TST: Pin unpinned pytest usage
+* `#31649 <https://github.com/numpy/numpy/pull/31649>`__: MAINT: update openblas to 0.3.33.112.0
+* `#31653 <https://github.com/numpy/numpy/pull/31653>`__: DOC: drop win32 to tier3
+* `#31656 <https://github.com/numpy/numpy/pull/31656>`__: DOC: Fix a few duplicate word types
+* `#31658 <https://github.com/numpy/numpy/pull/31658>`__: TST: print more descriptive message when warning tests see unexpected...
+* `#31659 <https://github.com/numpy/numpy/pull/31659>`__: ENH: Add ``top_k`` based on partitioning
+* `#31660 <https://github.com/numpy/numpy/pull/31660>`__: TYP: Fix ``flatiter.__next__`` return type for ``object_`` and...
+* `#31661 <https://github.com/numpy/numpy/pull/31661>`__: BUG: raise error when casting from StringDType to longdouble...
+* `#31662 <https://github.com/numpy/numpy/pull/31662>`__: BUG: NpyString comparison should use memcmp instead of strncmp
+* `#31663 <https://github.com/numpy/numpy/pull/31663>`__: BUG: fix casts from StringDType to complex float
+* `#31664 <https://github.com/numpy/numpy/pull/31664>`__: MAINT: Update pytest pins to 9.1.0
+* `#31665 <https://github.com/numpy/numpy/pull/31665>`__: BUG: fix StringDType embedded and trailing NULL handling in several...
+* `#31666 <https://github.com/numpy/numpy/pull/31666>`__: TST: Avoid sctypeDict in tests as e.g. ml_dtypes may mutate it
+* `#31667 <https://github.com/numpy/numpy/pull/31667>`__: DOC: Update C extension tutorial to use PyInit_{name} and PyModuleDef...
+* `#31670 <https://github.com/numpy/numpy/pull/31670>`__: BUG: Use ``auxdata`` in (arg)sort ``strided_loop``\ s
+* `#31681 <https://github.com/numpy/numpy/pull/31681>`__: MAINT: Update meson-python requirement from >=0.19.0 to >=0.20.0...
+* `#31682 <https://github.com/numpy/numpy/pull/31682>`__: BUG: avoid deadlocks using NpyString API
+* `#31687 <https://github.com/numpy/numpy/pull/31687>`__: MAINT: Prefer ``PyTuple_Pack`` over ``Py_BuildValue``
+* `#31688 <https://github.com/numpy/numpy/pull/31688>`__: BUG: Fix signed integer overflow in datetime.c
+* `#31693 <https://github.com/numpy/numpy/pull/31693>`__: MAINT: Bump ruff from 0.15.16 to 0.15.17 in /requirements in...
+* `#31694 <https://github.com/numpy/numpy/pull/31694>`__: MAINT: Bump pypa/cibuildwheel from 3.4.1 to 4.1.0
+* `#31695 <https://github.com/numpy/numpy/pull/31695>`__: MAINT: Fix emscripten wheel build.
+* `#31696 <https://github.com/numpy/numpy/pull/31696>`__: MAINT: Avoid compiling uv for loongarch
+* `#31699 <https://github.com/numpy/numpy/pull/31699>`__: BUG: fix out array leak in reduceat and accumulate when dtype...
+* `#31701 <https://github.com/numpy/numpy/pull/31701>`__: BUG: Refactor error handling in array_setstate to prevent typecode...
+* `#31705 <https://github.com/numpy/numpy/pull/31705>`__: DOC: fix einsum return type docstring
+* `#31709 <https://github.com/numpy/numpy/pull/31709>`__: MAINT/TYP: bump ``mypy`` to ``2.1.0``
+* `#31710 <https://github.com/numpy/numpy/pull/31710>`__: MAINT/TYP: bump ``pyrefly`` to ``1.1.1``
+* `#31711 <https://github.com/numpy/numpy/pull/31711>`__: CI: fix new ``cython-lint`` errors
+* `#31712 <https://github.com/numpy/numpy/pull/31712>`__: MAINT: Update main after 2.5.0 release.
+* `#31714 <https://github.com/numpy/numpy/pull/31714>`__: TST: xfail multithreaded BLAS test more generously
+* `#31716 <https://github.com/numpy/numpy/pull/31716>`__: TYP: specialized unary ``inexact | object_`` endo-ufuncs
+* `#31717 <https://github.com/numpy/numpy/pull/31717>`__: DOC: mark k as optional in mask_indices docstring
+* `#31718 <https://github.com/numpy/numpy/pull/31718>`__: CI/TYP: Use Pyrefly to enforce 100% type coverage
+* `#31726 <https://github.com/numpy/numpy/pull/31726>`__: MAINT: Rename subroutine for crackfortran tests
+* `#31727 <https://github.com/numpy/numpy/pull/31727>`__: TST: use setup-sde instead of curl to get SDE binaries
+* `#31730 <https://github.com/numpy/numpy/pull/31730>`__: TYP: specialized unary ``floating | object_`` endo-ufuncs
+* `#31731 <https://github.com/numpy/numpy/pull/31731>`__: BUG: fix leak in reductions when a ufunc override errors or is...
+* `#31732 <https://github.com/numpy/numpy/pull/31732>`__: TYP: Fix incorrect dtype inference of ``asarray([])``
+* `#31738 <https://github.com/numpy/numpy/pull/31738>`__: TYP: Fix ``masked_array`` 2.5.0 regression
+* `#31740 <https://github.com/numpy/numpy/pull/31740>`__: TST: Don't run test_tuple_recursion on MacOS
+* `#31741 <https://github.com/numpy/numpy/pull/31741>`__: TYP: specialized ``ceil``\ , ``floor``\ , ``trunc``\ , and ``invert``...
+* `#31742 <https://github.com/numpy/numpy/pull/31742>`__: TYP: specialized ``conj[ugate]``\ , ``reciprocal``\ , and ``square``...
+* `#31743 <https://github.com/numpy/numpy/pull/31743>`__: MAINT: Bump actions/checkout from 6.0.3 to 7.0.0
+* `#31746 <https://github.com/numpy/numpy/pull/31746>`__: BUG: restrict weak scalar handling in resolve_dtypes to input...
+* `#31748 <https://github.com/numpy/numpy/pull/31748>`__: MAINT, DOC: Update sphinx to 8.2.3.
+* `#31749 <https://github.com/numpy/numpy/pull/31749>`__: TYP: specialized ``positive``\ , ``negative``\ , ``sign``\ ,...
+* `#31750 <https://github.com/numpy/numpy/pull/31750>`__: BUG: Fix memory leak in _convert_from_type for custom scalar...
+* `#31753 <https://github.com/numpy/numpy/pull/31753>`__: TST: Fix failing riscv64 tests.
+* `#31755 <https://github.com/numpy/numpy/pull/31755>`__: ENH: Expand abstract DType hierarchy
+* `#31760 <https://github.com/numpy/numpy/pull/31760>`__: TYP: specialized ``numpy.strings`` ufuncs
+* `#31761 <https://github.com/numpy/numpy/pull/31761>`__: TYP: specialized ``spacing`` ufunc
+* `#31765 <https://github.com/numpy/numpy/pull/31765>`__: BUG: Fix float16/float32 index-overflow in quantile/percentile...
+* `#31771 <https://github.com/numpy/numpy/pull/31771>`__: BUG: fix crash on 32 bit systems using abi3t
+* `#31772 <https://github.com/numpy/numpy/pull/31772>`__: MAINT: Bump the python-deps group across 1 directory with 6 updates
+* `#31773 <https://github.com/numpy/numpy/pull/31773>`__: MAINT: Bump int128/hide-comment-action from 1.61.0 to 1.62.0
+* `#31774 <https://github.com/numpy/numpy/pull/31774>`__: CI/TYP: Fix ruff errors on main
+* `#31775 <https://github.com/numpy/numpy/pull/31775>`__: BUG: Fix segfault in MT19937 by preventing recursive seed lists
+* `#31782 <https://github.com/numpy/numpy/pull/31782>`__: BUG: fix ``np.insert`` ignoring out of bounds negative indices...
+* `#31784 <https://github.com/numpy/numpy/pull/31784>`__: DOC: fix copy-paste error in nanprod docstring ("summed" should...
+* `#31786 <https://github.com/numpy/numpy/pull/31786>`__: DOC: remove stale out reference from vstack, hstack docstrings
+* `#31787 <https://github.com/numpy/numpy/pull/31787>`__: BUG: fix empty object-array reductions in vdot and matvec
+* `#31788 <https://github.com/numpy/numpy/pull/31788>`__: DOC: update RELEASE_WALKTHROUGH for documentation build
+* `#31791 <https://github.com/numpy/numpy/pull/31791>`__: ENH: Fast-path zero-width axes in np.pad
+* `#31792 <https://github.com/numpy/numpy/pull/31792>`__: MAINT: pixi-packages: remove redundant ``uv`` dep
+* `#31793 <https://github.com/numpy/numpy/pull/31793>`__: TYP: specialized unary predicate ufuncs
+* `#31797 <https://github.com/numpy/numpy/pull/31797>`__: TYP: specialized ``bitwise_count`` ufunc
+* `#31799 <https://github.com/numpy/numpy/pull/31799>`__: MAINT: Fix linter errors in refguide_check.py
+* `#31800 <https://github.com/numpy/numpy/pull/31800>`__: CI: move ``paths-ignore`` to ``pull_requests`` in the ``linux_riscv64``...
+* `#31802 <https://github.com/numpy/numpy/pull/31802>`__: DOC: fix duplicated-word and grammar typos in C-API reference
+* `#31805 <https://github.com/numpy/numpy/pull/31805>`__: ENH: pixi-packages: use ``flags``
+* `#31806 <https://github.com/numpy/numpy/pull/31806>`__: TYP: specialized ``frexp`` and ``modf`` ufuncs
+* `#31808 <https://github.com/numpy/numpy/pull/31808>`__: MAINT: Bump actions/cache from 5.0.5 to 6.1.0
+* `#31809 <https://github.com/numpy/numpy/pull/31809>`__: MAINT: Bump actions/setup-python from 6.2.0 to 6.3.0
+* `#31811 <https://github.com/numpy/numpy/pull/31811>`__: MAINT: Bump actions/cache/restore from 5.0.5 to 6.1.0
+* `#31812 <https://github.com/numpy/numpy/pull/31812>`__: MAINT: Bump actions/cache/save from 5.0.5 to 6.1.0
+* `#31813 <https://github.com/numpy/numpy/pull/31813>`__: TYP: specialized binary comparison ufuncs
+* `#31815 <https://github.com/numpy/numpy/pull/31815>`__: MAINT: Tell dependabot to ignore pkgconf
+* `#31816 <https://github.com/numpy/numpy/pull/31816>`__: ENH: add mechanism to register reduction loops to ufuncs for...
+* `#31818 <https://github.com/numpy/numpy/pull/31818>`__: TST: Add MaskedRecords.view ndarray subclass tests
+* `#31822 <https://github.com/numpy/numpy/pull/31822>`__: TST: add tests for stable ABI numpy extensions
+* `#31823 <https://github.com/numpy/numpy/pull/31823>`__: MAINT: Bump ruff from 0.15.18 to 0.15.19 in /requirements in...
+* `#31824 <https://github.com/numpy/numpy/pull/31824>`__: TYP: specialized ``logical_{and,or,xor}`` ufuncs
+* `#31825 <https://github.com/numpy/numpy/pull/31825>`__: BUG/ENH: fix casting and setitem nan behavior between StringDType...
+* `#31826 <https://github.com/numpy/numpy/pull/31826>`__: MAINT: Update cython requirement from >=3.2.5 to >=3.2.6 in /requirements...
+* `#31834 <https://github.com/numpy/numpy/pull/31834>`__: MAINT: fix actions/checkout comment version to ``7.0.0`` in ``scorecards.yml``
+* `#31841 <https://github.com/numpy/numpy/pull/31841>`__: BLD: lower cython and meson-python minimum version and adjust...
+* `#31843 <https://github.com/numpy/numpy/pull/31843>`__: BLD: set minimum required gcc version to 10.3
+* `#31844 <https://github.com/numpy/numpy/pull/31844>`__: MAINT: Bump ruff from 0.15.19 to 0.15.20 in /requirements in...
+* `#31845 <https://github.com/numpy/numpy/pull/31845>`__: PERF: Optimize reduction helper fast paths
+* `#31846 <https://github.com/numpy/numpy/pull/31846>`__: BUG: fix several bugs in StringDType operations
+* `#31848 <https://github.com/numpy/numpy/pull/31848>`__: ENH: implement ``np.unwrap`` as a generalized ufunc
+* `#31850 <https://github.com/numpy/numpy/pull/31850>`__: MAINT: fix github/codeql-action comment version in ``scorecards.yml``
+* `#31851 <https://github.com/numpy/numpy/pull/31851>`__: TYP: specialized ``ldexp`` ufunc
+* `#31852 <https://github.com/numpy/numpy/pull/31852>`__: DOC: cross-reference np.ma.correlate from np.ma.convolve for...
+* `#31853 <https://github.com/numpy/numpy/pull/31853>`__: CI: fix hangs on MacOS ASan CI
+* `#31859 <https://github.com/numpy/numpy/pull/31859>`__: MNT: remove some obsolete string to bool workarounds
+* `#31862 <https://github.com/numpy/numpy/pull/31862>`__: BUG: fix ``StringDType`` coerce flag in binary ufunc promotion...
+* `#31869 <https://github.com/numpy/numpy/pull/31869>`__: DOC: Correct backcompat sentence and reduce NumPy 2 docs
+* `#31870 <https://github.com/numpy/numpy/pull/31870>`__: MAINT: update openblas to 0.3.33.201
+* `#31873 <https://github.com/numpy/numpy/pull/31873>`__: TYP: fix specialized ufunc bool/int => float promotions
+* `#31874 <https://github.com/numpy/numpy/pull/31874>`__: TYP: fix unit-dependent ``timedelta64``\ /``datetime64`` overloads
+* `#31875 <https://github.com/numpy/numpy/pull/31875>`__: MAINT: Update Cython version check.
+* `#31876 <https://github.com/numpy/numpy/pull/31876>`__: TYP: fix int promotion for ``\*sum`` and ``\*prod``
+* `#31877 <https://github.com/numpy/numpy/pull/31877>`__: TYP: fix ``random.Generator.choice`` output type for int sequences
+* `#31878 <https://github.com/numpy/numpy/pull/31878>`__: TYP: fix Pyright error for ``piecewise`` with all-scalar ``funclist``
+* `#31879 <https://github.com/numpy/numpy/pull/31879>`__: TYP: fix ``str_.__getitem__`` and ``bytes_.__getitem__``
+* `#31880 <https://github.com/numpy/numpy/pull/31880>`__: TYP: fix ``std``\ /``var`` output type for complex input
+* `#31881 <https://github.com/numpy/numpy/pull/31881>`__: TYP: fix ``random.RandomState.get_state`` conflicting overloads
+* `#31882 <https://github.com/numpy/numpy/pull/31882>`__: TYP: fix swapped ``linalg.slogdet`` dtypes of ``sign``\ /``logabsdet``
+* `#31883 <https://github.com/numpy/numpy/pull/31883>`__: TYP: fix ``datetime64`` unit conversion
+* `#31884 <https://github.com/numpy/numpy/pull/31884>`__: BUG: centralized helper for output coerce and na_object in stringdtype...
+* `#31885 <https://github.com/numpy/numpy/pull/31885>`__: TYP: fix int promotion for ``linalg.trace``
+* `#31886 <https://github.com/numpy/numpy/pull/31886>`__: TYP: fix ``tri{l,u}`` shape-typing for 1d input
+* `#31888 <https://github.com/numpy/numpy/pull/31888>`__: TYP: reject float array-likes in ``random.RandomState.seed``
+* `#31892 <https://github.com/numpy/numpy/pull/31892>`__: BLD: fix meson deprecation warnings
+* `#31896 <https://github.com/numpy/numpy/pull/31896>`__: TYP: reduce ufunc stubs spaghetti using shaped array type aliases
+* `#31903 <https://github.com/numpy/numpy/pull/31903>`__: TYP: specialized ``copysign``\ , ``heaviside``\ , ``logaddexp[2]``\...
+* `#31905 <https://github.com/numpy/numpy/pull/31905>`__: BUG: fix CPU feature env diagnostic buffer overruns
+* `#31906 <https://github.com/numpy/numpy/pull/31906>`__: BUG: support PathLike paths in DataSource methods
+* `#31907 <https://github.com/numpy/numpy/pull/31907>`__: DOC: add Examples section to np.ma.polyfit [skip actions]
+* `#31908 <https://github.com/numpy/numpy/pull/31908>`__: Update x86-simd-sort subproject (5adb334 → fa944ef)
+* `#31911 <https://github.com/numpy/numpy/pull/31911>`__: TYP: fix output dtype of ``bincount`` with ``weights``
+* `#31912 <https://github.com/numpy/numpy/pull/31912>`__: TYP: fix return type of ``strings.[r]partition``
+* `#31914 <https://github.com/numpy/numpy/pull/31914>`__: TYP: ``rec.from{arrays,records}`` should accept ``names=`` without...
+* `#31915 <https://github.com/numpy/numpy/pull/31915>`__: TYP: single-operand ``nditer`` should accept nested ``op_flags``
+* `#31916 <https://github.com/numpy/numpy/pull/31916>`__: TYP: 2nd ``histogramdd`` return type should be ``list``\ , not...
+* `#31917 <https://github.com/numpy/numpy/pull/31917>`__: TYP: fix ``complex_sort`` for builtin sequences
+* `#31918 <https://github.com/numpy/numpy/pull/31918>`__: TYP: override ``ma.MaskedArray.astype`` to return ``MaskedArray``
+* `#31919 <https://github.com/numpy/numpy/pull/31919>`__: TYP: fix single-arg ``ma.where`` return type
+* `#31920 <https://github.com/numpy/numpy/pull/31920>`__: TYP: fix ``ma.count_masked`` return type when ``out=None`` (default)
+* `#31922 <https://github.com/numpy/numpy/pull/31922>`__: MAINT: Bump prefix-dev/setup-pixi from 0.9.6 to 0.10.0
+* `#31923 <https://github.com/numpy/numpy/pull/31923>`__: MAINT: Bump int128/hide-comment-action from 1.62.0 to 1.63.0
+* `#31924 <https://github.com/numpy/numpy/pull/31924>`__: TYP: some fixes for the latest binary floating ufuncs specialization.
+* `#31925 <https://github.com/numpy/numpy/pull/31925>`__: DOC: add Examples section to np.ma.apply_along_axis [skip ci]
+* `#31928 <https://github.com/numpy/numpy/pull/31928>`__: ENH: Implement per-module state for lapack_lite to avoid global...
+* `#31929 <https://github.com/numpy/numpy/pull/31929>`__: TYP: minor ``random`` typing fixes
+* `#31931 <https://github.com/numpy/numpy/pull/31931>`__: DEP/TYP: Remove mypy plugin (deprecated since 2.3)
+* `#31932 <https://github.com/numpy/numpy/pull/31932>`__: CI: fix failing lint job on main
+* `#31934 <https://github.com/numpy/numpy/pull/31934>`__: BUG: respect pathsep for f2py include paths
+* `#31935 <https://github.com/numpy/numpy/pull/31935>`__: TYP: specialized ``a[rc]tan2`` and ``hypot`` ufuncs
+* `#31936 <https://github.com/numpy/numpy/pull/31936>`__: BUG: restore ndarray.conjugate() for legacy user-defined dtypes
+* `#31937 <https://github.com/numpy/numpy/pull/31937>`__: DOC: document LinAlgError for incompatible dimensions in lstsq
+* `#31941 <https://github.com/numpy/numpy/pull/31941>`__: TYP: specialized ``divide`` ufunc
+* `#31944 <https://github.com/numpy/numpy/pull/31944>`__: CI/TYP: deselect ``dedupe`` in mypy_primer
+* `#31951 <https://github.com/numpy/numpy/pull/31951>`__: TYP: Avoid shadowed dtype annotations
+* `#31963 <https://github.com/numpy/numpy/pull/31963>`__: BUG: avoid invalid Meson identifiers for f2py libraries
+* `#31966 <https://github.com/numpy/numpy/pull/31966>`__: TST: skip limited API tests on incompatible ABIs
+* `#31968 <https://github.com/numpy/numpy/pull/31968>`__: BUG: fix refcount leak on overlapping ``copyto`` with ``where=False``
+* `#31975 <https://github.com/numpy/numpy/pull/31975>`__: BUG: fix swallowed cast error in fancy indexing assignment
+* `#31976 <https://github.com/numpy/numpy/pull/31976>`__: ENH: Use ``PyModule_AddObjectRef`` in ``_umath_linalg``
+* `#31985 <https://github.com/numpy/numpy/pull/31985>`__: BUG: Fix buffered iterator stride after removing multi-index
+* `#31988 <https://github.com/numpy/numpy/pull/31988>`__: ENH, BUG: use faster calling conventions (vectorcall) in several...
+* `#31989 <https://github.com/numpy/numpy/pull/31989>`__: TYP: specialized ``gcd``\ /``lcm`` and binary bitwise ufuncs
+* `#31991 <https://github.com/numpy/numpy/pull/31991>`__: TYP: disable ``bool``\ -only overloads of ``gcd``\ /``lcm``\...
+* `#31992 <https://github.com/numpy/numpy/pull/31992>`__: ENH: Migrate ``_multiarray_umath`` global variables to per-module...
+* `#31995 <https://github.com/numpy/numpy/pull/31995>`__: TYP: specialized ``float_power`` ufunc
+* `#31996 <https://github.com/numpy/numpy/pull/31996>`__: BUG: #31993: Return FAIL if PyArray_ClipmodeConverter is called...
+* `#31997 <https://github.com/numpy/numpy/pull/31997>`__: BUG: fix subclass problems introduced in linspace by gh-31620
+* `#32001 <https://github.com/numpy/numpy/pull/32001>`__: DOC: add Examples section to np.ma.view [skip actions]
+* `#32003 <https://github.com/numpy/numpy/pull/32003>`__: TYP: specialized ``fmod`` ufunc
+* `#32004 <https://github.com/numpy/numpy/pull/32004>`__: TYP: some minor ufunc fixes
+* `#32005 <https://github.com/numpy/numpy/pull/32005>`__: MAINT: Bump github/codeql-action/upload-sarif from 4.36.2 to...
+* `#32006 <https://github.com/numpy/numpy/pull/32006>`__: MAINT: Bump int128/hide-comment-action from 1.63.0 to 1.64.0
+* `#32009 <https://github.com/numpy/numpy/pull/32009>`__: MAINT: Bump astral-sh/setup-uv from 8.2.0 to 8.3.2
+* `#32011 <https://github.com/numpy/numpy/pull/32011>`__: CI: Fix PR labeler
+* `#32012 <https://github.com/numpy/numpy/pull/32012>`__: BUG: fix ``np.fromiter`` corruption when reusing a ``StringDType``...
+* `#32015 <https://github.com/numpy/numpy/pull/32015>`__: DEP: Deprecate ``numpy.linalg.lapack_lite`` module
+* `#32019 <https://github.com/numpy/numpy/pull/32019>`__: TYP: specialized ``remainder``\ /``mod`` and ``floor_divide``...
+* `#32020 <https://github.com/numpy/numpy/pull/32020>`__: BLD: update vendored meson to include iOS Accelerate and Elbrus...
+* `#32021 <https://github.com/numpy/numpy/pull/32021>`__: TYP/CI: Fix ruff error in ``_core.umath`` stubs
+* `#32022 <https://github.com/numpy/numpy/pull/32022>`__: CI: Move the lint job to separate workflow
+* `#32024 <https://github.com/numpy/numpy/pull/32024>`__: MAINT/TYP: Bump ``mypy`` to ``2.3.0``
+* `#32025 <https://github.com/numpy/numpy/pull/32025>`__: BUG: fix my fix of linspace for subclasses. Arguably simpler.
+* `#32026 <https://github.com/numpy/numpy/pull/32026>`__: ENH: Stabilize Poisson computation for large lambda
+* `#32027 <https://github.com/numpy/numpy/pull/32027>`__: BUG: reject structured DTypes that contain StringDType fields
+* `#32029 <https://github.com/numpy/numpy/pull/32029>`__: ENH: Support DLPack for scalars by exporting read-only data
+* `#32030 <https://github.com/numpy/numpy/pull/32030>`__: BUG: add a special case for StringDType in np.isdtype
+* `#32032 <https://github.com/numpy/numpy/pull/32032>`__: NEP: update NEP 57 for Android and iOS, both are in Tier 3 now
+* `#32036 <https://github.com/numpy/numpy/pull/32036>`__: ENH: Emulate floating-point exception flags on Emscripten to...
+* `#32037 <https://github.com/numpy/numpy/pull/32037>`__: DOC: improve documentation for state stored in context variables
+* `#32038 <https://github.com/numpy/numpy/pull/32038>`__: BUG: reference leak in ``simd_sequence_from_iterable``
+* `#32040 <https://github.com/numpy/numpy/pull/32040>`__: ENH: add NEP-50 style semantics for string scalars and StringDType
+* `#32041 <https://github.com/numpy/numpy/pull/32041>`__: PERF: Exact NDArray reduction fast path
+* `#32042 <https://github.com/numpy/numpy/pull/32042>`__: TST: remove outdated test
+* `#32043 <https://github.com/numpy/numpy/pull/32043>`__: BUG: Fix F2Py typedef requirement checking.
+* `#32046 <https://github.com/numpy/numpy/pull/32046>`__: update openblas to 0.3.34.0.0
+* `#32047 <https://github.com/numpy/numpy/pull/32047>`__: TYP: specialized ``pow[er]`` ufunc
+* `#32048 <https://github.com/numpy/numpy/pull/32048>`__: TYP: minor fix in the binary mod ufuncs
+* `#32051 <https://github.com/numpy/numpy/pull/32051>`__: DOC: fix typo "dectorator" in "Writing your own ufunc"
+* `#32052 <https://github.com/numpy/numpy/pull/32052>`__: TYP: specialized ``subtract`` ufunc
+* `#32053 <https://github.com/numpy/numpy/pull/32053>`__: DOC: fix typo in release fragment extension
+* `#32054 <https://github.com/numpy/numpy/pull/32054>`__: MAINT: remove unused test files
+* `#32055 <https://github.com/numpy/numpy/pull/32055>`__: DOC: fix typos for "documentaion" in "user/basics.performant_code"
+* `#32058 <https://github.com/numpy/numpy/pull/32058>`__: DOC: Fix full name of chebinterpolate in the Chebyshev.interpolate...
+* `#32061 <https://github.com/numpy/numpy/pull/32061>`__: BUG: ensure lock is held when accessing or writing to RNG state
+* `#32062 <https://github.com/numpy/numpy/pull/32062>`__: BUG: fully reset cached RNG state for non-MT19937 RNGs
+* `#32064 <https://github.com/numpy/numpy/pull/32064>`__: TST: use relative tolerance in polynomial overflow test
+* `#32065 <https://github.com/numpy/numpy/pull/32065>`__: MAINT: Bump int128/hide-comment-action from 1.64.0 to 1.65.0
+* `#32067 <https://github.com/numpy/numpy/pull/32067>`__: MAINT: Bump github/codeql-action/autobuild from 4.36.2 to 4.37.0
+* `#32072 <https://github.com/numpy/numpy/pull/32072>`__: TYP: specialized ``divmod`` ufunc
+* `#32073 <https://github.com/numpy/numpy/pull/32073>`__: DOC: fix numpy.ma.vander docstring
+* `#32074 <https://github.com/numpy/numpy/pull/32074>`__: MAINT: Update all the codeql dependency versions.
+* `#32075 <https://github.com/numpy/numpy/pull/32075>`__: TYP: Generic ``object_`` type
+* `#32080 <https://github.com/numpy/numpy/pull/32080>`__: MAINT: Tell dependabot to ignore hypothesis.
+* `#32081 <https://github.com/numpy/numpy/pull/32081>`__: TYP: Improved ``np.array`` shape-typing
+* `#32087 <https://github.com/numpy/numpy/pull/32087>`__: MAINT: Group dependabot actions updates.
+* `#32088 <https://github.com/numpy/numpy/pull/32088>`__: MAINT: Bump the github-actions group with 4 updates
+* `#32089 <https://github.com/numpy/numpy/pull/32089>`__: MAINT: Bump the python-deps group in /requirements with 2 updates
+* `#32090 <https://github.com/numpy/numpy/pull/32090>`__: BUG: NEP 50 promotion for python scalars in ``ufunc.outer``
+* `#32091 <https://github.com/numpy/numpy/pull/32091>`__: ENH: implement unwrap for masked arrays under ``np.ma``
+* `#32092 <https://github.com/numpy/numpy/pull/32092>`__: CI: Compile OpenBLAS with TSan for TSan CI
+* `#32094 <https://github.com/numpy/numpy/pull/32094>`__: ENH: NEP 50 scalar promotion semantics in ufunc.at
+* `#32095 <https://github.com/numpy/numpy/pull/32095>`__: ENH: mark fixed-width string to StringDType casts as safe
+* `#32097 <https://github.com/numpy/numpy/pull/32097>`__: ENH: infer sizes when casting or creating arrays from StringDType...
+* `#32103 <https://github.com/numpy/numpy/pull/32103>`__: DOC: Fix spin command for building with specific BLAS and LAPACK...
+* `#32104 <https://github.com/numpy/numpy/pull/32104>`__: DOC: Remove uses of 'skip cirrus' in the docs.
+* `#32105 <https://github.com/numpy/numpy/pull/32105>`__: ENH: New-style partitioning ArrayMethods for built-in dtypes
+* `#32108 <https://github.com/numpy/numpy/pull/32108>`__: MNT, DOC: fix some variable rendering issues in ufunc docstrings
+* `#32112 <https://github.com/numpy/numpy/pull/32112>`__: ENH: Port ``numpy.random`` extension modules to the Limited API...
+* `#32113 <https://github.com/numpy/numpy/pull/32113>`__: TYP: specialized ``multiply`` ufunc
+* `#32118 <https://github.com/numpy/numpy/pull/32118>`__: TYP: specialized ``fmax``\ /``fmin``\ /``maximum``\ /``minimum``...
+* `#32125 <https://github.com/numpy/numpy/pull/32125>`__: BUG: Ensure errno from strtold_l is preserved on Darwin/iOS
+* `#32127 <https://github.com/numpy/numpy/pull/32127>`__: ENH: Build ``numpy.linalg`` extension modules against the Limited...
+* `#32128 <https://github.com/numpy/numpy/pull/32128>`__: TYP: type capabilities max dimensions
+* `#32129 <https://github.com/numpy/numpy/pull/32129>`__: TYP: specialized ``add`` ufunc
+* `#32130 <https://github.com/numpy/numpy/pull/32130>`__: CI: Update CI to validate Limited API in debug job builds
+* `#32133 <https://github.com/numpy/numpy/pull/32133>`__: BUG: avoid possible stack overflow in arraydescr_dealloc
+* `#32134 <https://github.com/numpy/numpy/pull/32134>`__: BUG: return error in try_reduction if PyObject_Vectorcall fails
+* `#32137 <https://github.com/numpy/numpy/pull/32137>`__: MAINT: Remove unused Ruff per-file-ignores
+* `#32138 <https://github.com/numpy/numpy/pull/32138>`__: MAINT: Bump gitpython from 3.1.52 to 3.1.54 in /requirements...
+* `#32139 <https://github.com/numpy/numpy/pull/32139>`__: MAINT: Bump the github-actions group with 8 updates
+* `#32140 <https://github.com/numpy/numpy/pull/32140>`__: DEV/TST: move hypothesis from a required to an optional test...
+* `#32143 <https://github.com/numpy/numpy/pull/32143>`__: MAINT: remove unreachable branch in _byte_order_str
+* `#32149 <https://github.com/numpy/numpy/pull/32149>`__: TYP: specialized ``matmul``\ /``matvec``\ /``vecmat``\ /``vecdot``...
+* `#32150 <https://github.com/numpy/numpy/pull/32150>`__: ENH: add no-op fallback in np.byteswap for types with no byte...
+* `#32151 <https://github.com/numpy/numpy/pull/32151>`__: BUG: avoid segfaults when legacy copyswap slot is not defined
+* `#32152 <https://github.com/numpy/numpy/pull/32152>`__: MAINT: Bump gitpython from 3.1.54 to 3.1.55 in /requirements...
+* `#32154 <https://github.com/numpy/numpy/pull/32154>`__: MAINT: Bump ruff from 0.15.22 to 0.16.0 in /requirements in the...
+* `#32155 <https://github.com/numpy/numpy/pull/32155>`__: MAINT: Bump ossf/scorecard-action from 2.4.3 to 2.4.4 in the...
+* `#32156 <https://github.com/numpy/numpy/pull/32156>`__: BUG: fix a number of issues around iterators and StringDType
+* `#32160 <https://github.com/numpy/numpy/pull/32160>`__: MAINT: Bump pypa/cibuildwheel from 4.1.0 to 4.1.1 in the github-actions...
+* `#32164 <https://github.com/numpy/numpy/pull/32164>`__: ENH: improve np.cross error message for 0-d input
+* `#32165 <https://github.com/numpy/numpy/pull/32165>`__: ENH: Implement fromnumeric._wrapfunc and _wrapit in C
+* `#32169 <https://github.com/numpy/numpy/pull/32169>`__: BLD: make disable-highway actually disable Highway code
+* `#32171 <https://github.com/numpy/numpy/pull/32171>`__: MNT: properly rename release note file
+* `#32172 <https://github.com/numpy/numpy/pull/32172>`__: MAINT: pixi-packages: use ``python`` 3.15 branch
+* `#32173 <https://github.com/numpy/numpy/pull/32173>`__: TYP: broaden ``indices`` type in specialized ``ufunc.reduceat``
+* `#32174 <https://github.com/numpy/numpy/pull/32174>`__: ENH: Port ``_rational_tests`` to the Limited API using heap types
+* `#32175 <https://github.com/numpy/numpy/pull/32175>`__: TYP: fix kwarg rejections in specialized gufuncs
+* `#32176 <https://github.com/numpy/numpy/pull/32176>`__: TYP: fix incorrect rank preservation for certain ufuncs
+* `#32177 <https://github.com/numpy/numpy/pull/32177>`__: TYP: fix kw-only ``ufunc`` method params
+* `#32178 <https://github.com/numpy/numpy/pull/32178>`__: TYP: fix sub-int promotion in ``add`` / ``multiply`` ufunc reductions
+* `#32179 <https://github.com/numpy/numpy/pull/32179>`__: TYP: fix ``[true_]divide`` downcasting of ``longdouble``
+* `#32180 <https://github.com/numpy/numpy/pull/32180>`__: MAINT: Bump gitpython from 3.1.55 to 3.1.57 in /requirements...
+* `#32181 <https://github.com/numpy/numpy/pull/32181>`__: TYP: fix ufunc return type for ``int64 \* uint64`` input
+* `#32182 <https://github.com/numpy/numpy/pull/32182>`__: CI: fix typo in the ``typecheck`` workflow ``paths-ignore``
+* `#32183 <https://github.com/numpy/numpy/pull/32183>`__: CI: skip circleci on stubs-only changes
+* `#32185 <https://github.com/numpy/numpy/pull/32185>`__: TYP: fix ufunc float/complex array-like co-promotion
+* `#32186 <https://github.com/numpy/numpy/pull/32186>`__: ENH: Distinct signature mismatch error code in npy_parse_arguments
+* `#32188 <https://github.com/numpy/numpy/pull/32188>`__: DOC: document open PR limit
+* `#32189 <https://github.com/numpy/numpy/pull/32189>`__: TYP: broaden ``initial`` parameter type in ``ufunc.reduce``
+* `#32190 <https://github.com/numpy/numpy/pull/32190>`__: TYP: fix binary ufunc ``float`` scalar co-promotion
+* `#32192 <https://github.com/numpy/numpy/pull/32192>`__: MAINT: Bump hypothesis from 6.161.8 to 6.163.0 in /requirements...
+* `#32195 <https://github.com/numpy/numpy/pull/32195>`__: MAINT, TST: Exclude test files from coverage reports and make...
+* `#32196 <https://github.com/numpy/numpy/pull/32196>`__: TYP: ``{zeros,ones,empty,full}_like`` improved shape-typing
+* `#32197 <https://github.com/numpy/numpy/pull/32197>`__: MAINT: Bump int128/hide-comment-action from 1.66.0 to 1.67.0...
+* `#32198 <https://github.com/numpy/numpy/pull/32198>`__: TYP/DOC: release note for the ufunc typing improvements
+* `#32200 <https://github.com/numpy/numpy/pull/32200>`__: MAINT: Update cibuildwheel to v4.2.0
+* `#32201 <https://github.com/numpy/numpy/pull/32201>`__: ENH: Adopt ``_umath_tests`` for Limited-API compliance
+* `#32202 <https://github.com/numpy/numpy/pull/32202>`__: TYP: ``copy`` improved shape-typing
+* `#32203 <https://github.com/numpy/numpy/pull/32203>`__: CI: fix workflow syntax
+* `#32204 <https://github.com/numpy/numpy/pull/32204>`__: TYP: ``clip`` improved shape-typing and dtype propagation
+* `#32205 <https://github.com/numpy/numpy/pull/32205>`__: TYP: ``isclose`` shape-typing fix for 2d array-likes
+* `#32207 <https://github.com/numpy/numpy/pull/32207>`__: TYP: ``concatenate`` shape-typing
+* `#32210 <https://github.com/numpy/numpy/pull/32210>`__: ENH: Add limited API support for ``_struct_ufunc_tests`` module
+* `#32211 <https://github.com/numpy/numpy/pull/32211>`__: Add ``_operand_flag_tests`` as a Limited-API clean module
+* `#32212 <https://github.com/numpy/numpy/pull/32212>`__: ENH: support reduction loops in ``ufunc.reduceat``
+* `#32213 <https://github.com/numpy/numpy/pull/32213>`__: ENH: support reduction loops in ``ufunc.accumulate``
+* `#32215 <https://github.com/numpy/numpy/pull/32215>`__: TYP: ``np.unique`` shape-typing
+* `#32216 <https://github.com/numpy/numpy/pull/32216>`__: MAINT: Remove unused setting env variable in windows arm wheel...
+* `#32223 <https://github.com/numpy/numpy/pull/32223>`__: MAINT: Handle overflow in i0 for large inputs like 713.0
+* `#32224 <https://github.com/numpy/numpy/pull/32224>`__: MAINT: Bump the python-deps group in /requirements with 2 updates
+* `#32227 <https://github.com/numpy/numpy/pull/32227>`__: BUG: raise ValueError when reading into record array with references
+* `#32231 <https://github.com/numpy/numpy/pull/32231>`__: ENH: implement ``np.minmax``
+* `#32232 <https://github.com/numpy/numpy/pull/32232>`__: MAINT: parse nditer flags as unicode directly (gh-15317)
+* `#32233 <https://github.com/numpy/numpy/pull/32233>`__: MAINT: update openblas
+* `#32236 <https://github.com/numpy/numpy/pull/32236>`__: MAINT: Update main after 2.5.2 release.
+* `#32238 <https://github.com/numpy/numpy/pull/32238>`__: TYP: ``hstack`` and ``vstack`` shape-typing
+* `#32240 <https://github.com/numpy/numpy/pull/32240>`__: TYP: ``argsort`` improved shape-typing
+* `#32241 <https://github.com/numpy/numpy/pull/32241>`__: TYP: ``np.[a]round`` improved shape-typing
+* `#32242 <https://github.com/numpy/numpy/pull/32242>`__: MAINT: Bump the python-deps group in /requirements with 2 updates
+* `#32244 <https://github.com/numpy/numpy/pull/32244>`__: ENH: Port ``numpy._core._simd`` to the Limited API
+* `#32245 <https://github.com/numpy/numpy/pull/32245>`__: TYP: Add ``object_.__class_getitem__``
+* `#32246 <https://github.com/numpy/numpy/pull/32246>`__: TYP: ``np.array`` improved shape-typing
+* `#32247 <https://github.com/numpy/numpy/pull/32247>`__: TYP: ``broadcast_to`` shape-typing
+* `#32248 <https://github.com/numpy/numpy/pull/32248>`__: TYP: ``stack`` shape-typing
+* `#32249 <https://github.com/numpy/numpy/pull/32249>`__: TYP: ``tile`` shape-typing
+* `#32250 <https://github.com/numpy/numpy/pull/32250>`__: TYP: ``searchsorted`` shape-typing
+* `#32251 <https://github.com/numpy/numpy/pull/32251>`__: ENH: Port ``_multiarray_tests`` to the Limited API
+* `#32252 <https://github.com/numpy/numpy/pull/32252>`__: MAINT: Bump gitpython from 3.1.57 to 3.1.58 in /requirements...
+* `#32253 <https://github.com/numpy/numpy/pull/32253>`__: TYP: ``linalg.\*inv`` and ``cholesky`` shape-typing
+* `#32254 <https://github.com/numpy/numpy/pull/32254>`__: BUG: avoid uninitialized memory access / NULL-pointer deref in...
+* `#32255 <https://github.com/numpy/numpy/pull/32255>`__: TYP: ``linalg.norm`` and ``vector_norm`` improved shape-typing
+* `#32256 <https://github.com/numpy/numpy/pull/32256>`__: ENH: Build ``_reduction_loop_tests`` against the Limited API
+* `#32257 <https://github.com/numpy/numpy/pull/32257>`__: TYP: fix ``np.random.{get,set}_bit_generator`` implicit re-exports
+* `#32258 <https://github.com/numpy/numpy/pull/32258>`__: TYP: ``random.Generator.random`` and ``standard_normal`` shape-typing
+* `#32259 <https://github.com/numpy/numpy/pull/32259>`__: TYP: ``random.Generator.permutation`` shape-typing
+* `#32261 <https://github.com/numpy/numpy/pull/32261>`__: TYP: ``random.Generator.standard_cauchy`` shape-typing
+* `#32262 <https://github.com/numpy/numpy/pull/32262>`__: TYP: ``isin`` shape-typing
+* `#32263 <https://github.com/numpy/numpy/pull/32263>`__: TYP: ``np.asarray`` improved shape-typing
+* `#32264 <https://github.com/numpy/numpy/pull/32264>`__: BUG: fix segfault for reduce-like operations when the ufunc has...
+* `#32265 <https://github.com/numpy/numpy/pull/32265>`__: MAINT: Bump hypothesis from 6.165.0 to 6.165.1 in /requirements...
+* `#32266 <https://github.com/numpy/numpy/pull/32266>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32267 <https://github.com/numpy/numpy/pull/32267>`__: TYP: ``np.column_stack`` shape-typing
+* `#32268 <https://github.com/numpy/numpy/pull/32268>`__: TYP: ``np.sort`` improved shape-typing
+* `#32269 <https://github.com/numpy/numpy/pull/32269>`__: ENH: Return numpy scalars directly from the full-reduction fast...
+* `#32271 <https://github.com/numpy/numpy/pull/32271>`__: TYP: ``transpose`` and ``matrix_transpose`` improved shape-typing
+* `#32273 <https://github.com/numpy/numpy/pull/32273>`__: BUG: don't assume strides are a multiple of itemsize in stringdtype...
+* `#32274 <https://github.com/numpy/numpy/pull/32274>`__: MAINT, TST: Include subprocess coverage data
+* `#32276 <https://github.com/numpy/numpy/pull/32276>`__: TYP: ``ndarray.argsort`` shape-typing
+* `#32277 <https://github.com/numpy/numpy/pull/32277>`__: TYP: ``ndarray.repeat`` shape-typing
+* `#32278 <https://github.com/numpy/numpy/pull/32278>`__: TYP: ``ndarray.compress`` shape-typing
+* `#32279 <https://github.com/numpy/numpy/pull/32279>`__: TYP: ``np.[as]array`` fix incorrect inference by pyright for...
+* `#32280 <https://github.com/numpy/numpy/pull/32280>`__: TYP: ``ndarray.getfield`` shape-typing
+* `#32281 <https://github.com/numpy/numpy/pull/32281>`__: TYP: Apply ``@disjoint_base`` (PEP 800)
+* `#32282 <https://github.com/numpy/numpy/pull/32282>`__: TYP: ``ndarray.{min, max}`` improved shape-typing
+* `#32283 <https://github.com/numpy/numpy/pull/32283>`__: TYP: ``ndarray.{all, any}`` improved shape-typing
+* `#32284 <https://github.com/numpy/numpy/pull/32284>`__: MAINT: Bump hypothesis from 6.165.1 to 6.165.2 in /requirements...
+* `#32285 <https://github.com/numpy/numpy/pull/32285>`__: CI: fix ccache CC override, add CXX in mac Conda CI
+* `#32286 <https://github.com/numpy/numpy/pull/32286>`__: ENH: implement descending sorts for StringDType
+* `#32294 <https://github.com/numpy/numpy/pull/32294>`__: BUG: avoid possible UB in 'safe' multiplication helpers
+* `#32295 <https://github.com/numpy/numpy/pull/32295>`__: MAINT: Bump ruff from 0.16.1 to 0.16.2 in /requirements in the...
+* `#32296 <https://github.com/numpy/numpy/pull/32296>`__: BUG: validate UTF-8 and harden StringDType bounds handling
+* `#32305 <https://github.com/numpy/numpy/pull/32305>`__: MAINT: parse ndarray.flags keys as unicode directly (gh-15317)
+* `#32313 <https://github.com/numpy/numpy/pull/32313>`__: DOC: Added instructions for gcov
+* `#32314 <https://github.com/numpy/numpy/pull/32314>`__: MAINT, DEV: Delete legacy C coverage tool
+* `#32316 <https://github.com/numpy/numpy/pull/32316>`__: TYP: ``ndarray.arg{min, max}`` improved shape-typing
+* `#32317 <https://github.com/numpy/numpy/pull/32317>`__: TYP: ``ndarray.{sum, prod}`` improved shape-typing
+* `#32318 <https://github.com/numpy/numpy/pull/32318>`__: TYP: ``ndarray.mean`` improved shape-typing
+* `#32319 <https://github.com/numpy/numpy/pull/32319>`__: TYP: ``ndarray.{std, var}`` improved shape-typing
+* `#32320 <https://github.com/numpy/numpy/pull/32320>`__: TYP: ``ndarray.clip`` improved shape-typing and dtype propagation
+* `#32321 <https://github.com/numpy/numpy/pull/32321>`__: TYP: ``ndarray.view`` improved shape-typing
+* `#32322 <https://github.com/numpy/numpy/pull/32322>`__: MAINT: Bump gitpython from 3.1.58 to 3.1.59 in /requirements...
+* `#32323 <https://github.com/numpy/numpy/pull/32323>`__: TYP: ``ndarray.squeeze`` shape-typing (when ``axis=``\ )
+* `#32324 <https://github.com/numpy/numpy/pull/32324>`__: MAINT/TYP: Bump ``mypy`` to ``2.3.1``
+* `#32325 <https://github.com/numpy/numpy/pull/32325>`__: TST: avoid allocating huge tuple of arrays in concatenate test
+* `#32328 <https://github.com/numpy/numpy/pull/32328>`__: TYP: ``ndarray.dot`` shape-typing
+* `#32330 <https://github.com/numpy/numpy/pull/32330>`__: TYP: ``mean``\ , ``sum`` and ``prod`` improved shape-typing
+* `#32331 <https://github.com/numpy/numpy/pull/32331>`__: MAINT: use PyObject_ functions instead of raw PyArray_ ones
+* `#32332 <https://github.com/numpy/numpy/pull/32332>`__: Pypy3.12
+* `#32333 <https://github.com/numpy/numpy/pull/32333>`__: TYP: ``any`` and ``all`` improved shape-typing
+* `#32334 <https://github.com/numpy/numpy/pull/32334>`__: MAINT: soft-deprecate PyArray_malloc/realloc/free in favor of...
+* `#32335 <https://github.com/numpy/numpy/pull/32335>`__: ENH: Adopt ``_simd`` for multi-phase module initialization
+* `#32336 <https://github.com/numpy/numpy/pull/32336>`__: MAINT: Bump hypothesis from 6.165.2 to 6.165.3 in /requirements...
+* `#32343 <https://github.com/numpy/numpy/pull/32343>`__: TYP: ``argmin`` and ``argmax`` improved shape-typing
+* `#32344 <https://github.com/numpy/numpy/pull/32344>`__: TYP: ``amin`` and ``amax`` improved shape-typing
+* `#32345 <https://github.com/numpy/numpy/pull/32345>`__: TYP: ``var`` and ``std`` improved shape-typing
+* `#32347 <https://github.com/numpy/numpy/pull/32347>`__: TYP: ``ndarray.__iter__`` improved shape-typing and generic ``object_``...
+* `#32348 <https://github.com/numpy/numpy/pull/32348>`__: TYP: ``ndarray.__{lt,le,gt,ge}__`` improved shape-typing
+* `#32349 <https://github.com/numpy/numpy/pull/32349>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32350 <https://github.com/numpy/numpy/pull/32350>`__: TYP: ``random.Generator`` shape-typing for the 28 simple sampling...
+* `#32351 <https://github.com/numpy/numpy/pull/32351>`__: TYP: ``random.Generator.choice`` shape-typing
+* `#32352 <https://github.com/numpy/numpy/pull/32352>`__: TYP: ``Generator`` shape-typing for the ``size`` x ``dtype``...
+* `#32353 <https://github.com/numpy/numpy/pull/32353>`__: MAINT: parse dtype endian as unicode directly (gh-15317)
+* `#32354 <https://github.com/numpy/numpy/pull/32354>`__: TYP: ``randomGenerator`` shape-typing for the multivariate methods
+* `#32355 <https://github.com/numpy/numpy/pull/32355>`__: BUG: fix two error handling mistakes in stringdtype replace loop
+* `#32356 <https://github.com/numpy/numpy/pull/32356>`__: ENH: add NEP-50-style string promotion outside ufuncs
+* `#32357 <https://github.com/numpy/numpy/pull/32357>`__: TYP/DOC: release note for the ``random.Generator`` shape-typing...
+* `#32358 <https://github.com/numpy/numpy/pull/32358>`__: BUG: fix ``masked_object`` mask shrinking and expand tests
+* `#32359 <https://github.com/numpy/numpy/pull/32359>`__: TYP: ``linalg`` shape-typing of the ``eig\*`` and ``\*vals``...
+* `#32362 <https://github.com/numpy/numpy/pull/32362>`__: TYP: ``expand_dims`` improved shape-typing
+* `#32363 <https://github.com/numpy/numpy/pull/32363>`__: MAINT: define timeout for apt uses in github actions
+* `#32365 <https://github.com/numpy/numpy/pull/32365>`__: TYP: ``ndarray`` binary bitwise operators shape-typing
+* `#32366 <https://github.com/numpy/numpy/pull/32366>`__: TYP: ``ndarray.__matmul__`` shape-typing
+* `#32368 <https://github.com/numpy/numpy/pull/32368>`__: TYP: ``linalg.svd`` shape-typing
+* `#32369 <https://github.com/numpy/numpy/pull/32369>`__: MAINT: bump ``ruff`` to ``0.16.4``
+* `#32370 <https://github.com/numpy/numpy/pull/32370>`__: BUG: fix incorrect stringdtype cast name
+* `#32371 <https://github.com/numpy/numpy/pull/32371>`__: BUG: fix visibility annotations for functions in StringDType...
+* `#32375 <https://github.com/numpy/numpy/pull/32375>`__: MAINT: Update SVML submodule to latest
+* `#32377 <https://github.com/numpy/numpy/pull/32377>`__: TST: Add testing for common_fill_value
+* `#32379 <https://github.com/numpy/numpy/pull/32379>`__: BUG: fix np.astype with copy=False for scalars
+* `#32382 <https://github.com/numpy/numpy/pull/32382>`__: MAINT: Update ml_dtypes pin to 8/21/2026.
+* `#32383 <https://github.com/numpy/numpy/pull/32383>`__: MAINT: Bump hypothesis from 6.165.3 to 6.165.7 in /requirements...
+* `#32386 <https://github.com/numpy/numpy/pull/32386>`__: BUG: close duplicated file descriptor if fdopen fails
+* `#32391 <https://github.com/numpy/numpy/pull/32391>`__: TYP: preserve array shape in ``np.iscomplex``
+* `#32392 <https://github.com/numpy/numpy/pull/32392>`__: TYP: preserve array shape in ``np.isreal``
+* `#32396 <https://github.com/numpy/numpy/pull/32396>`__: TYP: preserve array shape in ``isposinf`` and ``isneginf``
+* `#32398 <https://github.com/numpy/numpy/pull/32398>`__: TYP: ``linalg.qr`` shape-typing
+* `#32399 <https://github.com/numpy/numpy/pull/32399>`__: TYP: ``linalg.{det,slogdet,cond}`` shape-typing
+* `#32402 <https://github.com/numpy/numpy/pull/32402>`__: TYP: ``linalg.solve`` shape-typing
+* `#32403 <https://github.com/numpy/numpy/pull/32403>`__: TYP: ``linalg.matrix_power`` shape-typing
+* `#32404 <https://github.com/numpy/numpy/pull/32404>`__: DOC: Correct integration formula in docstring
+* `#32405 <https://github.com/numpy/numpy/pull/32405>`__: MAINT: add missing space in warning and error messages
+* `#32406 <https://github.com/numpy/numpy/pull/32406>`__: TYP: ``linalg.tensorsolve`` shape-typing
+* `#32407 <https://github.com/numpy/numpy/pull/32407>`__: MAINT: skip failing cython limited API tests on Cython 3.3.0
+* `#32408 <https://github.com/numpy/numpy/pull/32408>`__: TYP: ``linalg.cross`` shape-typing
+* `#32409 <https://github.com/numpy/numpy/pull/32409>`__: BUG: fix error handling in StringDType to fixed-width bytes case
+* `#32411 <https://github.com/numpy/numpy/pull/32411>`__: TYP: ``linalg.matmul`` improved shape-typing
+* `#32412 <https://github.com/numpy/numpy/pull/32412>`__: MAINT: Bump hypothesis from 6.165.7 to 6.165.10 in /requirements...
+* `#32413 <https://github.com/numpy/numpy/pull/32413>`__: TYP: ``linalg.matrix_norm`` improved shape-typing
+* `#32416 <https://github.com/numpy/numpy/pull/32416>`__: TYP: ``linalg.multi_dot`` shape-typing
+* `#32417 <https://github.com/numpy/numpy/pull/32417>`__: TYP: ``linalg.vecdot`` improved shape-typing
+* `#32418 <https://github.com/numpy/numpy/pull/32418>`__: BUG: fix for string missing data in stringdtype cast to bool...
+* `#32419 <https://github.com/numpy/numpy/pull/32419>`__: ENH: add promoters for StringDType np.min/np.max
+* `#32420 <https://github.com/numpy/numpy/pull/32420>`__: TYP: ``tensordot`` shape-typing
+* `#32421 <https://github.com/numpy/numpy/pull/32421>`__: TYP: preserve shape in ``datetime_as_string``
+* `#32422 <https://github.com/numpy/numpy/pull/32422>`__: ENH,SIMD: Replace ``libdivide`` ``timedelta`` division with dispatched...
+* `#32423 <https://github.com/numpy/numpy/pull/32423>`__: BUG: fix stale fill_value after ufuncs change MaskedArray dtype
+* `#32424 <https://github.com/numpy/numpy/pull/32424>`__: TYP/DOC: release note for the ``linalg`` shape-typing improvements
+* `#32429 <https://github.com/numpy/numpy/pull/32429>`__: TYP: ``ndarray.__getitem__`` shape-typing
+* `#32433 <https://github.com/numpy/numpy/pull/32433>`__: NEP: add NEP-0058 for bytestringdtype
+* `#32434 <https://github.com/numpy/numpy/pull/32434>`__: MAINT: Only run nightly BLAS tests on main.
+* `#32435 <https://github.com/numpy/numpy/pull/32435>`__: TYP: ``ndarray.__eq__`` shape-typing
+* `#32437 <https://github.com/numpy/numpy/pull/32437>`__: TYP: ``where`` improved shape-typing
+* `#32440 <https://github.com/numpy/numpy/pull/32440>`__: TYP: fix ``asarray_chkfinite`` subclass return type
+* `#32442 <https://github.com/numpy/numpy/pull/32442>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32443 <https://github.com/numpy/numpy/pull/32443>`__: DOC: linalg: Remove description of casting in eig
+* `#32444 <https://github.com/numpy/numpy/pull/32444>`__: TST: explain limited API tests
+* `#32452 <https://github.com/numpy/numpy/pull/32452>`__: ENH: Adopt multi-phase module initialization for the umath test...
+* `#32454 <https://github.com/numpy/numpy/pull/32454>`__: DEV: Add .venv/ to .gitignore
+* `#32455 <https://github.com/numpy/numpy/pull/32455>`__: MAINT: specify encoding for remaining subprocess.run(text=True)...
+* `#32456 <https://github.com/numpy/numpy/pull/32456>`__: ENH: Adopt multi-phase module initialization for ``_rational_tests``
+* `#32466 <https://github.com/numpy/numpy/pull/32466>`__: MAINT: exit deadlock tests quickly on slow hardware
+* `#32467 <https://github.com/numpy/numpy/pull/32467>`__: BUG: preserve integer ordering in digitize monotonicity check
+* `#32469 <https://github.com/numpy/numpy/pull/32469>`__: BUG: Fix ``print_new_cast_table`` for same-value casting and...
+* `#32470 <https://github.com/numpy/numpy/pull/32470>`__: BUG: fix memory leak in StringDType creation error path
+* `#32474 <https://github.com/numpy/numpy/pull/32474>`__: BUG: write bytes to canonical byteorder in StringDType casts
+* `#32475 <https://github.com/numpy/numpy/pull/32475>`__: ENH: np.positive now registers boolean objects.
+* `#32476 <https://github.com/numpy/numpy/pull/32476>`__: TYP: ``ndarray`` arithmetic ops: shape-typing and better return...
+* `#32479 <https://github.com/numpy/numpy/pull/32479>`__: MAINT: Bump gitpython from 3.1.59 to 3.1.60 in /requirements...
+* `#32480 <https://github.com/numpy/numpy/pull/32480>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32483 <https://github.com/numpy/numpy/pull/32483>`__: TYP: restrict ``ndarray`` builtin conversion dunders to 0-d and...
+* `#32485 <https://github.com/numpy/numpy/pull/32485>`__: TYP: ``ndarray.take`` shape-typing
+* `#32487 <https://github.com/numpy/numpy/pull/32487>`__: TYP: ``ndarray.searchsorted`` shape-typing
+* `#32489 <https://github.com/numpy/numpy/pull/32489>`__: TYP: ``ndarray.trace`` shape-typing
+* `#32490 <https://github.com/numpy/numpy/pull/32490>`__: TYP: ``ndarray.choose`` shape-typing
+* `#32492 <https://github.com/numpy/numpy/pull/32492>`__: TYP: ``ndarray.strides`` shape-typing
+* `#32494 <https://github.com/numpy/numpy/pull/32494>`__: BUG: don't leak a dict_keys repr into the invalid quantile method...
+* `#32495 <https://github.com/numpy/numpy/pull/32495>`__: MAINT: Bump ruff from 0.16.4 to 0.16.5 in /requirements in the...
+* `#32496 <https://github.com/numpy/numpy/pull/32496>`__: BUG: fix crash in ufunc.resolve_dtypes with a Python scalar type
+* `#32497 <https://github.com/numpy/numpy/pull/32497>`__: BUG: apply the NEP 50 scalar rules in concatenate and choose,...
+* `#32498 <https://github.com/numpy/numpy/pull/32498>`__: MAINT: Remove libdivide
+* `#32501 <https://github.com/numpy/numpy/pull/32501>`__: TST: combine limited API tests into one test
+* `#32502 <https://github.com/numpy/numpy/pull/32502>`__: ENH: Convert four self-contained ``multiarray`` types to heap...
+* `#32503 <https://github.com/numpy/numpy/pull/32503>`__: DOC: use static scipy doc site for intershpinx
+* `#32505 <https://github.com/numpy/numpy/pull/32505>`__: MAINT: Bump gitpython from 3.1.60 to 3.1.61 in /requirements...
+* `#32507 <https://github.com/numpy/numpy/pull/32507>`__: DOC: fix scipy docs links in intersphinx mapping
+* `#32508 <https://github.com/numpy/numpy/pull/32508>`__: BUG: Reset an unrepresentable fill_value on a dtype change
+* `#32513 <https://github.com/numpy/numpy/pull/32513>`__: ENH: Immortalize builtin constants on free-threaded build
+* `#32514 <https://github.com/numpy/numpy/pull/32514>`__: BUG: validate arguments in incref_elide test helpers (gh-28829)
+* `#32517 <https://github.com/numpy/numpy/pull/32517>`__: DOC: Fix tolerance wording in ma.allequal
+* `#32519 <https://github.com/numpy/numpy/pull/32519>`__: BUG: fix np.strings.replace truncating old/new to a's itemsize
+* `#32521 <https://github.com/numpy/numpy/pull/32521>`__: MAINT: Update main after 2.5.3 release.
+* `#32524 <https://github.com/numpy/numpy/pull/32524>`__: PERF: use vectorcall in PyArray_GenericReduce/AccumulateFunction
+* `#32527 <https://github.com/numpy/numpy/pull/32527>`__: BUG: Fix permission denied error in devcontainer setup
+* `#32531 <https://github.com/numpy/numpy/pull/32531>`__: ENH: avoid per-call reference counting of DTypes and ufuncs in...
+* `#32533 <https://github.com/numpy/numpy/pull/32533>`__: DOC: add correlate lag indexing example
+* `#32534 <https://github.com/numpy/numpy/pull/32534>`__: MAINT: Bump the python-deps group in /requirements with 2 updates
+* `#32536 <https://github.com/numpy/numpy/pull/32536>`__: BUG: fix _ureduce reshape when a kept axis has size 0
+* `#32538 <https://github.com/numpy/numpy/pull/32538>`__: ENH: avoid DType class reference counting in result_type and...
+* `#32539 <https://github.com/numpy/numpy/pull/32539>`__: DEV: Add options for codespace initialization in .devcontainer
+* `#32540 <https://github.com/numpy/numpy/pull/32540>`__: TYP/DOC: release note for the ``ndarray`` shape-typing improvements
+* `#32543 <https://github.com/numpy/numpy/pull/32543>`__: TYP: ``take`` shape-typing
+* `#32544 <https://github.com/numpy/numpy/pull/32544>`__: MAINT: Generate the module state structs from the field lists
+* `#32545 <https://github.com/numpy/numpy/pull/32545>`__: BUG: fix two possible crashes in the ufunc.accumulate implementation
+* `#32546 <https://github.com/numpy/numpy/pull/32546>`__: TYP: ``trace`` shape-typing
+* `#32549 <https://github.com/numpy/numpy/pull/32549>`__: DOC: update PR template
+* `#32550 <https://github.com/numpy/numpy/pull/32550>`__: ENH: speed up the fixed-width string casts and unicode scalars
+* `#32551 <https://github.com/numpy/numpy/pull/32551>`__: ENH: use the vectorcall protocol for the scalar method forwarders
+* `#32554 <https://github.com/numpy/numpy/pull/32554>`__: ENH: guard the Limited API target on free-threaded builds and...
+* `#32555 <https://github.com/numpy/numpy/pull/32555>`__: ENH: add timedelta64 support boolean division and floor
+* `#32556 <https://github.com/numpy/numpy/pull/32556>`__: TYP: ``median`` shape-typing
+* `#32559 <https://github.com/numpy/numpy/pull/32559>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32560 <https://github.com/numpy/numpy/pull/32560>`__: TYP: ``percentile`` and ``quantile`` shape-typing
+* `#32561 <https://github.com/numpy/numpy/pull/32561>`__: BLD: work around MSVC 19.51 bug
+* `#32562 <https://github.com/numpy/numpy/pull/32562>`__: BUG: Reset an inherited fill_value in MaskedArray.__new__ as...
+* `#32563 <https://github.com/numpy/numpy/pull/32563>`__: ENH: Improvements and fixes for stringdtype hashing
+* `#32564 <https://github.com/numpy/numpy/pull/32564>`__: ENH: fixes for StringDType sorting and comparisons for missing...
+* `#32566 <https://github.com/numpy/numpy/pull/32566>`__: DOC: increase open PR limit to two
+* `#32568 <https://github.com/numpy/numpy/pull/32568>`__: ENH: branchless sign selection in random_standard_normal
+* `#32569 <https://github.com/numpy/numpy/pull/32569>`__: TYP: ``as{contiguous, fortran}array`` shape-typing
+* `#32571 <https://github.com/numpy/numpy/pull/32571>`__: TYP: ``asanyarray`` shape-typing
+* `#32572 <https://github.com/numpy/numpy/pull/32572>`__: TYP: ``squeeze`` shape-typing when ``axis`` is given
+* `#32573 <https://github.com/numpy/numpy/pull/32573>`__: TYP: ``ndarray.squeeze`` fix ``axis`` tuple type
+* `#32574 <https://github.com/numpy/numpy/pull/32574>`__: TYP: ``count_nonzero`` shape-typing
+* `#32575 <https://github.com/numpy/numpy/pull/32575>`__: DOC: Clarify copy parameter semantics in nan_to_num (gh-29045)
+* `#32576 <https://github.com/numpy/numpy/pull/32576>`__: TYP: ``pad`` improved shape-typing and ``mode``\ -dependend kwargs
+* `#32577 <https://github.com/numpy/numpy/pull/32577>`__: MAINT, PERF: replace consecutive min and max calls with ``np.minmax``
+* `#32578 <https://github.com/numpy/numpy/pull/32578>`__: TYP: ``loadtxt`` shape-typing
+* `#32579 <https://github.com/numpy/numpy/pull/32579>`__: TYP: ``real`` and ``imag`` improved shape-typing
+* `#32581 <https://github.com/numpy/numpy/pull/32581>`__: TYP: ``swapaxes`` improved shape-typing
+* `#32582 <https://github.com/numpy/numpy/pull/32582>`__: MAINT: bump ``ruff`` to 0.16.6
+* `#32583 <https://github.com/numpy/numpy/pull/32583>`__: CI: increase ppc64le timeout to match other timeouts
+* `#32584 <https://github.com/numpy/numpy/pull/32584>`__: BUG: fix memory leak in legacy ArrayMethod wrapper code
+* `#32585 <https://github.com/numpy/numpy/pull/32585>`__: ENH: Finish the fastcall conversion of the scalar method forwarders
+* `#32586 <https://github.com/numpy/numpy/pull/32586>`__: TYP: ``nan_to_num`` improved shape-typing
+* `#32587 <https://github.com/numpy/numpy/pull/32587>`__: ENH: Vectorcall argument parsing for ``reshape``\ , the scalar...
+* `#32588 <https://github.com/numpy/numpy/pull/32588>`__: TYP: ``einsum`` shape-typing
+* `#32593 <https://github.com/numpy/numpy/pull/32593>`__: BUG: check for non-finite input before calling gesdd/gelsd and...
+* `#32595 <https://github.com/numpy/numpy/pull/32595>`__: PERF: Avoid refilling buffers for operands broadcast over them
+* `#32596 <https://github.com/numpy/numpy/pull/32596>`__: DOC: add details about Cython in NumPy C-API reference
+* `#32601 <https://github.com/numpy/numpy/pull/32601>`__: ENH: branchless inverse CDF selection in random_laplace
+* `#32602 <https://github.com/numpy/numpy/pull/32602>`__: MAINT: ``np.spacing``\ : avoid warnings with NaN input
+* `#32606 <https://github.com/numpy/numpy/pull/32606>`__: DOC: Fix GitHub capitalization
+* `#32607 <https://github.com/numpy/numpy/pull/32607>`__: DOC: add versionadded directives for ``np.minmax`` and ``np.ma.minmax``
+* `#32608 <https://github.com/numpy/numpy/pull/32608>`__: TYP: ``average`` improved shape-typing
+* `#32610 <https://github.com/numpy/numpy/pull/32610>`__: TYP: ``atleast_{1,2,3}d`` improved shape-typing
+* `#32611 <https://github.com/numpy/numpy/pull/32611>`__: TYP: ``unravel_index`` shape-typing
+* `#32612 <https://github.com/numpy/numpy/pull/32612>`__: TYP: ``broadcast_arrays`` improved shape-typing
+* `#32613 <https://github.com/numpy/numpy/pull/32613>`__: TYP: ``flip\*`` improved shape-typing
+* `#32614 <https://github.com/numpy/numpy/pull/32614>`__: TYP: ``tri{l,u}`` improved shape-typing
+* `#32615 <https://github.com/numpy/numpy/pull/32615>`__: TYP: ``cross`` shape-typing
+* `#32616 <https://github.com/numpy/numpy/pull/32616>`__: TYP: ``polyfit`` shape-typing
+* `#32617 <https://github.com/numpy/numpy/pull/32617>`__: TYP: ``lexsort`` shape-typing
+* `#32618 <https://github.com/numpy/numpy/pull/32618>`__: MAINT: Bump gitpython from 3.1.61 to 3.1.62 in /requirements...
+* `#32619 <https://github.com/numpy/numpy/pull/32619>`__: TYP: ``polyval`` shape-typing and more precise dtypes
+* `#32620 <https://github.com/numpy/numpy/pull/32620>`__: BUG: Fix segfault in seterr() on self-referencing object array...
+* `#32621 <https://github.com/numpy/numpy/pull/32621>`__: TYP: ``is{pos,neg}inf`` improved shape-typing
+* `#32624 <https://github.com/numpy/numpy/pull/32624>`__: TYP: ``ptp`` improved shape-typing
+* `#32625 <https://github.com/numpy/numpy/pull/32625>`__: TYP: ``dstack`` shape-typing
+* `#32626 <https://github.com/numpy/numpy/pull/32626>`__: TYP: ``kron`` improved shape-typing
+* `#32627 <https://github.com/numpy/numpy/pull/32627>`__: TYP: ``genfromtxt`` shape-typing and improved dtypes
+* `#32628 <https://github.com/numpy/numpy/pull/32628>`__: TYP: ``diagonal`` improved shape-typing
+* `#32629 <https://github.com/numpy/numpy/pull/32629>`__: TYP: ``ravel_multi_index`` improved shape-typing
+* `#32630 <https://github.com/numpy/numpy/pull/32630>`__: TYP: ``choose`` shape-typing
+* `#32631 <https://github.com/numpy/numpy/pull/32631>`__: TYP: ``compress`` shape-typing
+* `#32632 <https://github.com/numpy/numpy/pull/32632>`__: TYP: ``take_along_axis`` shape-typing
+* `#32633 <https://github.com/numpy/numpy/pull/32633>`__: TYP: ``require`` improved shape-typing
+* `#32635 <https://github.com/numpy/numpy/pull/32635>`__: TYP: ``partition`` improved shape-typing and dtypes
+* `#32636 <https://github.com/numpy/numpy/pull/32636>`__: BUG: fix copy/paste error in fromnumeric type stubs
+* `#32637 <https://github.com/numpy/numpy/pull/32637>`__: TYP: ``is{real,complex}`` improved shape-typing
+* `#32638 <https://github.com/numpy/numpy/pull/32638>`__: TYP: ``broadcast_shapes`` shape-typing
+* `#32639 <https://github.com/numpy/numpy/pull/32639>`__: TYP: ``asarray_chkfinite`` improved shape-typing
+* `#32640 <https://github.com/numpy/numpy/pull/32640>`__: DOC: clarify fromfunction misleading document
+* `#32642 <https://github.com/numpy/numpy/pull/32642>`__: DEP: add FutureWarning for promotion based on inferred scalar...
+* `#32647 <https://github.com/numpy/numpy/pull/32647>`__: TYP: ``datetime_as_string`` improved shape-typing
+* `#32648 <https://github.com/numpy/numpy/pull/32648>`__: TYP: ``__config__.__cpu_\*__`` stubs
+* `#32649 <https://github.com/numpy/numpy/pull/32649>`__: TYP: ``_core`` stubs for semi-public implicit exports
+* `#32650 <https://github.com/numpy/numpy/pull/32650>`__: TYP: ``numpy.\*.test`` attribute stubs
+* `#32652 <https://github.com/numpy/numpy/pull/32652>`__: TYP: ``trim_zeros`` shape-typing
+* `#32653 <https://github.com/numpy/numpy/pull/32653>`__: TYP: ``from_dlpack`` shape-typing
+* `#32654 <https://github.com/numpy/numpy/pull/32654>`__: TYP: ``polydiv`` shape-typing and improved dtypes
+* `#32655 <https://github.com/numpy/numpy/pull/32655>`__: TYP: ``polymul`` shape-typing and improved dtypes
+* `#32656 <https://github.com/numpy/numpy/pull/32656>`__: TYP: ``sort_complex`` improved shape-typing
+* `#32657 <https://github.com/numpy/numpy/pull/32657>`__: TYP: ``real_if_close`` improved shape-typing
+* `#32659 <https://github.com/numpy/numpy/pull/32659>`__: MAINT: Bump hypothesis from 6.167.1 to 6.168.0 in /requirements...
+* `#32660 <https://github.com/numpy/numpy/pull/32660>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32665 <https://github.com/numpy/numpy/pull/32665>`__: BUG: use same-kind casting for the np.repeat repeats argument
+* `#32666 <https://github.com/numpy/numpy/pull/32666>`__: BUG: use same-kind casting for the np.put indices argument
+* `#32667 <https://github.com/numpy/numpy/pull/32667>`__: BUG: use same-kind casting for the np.choose indices argument
+* `#32668 <https://github.com/numpy/numpy/pull/32668>`__: BUG: use same-kind casting for the np.searchsorted sorter argument
+* `#32669 <https://github.com/numpy/numpy/pull/32669>`__: DOC: replace accidental external links
+* `#32673 <https://github.com/numpy/numpy/pull/32673>`__: DOC: Remove references to removed --doctests and --rst options
+* `#32674 <https://github.com/numpy/numpy/pull/32674>`__: TYP: ``histogramdd`` shape-typing
+* `#32675 <https://github.com/numpy/numpy/pull/32675>`__: TYP: ``roots`` shape-typing and improved dtypes
+* `#32676 <https://github.com/numpy/numpy/pull/32676>`__: TYP: ``apply_along_axis`` shape-typing and improved dtypes
+* `#32677 <https://github.com/numpy/numpy/pull/32677>`__: TYP: ``block`` shape-typing and improved dtypes
+* `#32678 <https://github.com/numpy/numpy/pull/32678>`__: TYP: ``poly`` shape-typing and improved dtypes
+* `#32679 <https://github.com/numpy/numpy/pull/32679>`__: BUG: linalg.pinv: use the computation dtype for rtol=None and...
+* `#32680 <https://github.com/numpy/numpy/pull/32680>`__: BUG: use __index__ in integer argument parsing
+* `#32681 <https://github.com/numpy/numpy/pull/32681>`__: TYP: ``poly{der,int}`` shape-typing and improved dtypes
+* `#32682 <https://github.com/numpy/numpy/pull/32682>`__: BUG: fix reference counting inconsistency
+* `#32683 <https://github.com/numpy/numpy/pull/32683>`__: TYP: ``busday`` functions shape-typing
+* `#32684 <https://github.com/numpy/numpy/pull/32684>`__: TYP: ``poly{add,sub}`` shape-typing and improved dtypes
+* `#32685 <https://github.com/numpy/numpy/pull/32685>`__: TYP: ``trapezoid`` shape-typing
+* `#32686 <https://github.com/numpy/numpy/pull/32686>`__: TYP: ``fromfunction`` shape-typing
+* `#32690 <https://github.com/numpy/numpy/pull/32690>`__: ENH: use x86-simd-sort for descending sorts and partitions
+* `#32692 <https://github.com/numpy/numpy/pull/32692>`__: MAINT: Bump the python-deps group in /requirements with 2 updates
+* `#32693 <https://github.com/numpy/numpy/pull/32693>`__: ENH: allow StringDType to use the sort paths in isin
+* `#32698 <https://github.com/numpy/numpy/pull/32698>`__: BUG: write npy header shape as plain Python ints
+* `#32699 <https://github.com/numpy/numpy/pull/32699>`__: MAINT, DOC: update numpydoc pin to 1.11.0
+* `#32701 <https://github.com/numpy/numpy/pull/32701>`__: BUG: convert to plain ndarray in ``np.histogramdd``
+* `#32702 <https://github.com/numpy/numpy/pull/32702>`__: ENH: add a promoter for minmax in order to fall back to min/max...
+* `#32704 <https://github.com/numpy/numpy/pull/32704>`__: BUG: fix segfault in as_arrays() on self-referencing pyscalars
+* `#32706 <https://github.com/numpy/numpy/pull/32706>`__: MAINT: silence ``invalid`` warning for ``np.log(complex(np.nan,``...
+* `#32708 <https://github.com/numpy/numpy/pull/32708>`__: DOC: Remove Markdown link syntax from PR template
+* `#32717 <https://github.com/numpy/numpy/pull/32717>`__: DOC: Fix Typos in User Guide .rst files
+* `#32721 <https://github.com/numpy/numpy/pull/32721>`__: TST: Fix lerp symmetry test tolerance for catastrophic cancellation
+* `#32722 <https://github.com/numpy/numpy/pull/32722>`__: DEP: Deprecate np.isfortran
+* `#32727 <https://github.com/numpy/numpy/pull/32727>`__: TYP: ``unique_{all,inverse}`` improved shape-typing
+* `#32728 <https://github.com/numpy/numpy/pull/32728>`__: TYP: ``unstack`` shape-typing
+* `#32729 <https://github.com/numpy/numpy/pull/32729>`__: TYP: ``apply_over_axes`` shape-typing
+* `#32730 <https://github.com/numpy/numpy/pull/32730>`__: TYP: ``minmax`` shape-typing and improved dtypes
+* `#32731 <https://github.com/numpy/numpy/pull/32731>`__: TYP: ``top_k`` shape-typing and improved dtypes
+* `#32733 <https://github.com/numpy/numpy/pull/32733>`__: MAINT: silence ``invalid`` warning for ``np.logaddexp(2)`` with...
+* `#32734 <https://github.com/numpy/numpy/pull/32734>`__: TYP: ``r_``\ /``c_`` shape-typing and improved dtypes
+* `#32735 <https://github.com/numpy/numpy/pull/32735>`__: DOC: updating walkthrough, template and 2 releases
+* `#32736 <https://github.com/numpy/numpy/pull/32736>`__: TYP: ``lib.stride_tricks`` shape-typing
+* `#32737 <https://github.com/numpy/numpy/pull/32737>`__: TYP: fix lint errors in stubs
+* `#32739 <https://github.com/numpy/numpy/pull/32739>`__: TYP: ``{m,o}grid`` shape-typing and improved dtypes
+* `#32740 <https://github.com/numpy/numpy/pull/32740>`__: DEV: avoid linting failures when running linting after documentation...
+* `#32743 <https://github.com/numpy/numpy/pull/32743>`__: TYP: ``vectorize`` shape-typing
+* `#32744 <https://github.com/numpy/numpy/pull/32744>`__: BUG: make void scalar ellipsis indexing consistent
+* `#32745 <https://github.com/numpy/numpy/pull/32745>`__: NEP: update NEP 58 text to reflect current discussion/prototype
+* `#32746 <https://github.com/numpy/numpy/pull/32746>`__: MAINT: refactor stringdtype internals to prep for bytestringdtype
+* `#32749 <https://github.com/numpy/numpy/pull/32749>`__: TYP: ``strings.\*`` shape-typing
+* `#32750 <https://github.com/numpy/numpy/pull/32750>`__: TYP: ``poly1d`` shape-typing
+* `#32752 <https://github.com/numpy/numpy/pull/32752>`__: TYP: avoid overlapping signatures in some ``__getitem__()`` overloads
+* `#32753 <https://github.com/numpy/numpy/pull/32753>`__: TYP: ``frompyfunc`` shape-typing and more accurate dtypes
+* `#32754 <https://github.com/numpy/numpy/pull/32754>`__: MAINT: Bump pyrefly from 1.3.0 to 1.3.1 in /requirements in the...
+* `#32755 <https://github.com/numpy/numpy/pull/32755>`__: DOC: tweaks and fixes for string functionality docs
+* `#32758 <https://github.com/numpy/numpy/pull/32758>`__: DOC: Fix dtype mismatch in cython example and fix casting example...
+* `#32759 <https://github.com/numpy/numpy/pull/32759>`__: DEP: Deprecate np.dot when a.ndim >= 2 and b.ndim > 2
+* `#32760 <https://github.com/numpy/numpy/pull/32760>`__: DOC: update defchararray docstrings from str/unicode to str_/bytes_
+* `#32761 <https://github.com/numpy/numpy/pull/32761>`__: BUG: Fix canonicalization/promotion of nested subarray types
+* `#32762 <https://github.com/numpy/numpy/pull/32762>`__: TYP: ``emath.\*`` shape-typing and improved dtypes
+* `#32763 <https://github.com/numpy/numpy/pull/32763>`__: TYP: Improve support for unbounded tuples of ``None`` in array...
+* `#32764 <https://github.com/numpy/numpy/pull/32764>`__: TYP: prevent ``Literal`` shape-type propagation in array constructors
+* `#32766 <https://github.com/numpy/numpy/pull/32766>`__: MAINT: Bump ruff from 0.16.7 to 0.16.8 in /requirements in the...
+* `#32767 <https://github.com/numpy/numpy/pull/32767>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32769 <https://github.com/numpy/numpy/pull/32769>`__: TYP: fix ``np.array`` inference of nested list literals and ``bytes``
+* `#32771 <https://github.com/numpy/numpy/pull/32771>`__: TYP: Fix np.gradient return type when axis is passed
+* `#32773 <https://github.com/numpy/numpy/pull/32773>`__: TYP: fix ``np.as\*array`` inference of nested list literals
+* `#32774 <https://github.com/numpy/numpy/pull/32774>`__: TYP: ``ndarray.{real,imag}`` pyright workaround for ``dtype[Any]``
+* `#32776 <https://github.com/numpy/numpy/pull/32776>`__: TYP: ``linalg.eig[vals]`` doesn't return floating dtypes (anymore)
+* `#32778 <https://github.com/numpy/numpy/pull/32778>`__: TYP: ``histogram\*`` propagate ``bins`` dtype
+* `#32779 <https://github.com/numpy/numpy/pull/32779>`__: TYP: ``polynomial.\*.{coef,linspace}`` gradual dtypes
+* `#32780 <https://github.com/numpy/numpy/pull/32780>`__: TYP: ``finfo`` accept ``dtype[complex128]``
+* `#32781 <https://github.com/numpy/numpy/pull/32781>`__: TYP: ``random.RandomState.rand[n]`` accept ``np.integer``
+* `#32782 <https://github.com/numpy/numpy/pull/32782>`__: TYP: ``random.RandomState.randn``\ : fix copy paste type test...
+* `#32783 <https://github.com/numpy/numpy/pull/32783>`__: MAINT/TYP: fix ruff error in stubs
+* `#32785 <https://github.com/numpy/numpy/pull/32785>`__: API: include dtype classes in code gen, C API hash
+* `#32795 <https://github.com/numpy/numpy/pull/32795>`__: DOC: fix and clarify cdouble and clongdouble constructors
+* `#32797 <https://github.com/numpy/numpy/pull/32797>`__: BLD: vendor meson-1.12.1
+* `#32798 <https://github.com/numpy/numpy/pull/32798>`__: DOC: clarify fromstring requires sep argument
+* `#32799 <https://github.com/numpy/numpy/pull/32799>`__: ENH: Replace private and legacy CPython API with public equivalents
+* `#32800 <https://github.com/numpy/numpy/pull/32800>`__: ENH: Use vectorcall instead of the CallOneArg/CallMethod helpers
+* `#32802 <https://github.com/numpy/numpy/pull/32802>`__: BUG: avoid undefined shift in rational test dtype
+* `#32803 <https://github.com/numpy/numpy/pull/32803>`__: TYP: ``polynomial.\*.__call__`` shape-typing
+* `#32804 <https://github.com/numpy/numpy/pull/32804>`__: TYP: ``polynomial.polyutils.mapdomain`` shape-typing
+* `#32806 <https://github.com/numpy/numpy/pull/32806>`__: TYP: ``polynomial.\*val`` shape-typing
+* `#32810 <https://github.com/numpy/numpy/pull/32810>`__: TYP: ``polynomial.\*fit`` shape-typing
+* `#32811 <https://github.com/numpy/numpy/pull/32811>`__: BUG: ``count_nonzero``\ , ``lexsort`` for large dtypes
+* `#32812 <https://github.com/numpy/numpy/pull/32812>`__: ENH: add a special case for division by zero in complex reciprocal...
+* `#32813 <https://github.com/numpy/numpy/pull/32813>`__: REV: Revert "DOC: fix and clarify cdouble and clongdouble constructors"
+* `#32814 <https://github.com/numpy/numpy/pull/32814>`__: TYP: ``polynomial.\*vander`` shape-typing
+* `#32815 <https://github.com/numpy/numpy/pull/32815>`__: TYP: ``polynomial.polynomial.polyvalfromroots`` shape-typing
+* `#32816 <https://github.com/numpy/numpy/pull/32816>`__: TYP: ``polynomial.chebyshev.chebinterpolate`` shape-typing
+* `#32818 <https://github.com/numpy/numpy/pull/32818>`__: TYP: ``polynomial.\*der`` shape-typing
+* `#32820 <https://github.com/numpy/numpy/pull/32820>`__: TYP: ``polynomial.\*int`` shape-typing
+* `#32822 <https://github.com/numpy/numpy/pull/32822>`__: TYP: ``polynomial.\*weight`` shape-typing
+* `#32823 <https://github.com/numpy/numpy/pull/32823>`__: BUG: convert broadcast_arrays inputs before handing them to nditer
+* `#32824 <https://github.com/numpy/numpy/pull/32824>`__: DOC: note RandomState.multinomial stream change fixed in 2.5.0
+* `#32825 <https://github.com/numpy/numpy/pull/32825>`__: TYP: ``polynomial.\*val{2,3,n}d`` shape-typing
+* `#32826 <https://github.com/numpy/numpy/pull/32826>`__: DOC: note that cpu-baseline=none does not disable CPU dispatch
+* `#32827 <https://github.com/numpy/numpy/pull/32827>`__: TYP: ``polynomial.\*grid{2,3}d`` shape-typing
+* `#32828 <https://github.com/numpy/numpy/pull/32828>`__: TYP: ``polynomial.\*vander{2,3}d`` shape-typing
+* `#32829 <https://github.com/numpy/numpy/pull/32829>`__: TYP/DOC: release note for the ``polynomial`` shape-typing and...
+* `#32831 <https://github.com/numpy/numpy/pull/32831>`__: MAINT: Update GitHub release procedure.
+* `#32835 <https://github.com/numpy/numpy/pull/32835>`__: TYP/DOC: release notes for the main ``numpy`` namespace shape-typing...
+* `#32836 <https://github.com/numpy/numpy/pull/32836>`__: TYP: ``polynomial.\*val`` widen promoted complex array dtype
+* `#32837 <https://github.com/numpy/numpy/pull/32837>`__: TYP: new ``numpy.typing`` shape-typed array aliases
+* `#32838 <https://github.com/numpy/numpy/pull/32838>`__: DOC: Document that ufuncs don't work on structured/record arrays
+* `#32839 <https://github.com/numpy/numpy/pull/32839>`__: TYP: ``polynomial.\*{gauss,companion,roots}`` inline callable...
+* `#32840 <https://github.com/numpy/numpy/pull/32840>`__: MAINT: Bump hypothesis from 6.168.0 to 6.168.1 in /requirements...
+* `#32841 <https://github.com/numpy/numpy/pull/32841>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32842 <https://github.com/numpy/numpy/pull/32842>`__: TYP: ``polynomial.\*{mulx,2poly}`` and ``poly2\*`` inline callable...
+* `#32843 <https://github.com/numpy/numpy/pull/32843>`__: TYP: ``polynomial.\*{fromroots,pow}`` inline callable protocols...
+* `#32844 <https://github.com/numpy/numpy/pull/32844>`__: TYP: ``polynomial.\*{add,sub,mul,div}`` inline callable protocols...
+* `#32845 <https://github.com/numpy/numpy/pull/32845>`__: TYP: ``polynomial.\*line`` inline callable protocol as function
+* `#32846 <https://github.com/numpy/numpy/pull/32846>`__: TYP: ``polynomial`` remove incorrect shape-type aliases
+* `#32847 <https://github.com/numpy/numpy/pull/32847>`__: DOC: clarify cdouble constructor docstring
+* `#32848 <https://github.com/numpy/numpy/pull/32848>`__: BUG: implement two-arg clongdouble constructor
+* `#32849 <https://github.com/numpy/numpy/pull/32849>`__: TYP: replace private ``_Array\*D`` aliases with the new ``numpy.typing``...
+* `#32850 <https://github.com/numpy/numpy/pull/32850>`__: TYP: ``poly1d`` generic type and more precise dtypes
+* `#32851 <https://github.com/numpy/numpy/pull/32851>`__: BUG: check elf_aux_info() return value in CPU feature detection
+* `#32855 <https://github.com/numpy/numpy/pull/32855>`__: DOC,TST: Fix code snippets in subclassing ndarray (User Guide...
+* `#32857 <https://github.com/numpy/numpy/pull/32857>`__: ENH: Add missing C standard includes for Limited API builds
+* `#32858 <https://github.com/numpy/numpy/pull/32858>`__: ENH: Use Limited API equivalents for a few CPython API uses
+* `#32859 <https://github.com/numpy/numpy/pull/32859>`__: MAINT: Bump ruff from 0.16.8 to 0.16.9 in /requirements in the...
+* `#32861 <https://github.com/numpy/numpy/pull/32861>`__: REV: Revert changes to broadcasting of arrays
+* `#32863 <https://github.com/numpy/numpy/pull/32863>`__: CI: macos-14 image is being retired
+* `#32866 <https://github.com/numpy/numpy/pull/32866>`__: DOC: remove obsolete FFT normalization version notices
+* `#32867 <https://github.com/numpy/numpy/pull/32867>`__: BUG: ``ndarray.resize`` for large structured dtypes
+* `#32871 <https://github.com/numpy/numpy/pull/32871>`__: ENH: Update pythoncapi-compat and add Limited API fallbacks for...
+* `#32872 <https://github.com/numpy/numpy/pull/32872>`__: TYP: prefer ``__array_ufunc__`` over generic array-likes in unary...
+* `#32875 <https://github.com/numpy/numpy/pull/32875>`__: TYP/MAINT: bump ``mypy`` to ``2.4.0``
+* `#32876 <https://github.com/numpy/numpy/pull/32876>`__: TYP: prefer ``__array_ufunc__`` over generic array-likes in binary...
+* `#32877 <https://github.com/numpy/numpy/pull/32877>`__: TYP: ``isscalar`` type narrowing fix
+* `#32878 <https://github.com/numpy/numpy/pull/32878>`__: TST: Make buffer-info corruption test thread-safe
+* `#32879 <https://github.com/numpy/numpy/pull/32879>`__: TYP: ``ndarray.flat`` missing setter
+* `#32881 <https://github.com/numpy/numpy/pull/32881>`__: TYP: ``arrayprint`` accepts ``float`` for ``threshold`` and ``linewdth``
+* `#32882 <https://github.com/numpy/numpy/pull/32882>`__: TYP: ``NpzFile.f`` type fix
+* `#32883 <https://github.com/numpy/numpy/pull/32883>`__: TYP: ``shares_memory``\ /``may_share_memory`` accept ``int |``...
+* `#32884 <https://github.com/numpy/numpy/pull/32884>`__: TYP: ``busdaycalendar`` accept ``str`` dates for ``holidays``
+* `#32885 <https://github.com/numpy/numpy/pull/32885>`__: MAINT: Bump hypothesis from 6.168.1 to 6.168.3 in /requirements...
+* `#32886 <https://github.com/numpy/numpy/pull/32886>`__: TYP: ``testing.run_threaded``\ : fix callable signature and ``prepare_args``...
+* `#32887 <https://github.com/numpy/numpy/pull/32887>`__: TYP: ``strings.translate``\ : fix types of ``table`` and ``deletechars``
+* `#32889 <https://github.com/numpy/numpy/pull/32889>`__: BUG: make SeedSequence.spawn thread safe
+* `#32890 <https://github.com/numpy/numpy/pull/32890>`__: BUG: ``choose`` with very large dtypes
+* `#32891 <https://github.com/numpy/numpy/pull/32891>`__: TYP: ``\*array`` constructor shape-type fix for structured dtypes
+* `#32892 <https://github.com/numpy/numpy/pull/32892>`__: DOC: Add guidance on version directive retention
+* `#32893 <https://github.com/numpy/numpy/pull/32893>`__: DOC: Remove outdated "Documentation team meetings" section from...
+* `#32894 <https://github.com/numpy/numpy/pull/32894>`__: BUG: Validate object array pickle list size in __setstate__
+* `#32896 <https://github.com/numpy/numpy/pull/32896>`__: DOC: expand license page with human-readable overview
+* `#32898 <https://github.com/numpy/numpy/pull/32898>`__: TYP: ``vectorize`` fix inferred types for tuple-returning functions
+* `#32899 <https://github.com/numpy/numpy/pull/32899>`__: TYP: ``clip`` fix ``min``\ /``max`` co-promotion
+* `#32901 <https://github.com/numpy/numpy/pull/32901>`__: TYP: ``random.Generator.choice`` fix return type for >=2d input
+* `#32902 <https://github.com/numpy/numpy/pull/32902>`__: TYP: ``testing.assert_\*`` accept numpy floats for ``\*tol``...
+* `#32903 <https://github.com/numpy/numpy/pull/32903>`__: TYP: ``expand_dims``\ : widen ``axis`` types
+* `#32905 <https://github.com/numpy/numpy/pull/32905>`__: TYP: ``eye``\ , ``tri``\ , ``tri{u,l}_indices``\ : accept numpy...
+* `#32906 <https://github.com/numpy/numpy/pull/32906>`__: TYP: ``[a]min``\ , ``[a]max``\ , ``ptp``\ : work around mypy...
+* `#32908 <https://github.com/numpy/numpy/pull/32908>`__: TYP: ``\*split``\ : accept 1d integer array as ``indices_or_section``...
+* `#32909 <https://github.com/numpy/numpy/pull/32909>`__: TYP: ``ma``\ : accept integer array-likes as mask
+* `#32910 <https://github.com/numpy/numpy/pull/32910>`__: ENH: Release GIL in np.repeat when Python API is not needed
+* `#32912 <https://github.com/numpy/numpy/pull/32912>`__: MAINT: Bump pyrefly from 1.3.1 to 1.3.2 in /requirements in the...
+* `#32913 <https://github.com/numpy/numpy/pull/32913>`__: TYP: ``random``\ : accept positional ``dtype`` for ``Generator.integers``...
+* `#32914 <https://github.com/numpy/numpy/pull/32914>`__: BUG: patch up large void comparisons/conversions
+* `#32915 <https://github.com/numpy/numpy/pull/32915>`__: BUG: close the file in np.load when an .npz is invalid
+* `#32917 <https://github.com/numpy/numpy/pull/32917>`__: DOC: Update links in Codespaces guide
+* `#32918 <https://github.com/numpy/numpy/pull/32918>`__: DOC: Link to Codespaces guide from related dev docs
+* `#32919 <https://github.com/numpy/numpy/pull/32919>`__: TYP: ``linalg.svd``\ : accept positional ``compute_uv``
+* `#32920 <https://github.com/numpy/numpy/pull/32920>`__: TYP: reductions: widen ``axis`` type
+* `#32921 <https://github.com/numpy/numpy/pull/32921>`__: TYP: ``histogram\*``\ : accept list ``range`` and ``None`` items
+* `#32922 <https://github.com/numpy/numpy/pull/32922>`__: TYP: ``set_printoptions``\ , ``array2string``\ : fix ``formatter``...
+* `#32923 <https://github.com/numpy/numpy/pull/32923>`__: TYP: ``nan_to_num``\ : accept array-like ``nan``\ , ``posinf``\...
+* `#32924 <https://github.com/numpy/numpy/pull/32924>`__: TYP: ``rec.array``\ : accept list without ``dtype`` and ``formats``
+* `#32925 <https://github.com/numpy/numpy/pull/32925>`__: TYP: ``rot90``\ : widen ``axes`` and ``k``
+* `#32926 <https://github.com/numpy/numpy/pull/32926>`__: TYP: ``place``\ : widen ``mask``
+* `#32927 <https://github.com/numpy/numpy/pull/32927>`__: TYP: ``einsum``\ : accept ``Ellipsis`` in ``operands`` lists
+* `#32928 <https://github.com/numpy/numpy/pull/32928>`__: TYP: ``void``\ : accept any ``dtype: str`` in constructor calls
+* `#32929 <https://github.com/numpy/numpy/pull/32929>`__: TYP: ``pad``\ : accept kwargs with callable ``mode``
+* `#32930 <https://github.com/numpy/numpy/pull/32930>`__: TYP: ``{load,genfrom}txt``\ : fix ``converters`` invariant ``Mapping``...
+* `#32931 <https://github.com/numpy/numpy/pull/32931>`__: TYP: ``polynomial``\ : accept scalar ``coef`` in the poly constructors
+* `#32932 <https://github.com/numpy/numpy/pull/32932>`__: TYP: ``bool.__pos__`` support
+* `#32933 <https://github.com/numpy/numpy/pull/32933>`__: DOC: fixing ``ndarray`` declaration documentation
+* `#32934 <https://github.com/numpy/numpy/pull/32934>`__: TYP: ``ma.getmaskarray``\ : accept array-likes
+* `#32935 <https://github.com/numpy/numpy/pull/32935>`__: TYP: ``broadcast_to``\ : widen ``shape`` type
+* `#32936 <https://github.com/numpy/numpy/pull/32936>`__: TYP: ``lib.as_strided``\ : widen ``shape`` type
+* `#32937 <https://github.com/numpy/numpy/pull/32937>`__: TYP: ``random.RandomState.randint``\ : narrow Nd return type...
+* `#32938 <https://github.com/numpy/numpy/pull/32938>`__: MAINT: Bump gitpython from 3.1.62 to 3.2.0 in /requirements in...
+* `#32939 <https://github.com/numpy/numpy/pull/32939>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#32940 <https://github.com/numpy/numpy/pull/32940>`__: BUG: fix nanquantile dtype for all-NaN first slice
+* `#32941 <https://github.com/numpy/numpy/pull/32941>`__: TYP: ``empty``\ ,``zeros``\ , ``ones``\ : special-case ``dtype=bool``
+* `#32942 <https://github.com/numpy/numpy/pull/32942>`__: TYP: ``timedelta64``\ : ``datetime.timedelta`` construction isn't...
+* `#32943 <https://github.com/numpy/numpy/pull/32943>`__: TYP: ``dtype[void].names``\ : allow setting with list
+* `#32944 <https://github.com/numpy/numpy/pull/32944>`__: TYP: ``dtype.__new__``\ : fix incorrect ``void`` inference for...
+* `#32946 <https://github.com/numpy/numpy/pull/32946>`__: CI: place scipy-openblas in a dependency-group
+* `#32948 <https://github.com/numpy/numpy/pull/32948>`__: TYP: ``diff``\ : propagate shape-type and dtype of integer and...
+* `#32950 <https://github.com/numpy/numpy/pull/32950>`__: TYP: ``where`` improved shape-typing for scalar input
+* `#32952 <https://github.com/numpy/numpy/pull/32952>`__: TYP: ``repeat``\ : improved shape-typing when ``axis`` is given
+* `#32953 <https://github.com/numpy/numpy/pull/32953>`__: TYP: ``array``\ : improved shape-typing for unknown ``dtype``
+* `#32954 <https://github.com/numpy/numpy/pull/32954>`__: TYP: ``as\*array``\ : sync with ``array`` and generic ``object_``...
+* `#32957 <https://github.com/numpy/numpy/pull/32957>`__: BUG: release temporary references during string promoter initialization
+* `#32959 <https://github.com/numpy/numpy/pull/32959>`__: TYP: ``concatenate``\ : shape-typing for mixed 1d array-likes
+* `#32960 <https://github.com/numpy/numpy/pull/32960>`__: TYP: ``{h,v}stack``\ : shape-typing for mixed array-likes
+* `#32961 <https://github.com/numpy/numpy/pull/32961>`__: TYP: ``ndarray.__new__`` shape-typing
+* `#32962 <https://github.com/numpy/numpy/pull/32962>`__: TYP: binary boolean ufunc shape-typing
+* `#32963 <https://github.com/numpy/numpy/pull/32963>`__: BUG: timsort on structured dtypes
+* `#32965 <https://github.com/numpy/numpy/pull/32965>`__: ENH: Replace ``PyObject_Print`` in the debug print functions
+* `#32966 <https://github.com/numpy/numpy/pull/32966>`__: BLD: ``build`` and ``dev-cli`` dependency groups, remove assorted...
+* `#32967 <https://github.com/numpy/numpy/pull/32967>`__: DOC: Remove ``versionadded`` 1.20 directives for ``like`` parameter
+* `#32968 <https://github.com/numpy/numpy/pull/32968>`__: MAINT: Bump ruff from 0.16.9 to 0.16.10 in /requirements in the...
+* `#32972 <https://github.com/numpy/numpy/pull/32972>`__: MAINT: Update main after 2.5.4 release.
+* `#32973 <https://github.com/numpy/numpy/pull/32973>`__: BUG: fft: allow out together with any s in N-D transforms
+* `#32975 <https://github.com/numpy/numpy/pull/32975>`__: DOC: pin [source] links in dev docs to the build commit
+* `#32976 <https://github.com/numpy/numpy/pull/32976>`__: CI: add ``test`` related dependency groups and delete all requirements...
+* `#32977 <https://github.com/numpy/numpy/pull/32977>`__: TYP: ``matmul`` and ``vecdot`` shape-typing
+* `#32979 <https://github.com/numpy/numpy/pull/32979>`__: TYP: ``append`` improved shape-typing and dtype inference
+* `#32981 <https://github.com/numpy/numpy/pull/32981>`__: TYP: ``[un]packbits`` improved shape-typing
+* `#32982 <https://github.com/numpy/numpy/pull/32982>`__: TYP: ``linspace`` improved shape-typing
+* `#32983 <https://github.com/numpy/numpy/pull/32983>`__: TYP: ``ufunc.outer``\ : improved shape-typing for boolean ufuncs
+* `#32984 <https://github.com/numpy/numpy/pull/32984>`__: TYP: ``ufunc.outer``\ : improved shape-typing for integer ufuncs
+* `#32985 <https://github.com/numpy/numpy/pull/32985>`__: TYP: ``ufunc.outer``\ : improved shape-typing for modular ufuncs
+* `#32986 <https://github.com/numpy/numpy/pull/32986>`__: TYP: ``ufunc.outer``\ : improved shape-typing for extremum ufuncs
+* `#32987 <https://github.com/numpy/numpy/pull/32987>`__: TYP: ``ufunc.outer``\ : improved shape-typing for ``power`` and...
+* `#32988 <https://github.com/numpy/numpy/pull/32988>`__: TYP: ``ufunc.outer``\ : improved shape-typing for ``multiply``...
+* `#32989 <https://github.com/numpy/numpy/pull/32989>`__: TYP: ``ufunc.outer``\ : improved shape-typing for floating ufuncs
+* `#32990 <https://github.com/numpy/numpy/pull/32990>`__: TYP: ``ufunc.outer``\ : improved shape-typing for ``divide``
+* `#32991 <https://github.com/numpy/numpy/pull/32991>`__: BUG: fix hang in ``ndarray.take`` for a zero-size axis
+* `#32992 <https://github.com/numpy/numpy/pull/32992>`__: DOC: clarify NpzFile archive member handling
+* `#32993 <https://github.com/numpy/numpy/pull/32993>`__: TYP: ``ufunc.outer``\ : improved shape-typing for ``float_power``
+* `#32994 <https://github.com/numpy/numpy/pull/32994>`__: TYP: ``ufunc.{reduceat,accumulate}``\ : improved shape-typing...
+* `#32995 <https://github.com/numpy/numpy/pull/32995>`__: TYP: ``ufunc.{reduceat,accumulate}``\ : improved shape-typing...
+* `#32997 <https://github.com/numpy/numpy/pull/32997>`__: TYP: ``ufunc.{reduceat,accumulate}``\ : improved shape-typing...
+* `#32999 <https://github.com/numpy/numpy/pull/32999>`__: DOC: Fix filter and library path in ctypes example of Python...
+* `#33000 <https://github.com/numpy/numpy/pull/33000>`__: DOC: clarify BitGenerator state copy semantics
+* `#33001 <https://github.com/numpy/numpy/pull/33001>`__: TYP: ``ufunc.{reduceat,accumulate}``\ : improved shape-typing...
+* `#33002 <https://github.com/numpy/numpy/pull/33002>`__: TYP: ``ufunc.{reduceat,accumulate}``\ : reject str dtypes in...
+* `#33003 <https://github.com/numpy/numpy/pull/33003>`__: TYP: ``ufunc.reduce``\ : improved shape-typing
+* `#33004 <https://github.com/numpy/numpy/pull/33004>`__: TYP: ``random.Generator``\ : improved shape-typing of discrete...
+* `#33005 <https://github.com/numpy/numpy/pull/33005>`__: TYP: ``random.Generator``\ : improved shape-typing of loc/scale...
+* `#33006 <https://github.com/numpy/numpy/pull/33006>`__: TYP: ``[as\*]array``\ : shape-typed sequences of arrays
+* `#33007 <https://github.com/numpy/numpy/pull/33007>`__: DOC: Remove 1.22 ``versionadded/changed`` directives in nanfunctions
+* `#33008 <https://github.com/numpy/numpy/pull/33008>`__: TYP: ``vdot``\ : improved dtype inference
+* `#33009 <https://github.com/numpy/numpy/pull/33009>`__: DOC: Remove <1.23 ``versionadded/changed`` directives in fromnumeric
+* `#33010 <https://github.com/numpy/numpy/pull/33010>`__: TYP: ``linalg.{outer,cross,matmul,vecdot}``\ : fix mixed-dtype...
+* `#33011 <https://github.com/numpy/numpy/pull/33011>`__: BUG: fix reference leak for multi-output ufuncs
+* `#33012 <https://github.com/numpy/numpy/pull/33012>`__: TYP: ``concatenate``\ , ``\*stack``\ , ``block``\ : fix mixed-dtype...
+* `#33013 <https://github.com/numpy/numpy/pull/33013>`__: TYP: ``random.Generator``\ : improved shape-typing of 1-parameter...
+* `#33014 <https://github.com/numpy/numpy/pull/33014>`__: TYP: ``random.Generator``\ : improved shape-typing of other continuous...
+* `#33015 <https://github.com/numpy/numpy/pull/33015>`__: TYP: ``random.Generator.multinomial``\ : improved shape-typing
+* `#33019 <https://github.com/numpy/numpy/pull/33019>`__: BUG: Fix a legacy user defined dtype pickle race when copy=True...
+* `#33020 <https://github.com/numpy/numpy/pull/33020>`__: DOC: Document finfo attributes return NumPy scalars #20501
+* `#33024 <https://github.com/numpy/numpy/pull/33024>`__: TYP: ``dot``\ , ``inner``\ : fix mixed-dtype promotion
+* `#33025 <https://github.com/numpy/numpy/pull/33025>`__: TYP: ``ufunc.__call__``\ : improved shape-typing for binary ufuncs
+* `#33027 <https://github.com/numpy/numpy/pull/33027>`__: BUG: Show warning for ignored CPU feature names
+* `#33028 <https://github.com/numpy/numpy/pull/33028>`__: TYP: ``random.Generator``\ : widen integer scalar types
+* `#33029 <https://github.com/numpy/numpy/pull/33029>`__: TYP: ``meshgrid``\ : shape-typing for the 4d case
+* `#33030 <https://github.com/numpy/numpy/pull/33030>`__: TYP: ``[array_]split``\ : improved shape-typing
+* `#33031 <https://github.com/numpy/numpy/pull/33031>`__: TYP: ``linalg.[vector_]norm``\ : shape-typing for 1d input with...
+* `#33032 <https://github.com/numpy/numpy/pull/33032>`__: TYP: ``ma.mask_{cols,rows,rowcols}``\ : shape-typing and propagate...
+* `#33033 <https://github.com/numpy/numpy/pull/33033>`__: DOC: Remove <1.23 ``versionadded/changed`` directives in _function_base
+* `#33034 <https://github.com/numpy/numpy/pull/33034>`__: TYP: ``random.SeedSequence.generate_state``\ : shape-typing and...
+* `#33035 <https://github.com/numpy/numpy/pull/33035>`__: TYP: ``lib.recfunctions``\ : fix return types
+* `#33036 <https://github.com/numpy/numpy/pull/33036>`__: TYP: ``__init__.pyi``\ : remove unused imports and type aliases
+* `#33037 <https://github.com/numpy/numpy/pull/33037>`__: TYP: ``dtype.descr``\ : fix item type
+* `#33038 <https://github.com/numpy/numpy/pull/33038>`__: DOC: clarify that "pin the current major version" means numpy<3
+* `#33039 <https://github.com/numpy/numpy/pull/33039>`__: TYP: ``all``\ /``any``\ /``nonzero``\ /``where``\ : fix shape-typing...
+* `#33041 <https://github.com/numpy/numpy/pull/33041>`__: TYP: ``r_``\ /``c_``\ : don't promote ``bool`` to ``int_``
+* `#33042 <https://github.com/numpy/numpy/pull/33042>`__: TYP: ``lib.format.dtype_to_descr``\ : fix return type
+* `#33043 <https://github.com/numpy/numpy/pull/33043>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33044 <https://github.com/numpy/numpy/pull/33044>`__: DOC: Fix PR limit, test install commands and doctest package...
+* `#33045 <https://github.com/numpy/numpy/pull/33045>`__: DOC: Add link to the general index on the docs landing page
+* `#33047 <https://github.com/numpy/numpy/pull/33047>`__: TYP: ``append``\ : add ``@deprecated`` overloads for python scalar...
+* `#33048 <https://github.com/numpy/numpy/pull/33048>`__: DOC: Remove 1.22 versionadded directives in _core/_add_newdocs.py
+* `#33049 <https://github.com/numpy/numpy/pull/33049>`__: BUG: include dtype class in finfo cache key to avoid aliasing...
+* `#33052 <https://github.com/numpy/numpy/pull/33052>`__: TYP: concrete ``number`` subtypes
+* `#33054 <https://github.com/numpy/numpy/pull/33054>`__: DOC: remove pre-1.23 versionadded directives in stride_tricks
+* `#33055 <https://github.com/numpy/numpy/pull/33055>`__: DOC: Remove outdated versionadded directive from numpy.typing...
+* `#33057 <https://github.com/numpy/numpy/pull/33057>`__: DOC: Remove outdated versionadded/changed directives from docstring...
+* `#33058 <https://github.com/numpy/numpy/pull/33058>`__: DOC: Remove outdated versionadded directives from multiarray...
+* `#33061 <https://github.com/numpy/numpy/pull/33061>`__: DOC: Removed and reword 1.21 versionchanged directives in numpy/lib/_arraysetops...
+* `#33066 <https://github.com/numpy/numpy/pull/33066>`__: CI: fix stale version comment on setup-cygwin hash pin
+* `#33067 <https://github.com/numpy/numpy/pull/33067>`__: DOC: Unify and cross-link array subclassing documentation
+* `#33068 <https://github.com/numpy/numpy/pull/33068>`__: BUG: fix ``ufunc.at`` segfaulting for ``nin=0``
+* `#33074 <https://github.com/numpy/numpy/pull/33074>`__: MAINT: update scipy-openblas to 0.3.34.237.2
+* `#33075 <https://github.com/numpy/numpy/pull/33075>`__: DOC: Fix documented default of floatmode in printing docs
+* `#33077 <https://github.com/numpy/numpy/pull/33077>`__: DOC: point non-security crash reports to the issue tracker in...
+* `#33078 <https://github.com/numpy/numpy/pull/33078>`__: BUG: raise instead of indexing einsum kernel tables at -1
+* `#33084 <https://github.com/numpy/numpy/pull/33084>`__: BUG: check for overflow of the result size and for negative repeats...
+* `#33087 <https://github.com/numpy/numpy/pull/33087>`__: PERF: speed up conversion of Python timedelta to timedelta64
+* `#33090 <https://github.com/numpy/numpy/pull/33090>`__: MAINT: remove 'dev' from python versions in CI
+* `#33093 <https://github.com/numpy/numpy/pull/33093>`__: DOC: Remove outdated versionadded 1.21 directives from docstrings...
+* `#33094 <https://github.com/numpy/numpy/pull/33094>`__: DOC: point to C-API include instructions at top of Array API...
+* `#33097 <https://github.com/numpy/numpy/pull/33097>`__: ENH: Fix deprecation warnings with pickle protocol=5 and numpy...
+* `#33098 <https://github.com/numpy/numpy/pull/33098>`__: API: fix leak of loop variables into public API
+* `#33102 <https://github.com/numpy/numpy/pull/33102>`__: BUG: Fix longdouble nulp when the assertion fails
+* `#33103 <https://github.com/numpy/numpy/pull/33103>`__: DOC: fix incomplete parameter description and examples in as_strided
+* `#33104 <https://github.com/numpy/numpy/pull/33104>`__: ENH: Allow new-style "legacy" dtype users to override NEP 50...
+* `#33105 <https://github.com/numpy/numpy/pull/33105>`__: ENH: Fix promotion for odd integer dtypes and mixed floats
+* `#33106 <https://github.com/numpy/numpy/pull/33106>`__: DOC: clarify lazy loading in np.load for .npz files
+* `#33107 <https://github.com/numpy/numpy/pull/33107>`__: CI: Remove unused pkg installs in CI
+* `#33109 <https://github.com/numpy/numpy/pull/33109>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33110 <https://github.com/numpy/numpy/pull/33110>`__: ENH: Ravel in ``top_k`` when ``axis=None``
+* `#33111 <https://github.com/numpy/numpy/pull/33111>`__: ENH: fallback for minmax when the input overrides its min/max...
+* `#33113 <https://github.com/numpy/numpy/pull/33113>`__: MAINT: stop updates of reqs files
+* `#33115 <https://github.com/numpy/numpy/pull/33115>`__: DOC: clarify masked array fill_value usage
+* `#33116 <https://github.com/numpy/numpy/pull/33116>`__: MAINT: Update cibuildwheel to v4.3.3
+* `#33118 <https://github.com/numpy/numpy/pull/33118>`__: BUG: Refuse resize of read-only arrays (gh-33082)
+* `#33121 <https://github.com/numpy/numpy/pull/33121>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33126 <https://github.com/numpy/numpy/pull/33126>`__: BUG: fix complex sqrt rescaling (gh-33122)
+* `#33131 <https://github.com/numpy/numpy/pull/33131>`__: BUG: raise with complex start/stop and no step in arange
+* `#33133 <https://github.com/numpy/numpy/pull/33133>`__: BUG: fix strip with multibyte chars in StringDType
+* `#33134 <https://github.com/numpy/numpy/pull/33134>`__: MAINT: Update pixi version to latest.
+* `#33135 <https://github.com/numpy/numpy/pull/33135>`__: BUG: fix bytes/unicode counting mixups in startswith, endswith...
+* `#33136 <https://github.com/numpy/numpy/pull/33136>`__: Bump gitpython from 3.2.0 to 3.2.1
+* `#33137 <https://github.com/numpy/numpy/pull/33137>`__: PERF: implement issubdtype in C
+* `#33139 <https://github.com/numpy/numpy/pull/33139>`__: MAINT: Update cibuildwheel to v4.3.4 and uv to v0.13.5
+* `#33140 <https://github.com/numpy/numpy/pull/33140>`__: BUG: fix split and array_split for list input
+* `#33147 <https://github.com/numpy/numpy/pull/33147>`__: DOC: Clarify that polynomial class coef is in the window basis
+* `#33162 <https://github.com/numpy/numpy/pull/33162>`__: DOC: match parameter names in ma.compress_rows/cols and rfn.require_fields
+* `#33163 <https://github.com/numpy/numpy/pull/33163>`__: CI: Remove unused pkg installs in CI
+* `#33164 <https://github.com/numpy/numpy/pull/33164>`__: CI: clone eigen from github mirror for ml_dtypes test
+* `#33167 <https://github.com/numpy/numpy/pull/33167>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33169 <https://github.com/numpy/numpy/pull/33169>`__: CI: bump circle artefacts python version
+* `#33170 <https://github.com/numpy/numpy/pull/33170>`__: BLD: bump gitpython to 3.2.1 in release dependency group too...
+* `#33174 <https://github.com/numpy/numpy/pull/33174>`__: BUG: fix gradient precision for integer coordinates
+* `#33176 <https://github.com/numpy/numpy/pull/33176>`__: BUG: fix bytes/codepoint confusion in string fastsearch
+* `#33187 <https://github.com/numpy/numpy/pull/33187>`__: DOC: document Redis ADBC Arrow-to-NumPy integration
+* `#33189 <https://github.com/numpy/numpy/pull/33189>`__: DOC: remove remaining "str or unicode" wording from numpy.strings
+* `#33190 <https://github.com/numpy/numpy/pull/33190>`__: MAINT: Update copyright year range
+* `#33192 <https://github.com/numpy/numpy/pull/33192>`__: DOC: Clarify array interface type support and protocol fallback
+* `#33194 <https://github.com/numpy/numpy/pull/33194>`__: BLD: Build Android wheels against scipy-openblas
+* `#33197 <https://github.com/numpy/numpy/pull/33197>`__: DOC: remove numpy.distutils usages from user-facing docs
+* `#33198 <https://github.com/numpy/numpy/pull/33198>`__: DOC: Remove outdated version directives from ``_typing``\ , ``ctypeslib``...
+* `#33201 <https://github.com/numpy/numpy/pull/33201>`__: CI: macos-14 image is being retired
+* `#33212 <https://github.com/numpy/numpy/pull/33212>`__: ENH: consistent handling of NaT across all nan-aware functions
+* `#33213 <https://github.com/numpy/numpy/pull/33213>`__: BUG: bounds check before writing values in StringDType to integer...
+* `#33214 <https://github.com/numpy/numpy/pull/33214>`__: BUG: propagate errors in stringdtype comparisons
+* `#33217 <https://github.com/numpy/numpy/pull/33217>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33218 <https://github.com/numpy/numpy/pull/33218>`__: DOC: some minor fixes and updates to multi-output reductions'...
+* `#33222 <https://github.com/numpy/numpy/pull/33222>`__: BUG: fix error checks done without the GIL in sorting functions
+* `#33223 <https://github.com/numpy/numpy/pull/33223>`__: BUG: acquire the GIL to set errors and warnings in bytes to datetime...
+* `#33224 <https://github.com/numpy/numpy/pull/33224>`__: BUG: acquire the GIL in nditer and ufunc error paths
+* `#33227 <https://github.com/numpy/numpy/pull/33227>`__: CI: improve throughput of Mac github actions CI
+* `#33230 <https://github.com/numpy/numpy/pull/33230>`__: BUG: avoid out-of-bounds reads in datetime parsing API errors
+* `#33232 <https://github.com/numpy/numpy/pull/33232>`__: DOC: add how-to guide for joining arrays
+* `#33237 <https://github.com/numpy/numpy/pull/33237>`__: DOC: fix the PR link for the string truthiness change in the...
+* `#33241 <https://github.com/numpy/numpy/pull/33241>`__: BUG: Avoid excessive temporary memory in StringDType slice and...
+* `#33242 <https://github.com/numpy/numpy/pull/33242>`__: BUG: Bound multistep casting buffers by byte size
+* `#33245 <https://github.com/numpy/numpy/pull/33245>`__: DOC: Move “NumPy for MATLAB users” out of the user guide
+* `#33249 <https://github.com/numpy/numpy/pull/33249>`__: DOC: Remove 1.21/1.22 version directives in f2py and _npyio_impl.py
+* `#33250 <https://github.com/numpy/numpy/pull/33250>`__: DOC: Fill in override_repr documentation
+* `#33257 <https://github.com/numpy/numpy/pull/33257>`__: BUG: reject 6-tuple dtype pickle states with version > 1
+* `#33258 <https://github.com/numpy/numpy/pull/33258>`__: DOC/TYP: Static typing user guide
+* `#33259 <https://github.com/numpy/numpy/pull/33259>`__: BUG: handle boolean sequences and scalars in np.insert
+* `#33263 <https://github.com/numpy/numpy/pull/33263>`__: BUG: revert SeedSequence thread safety change to restore compatibility
+* `#33266 <https://github.com/numpy/numpy/pull/33266>`__: BUG: fix loadtxt crash with existing StringDType dtype
+* `#33273 <https://github.com/numpy/numpy/pull/33273>`__: MAINT: bump hypothesis version to get binary wheels for pypy3.12
+* `#33277 <https://github.com/numpy/numpy/pull/33277>`__: BUG: check for allocation failure in StringDType string allocation
+* `#33278 <https://github.com/numpy/numpy/pull/33278>`__: BUG: release the input of casts to object when move_references...
+* `#33279 <https://github.com/numpy/numpy/pull/33279>`__: DOC: handle sphinx-design 0.8.0 deprecations
+* `#33280 <https://github.com/numpy/numpy/pull/33280>`__: DOC: pin sphinx-design to < 0.8
+* `#33283 <https://github.com/numpy/numpy/pull/33283>`__: BUG: revert numpy.random change to heap types
+* `#33285 <https://github.com/numpy/numpy/pull/33285>`__: BUG: ufunc.at: raise on a non-writeable first operand
+* `#33289 <https://github.com/numpy/numpy/pull/33289>`__: PERF : Short circuit gcd and lcm reductions
+* `#33291 <https://github.com/numpy/numpy/pull/33291>`__: BUG: propagate C-API import failures with SWIG 4.4
+* `#33292 <https://github.com/numpy/numpy/pull/33292>`__: CI: check alignment errors on Mac ARM64 UBSan CI
+* `#33296 <https://github.com/numpy/numpy/pull/33296>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33297 <https://github.com/numpy/numpy/pull/33297>`__: ENH: support unaligned data in StringDType casts to and from...
+* `#33298 <https://github.com/numpy/numpy/pull/33298>`__: BUG: reject casts from structured dtypes to StringDType
+* `#33300 <https://github.com/numpy/numpy/pull/33300>`__: DOC: Fix const qualifiers in descriptor translation signatures
+* `#33301 <https://github.com/numpy/numpy/pull/33301>`__: MAINT: bump minimum version of meson-python in the ``build``...
+* `#33303 <https://github.com/numpy/numpy/pull/33303>`__: BUG: Fix __array_function__ dispatch in poly and roots
+* `#33304 <https://github.com/numpy/numpy/pull/33304>`__: MAINT: update circleci redirector action
+* `#33306 <https://github.com/numpy/numpy/pull/33306>`__: BUG: raise ValueError in bincount when the largest value is the...
+* `#33307 <https://github.com/numpy/numpy/pull/33307>`__: BUG: fix crash in loadtxt with subarray dtype
+* `#33308 <https://github.com/numpy/numpy/pull/33308>`__: BUG: Prevent MT19937 and Philox from accepting invalid buffer...
+* `#33309 <https://github.com/numpy/numpy/pull/33309>`__: BUG: Correct numel calculation in random_raw
+* `#33310 <https://github.com/numpy/numpy/pull/33310>`__: BUG: release references held by temporary cast buffers
+* `#33312 <https://github.com/numpy/numpy/pull/33312>`__: PERF: double small StringDType arenas when they grow at small...
+* `#33327 <https://github.com/numpy/numpy/pull/33327>`__: BUG: fix np.negative with strided input and output
+* `#33328 <https://github.com/numpy/numpy/pull/33328>`__: BUG: preserve StringDType values when NpyString_pack fails
+* `#33332 <https://github.com/numpy/numpy/pull/33332>`__: DOC: Add details about advance delta in PCG64
+* `#33334 <https://github.com/numpy/numpy/pull/33334>`__: NEP: move Android and iOS from tier 3 to tier 2
+* `#33335 <https://github.com/numpy/numpy/pull/33335>`__: CI: pin ubuntu 24.04 where 26.04 is broken
+* `#33337 <https://github.com/numpy/numpy/pull/33337>`__: BUG: clarify fromfile error for zero-itemsize dtypes
+* `#33347 <https://github.com/numpy/numpy/pull/33347>`__: MAINT: Update main after 2.5.5 release.
+* `#33350 <https://github.com/numpy/numpy/pull/33350>`__: TST: Ensure sub interpreters inherit the full site path in tests.
+* `#33353 <https://github.com/numpy/numpy/pull/33353>`__: DOC: fix grammar and wording in "Copies and views"
+* `#33359 <https://github.com/numpy/numpy/pull/33359>`__: BUG: numpy.i: add missing PyObject\* cast for limited API
+* `#33360 <https://github.com/numpy/numpy/pull/33360>`__: DOC: fix links to the SciPy build docs
+* `#33364 <https://github.com/numpy/numpy/pull/33364>`__: ENH: Unify mixed operand handling and preserve trailing NULs...
+* `#33366 <https://github.com/numpy/numpy/pull/33366>`__: BUG: Copy single-operand einsum views into out and reject non-numeric...
+* `#33367 <https://github.com/numpy/numpy/pull/33367>`__: TYP: ``ndarray``\ : defer binop calls to reflected dunder of...
+* `#33368 <https://github.com/numpy/numpy/pull/33368>`__: TYP/MAINT: bump ``pyrefly`` to ``1.4.1``
+* `#33372 <https://github.com/numpy/numpy/pull/33372>`__: BUG: Keep mixed signed and unsigned integers exact in isin
+* `#33373 <https://github.com/numpy/numpy/pull/33373>`__: BUG: fix ufunc_at returning garbage when b is broadcast against...
+* `#33375 <https://github.com/numpy/numpy/pull/33375>`__: MAINT: Bump int128/hide-comment-action from 1.77.0 to 1.78.0...
+* `#33380 <https://github.com/numpy/numpy/pull/33380>`__: BUG: format the unknown path name in the ``einsum_path`` ``KeyError``
+* `#33382 <https://github.com/numpy/numpy/pull/33382>`__: ENH: support array like inputs and preserve ndarray subclasses...
+* `#33383 <https://github.com/numpy/numpy/pull/33383>`__: BUG: fix np.unique incorrect answers for NaT datetime and byteswapped...
+* `#33386 <https://github.com/numpy/numpy/pull/33386>`__: MAINT: pin nightly openblas CI to ubuntu 24.04
+* `#33390 <https://github.com/numpy/numpy/pull/33390>`__: BUG: linalg: avoid divide-by-zero warning in norm for negative...
+* `#33392 <https://github.com/numpy/numpy/pull/33392>`__: MAINT: trim unnecessary files in submodules out of the sdist
+* `#33393 <https://github.com/numpy/numpy/pull/33393>`__: BUG: Fix base_repr padding for zero
+* `#33404 <https://github.com/numpy/numpy/pull/33404>`__: BUG: Handle empty object arrays in nanvar and nanstd
+* `#33408 <https://github.com/numpy/numpy/pull/33408>`__: BUG: add and use checked helpers for converting doubles to integers
+* `#33414 <https://github.com/numpy/numpy/pull/33414>`__: TYP: ``random.RandomState.{shuffle,choice}``\ : widen input type
+* `#33416 <https://github.com/numpy/numpy/pull/33416>`__: CI/TYP: fix circleci "build artifact" failure for typing-only...
+* `#33417 <https://github.com/numpy/numpy/pull/33417>`__: TST: fix flaky memory growth tests
+* `#33419 <https://github.com/numpy/numpy/pull/33419>`__: TYP: ``random.Generator.choice``\ : widen input type
+* `#33423 <https://github.com/numpy/numpy/pull/33423>`__: TYP: ``vectorize``\ : work around incorrect ``Any`` inference
+* `#33424 <https://github.com/numpy/numpy/pull/33424>`__: TYP: ``ndarray.reshape``\ : work around incorrect ``tuple[Any,``...
+* `#33425 <https://github.com/numpy/numpy/pull/33425>`__: TYP: ``reshape``\ /``resize``\ : work around incorrect ``tuple[Any,``...
+* `#33426 <https://github.com/numpy/numpy/pull/33426>`__: TYP: ``dtype.__new__``\ : work around incorrect ``Any`` inference
+* `#33428 <https://github.com/numpy/numpy/pull/33428>`__: TYP: ``random.Generator.\*(size=)``\ : work around incorrect...
+* `#33429 <https://github.com/numpy/numpy/pull/33429>`__: TYP: ``block``\ : work around Pyright false positive with mixed...
+* `#33430 <https://github.com/numpy/numpy/pull/33430>`__: TYP: ``common_type``\ : work around Pyright bug with gradual...
+* `#33436 <https://github.com/numpy/numpy/pull/33436>`__: DOC: clarify leading zeros in polydiv divisors
+* `#33440 <https://github.com/numpy/numpy/pull/33440>`__: TST: fix incorrect memory growth test
+* `#33442 <https://github.com/numpy/numpy/pull/33442>`__: BUG: keep intersect1d exact for int64 and uint64
+* `#33445 <https://github.com/numpy/numpy/pull/33445>`__: BUG: return the requested scalar type from ``generic.astype``...
+* `#33449 <https://github.com/numpy/numpy/pull/33449>`__: BUG: preserve subclasses in take_along_axis with axis=None
+* `#33453 <https://github.com/numpy/numpy/pull/33453>`__: BUG: respect return_scalar in MaskedArray/MaskedConstant.__array_wrap__
+* `#33455 <https://github.com/numpy/numpy/pull/33455>`__: BUG: make datetime64/timedelta64 dtype equality check symmetric...
+* `#33456 <https://github.com/numpy/numpy/pull/33456>`__: TST/BUG: fix typo in numpy-quaddtype test leading to NameError
+* `#33457 <https://github.com/numpy/numpy/pull/33457>`__: BUG: Fix MaskedArray.put indexing and value repetition with hardmask...
+* `#33463 <https://github.com/numpy/numpy/pull/33463>`__: CI: use uv to get debug build of cpython instead of deadsnakes
+* `#33464 <https://github.com/numpy/numpy/pull/33464>`__: MAINT: Bump the github-actions group across 1 directory with...
+* `#33465 <https://github.com/numpy/numpy/pull/33465>`__: DOC: use ``auto`` default color mode
+* `#33468 <https://github.com/numpy/numpy/pull/33468>`__: BUG: Ensure non-degenerate domain in Polynomial.fromroots with...
+* `#33471 <https://github.com/numpy/numpy/pull/33471>`__: BUG/API: remove the undocumented dtype argument of ndarray.any/all
+* `#33472 <https://github.com/numpy/numpy/pull/33472>`__: BUG/DEP: fix np.require for single string requirements and deprecate...
+* `#33474 <https://github.com/numpy/numpy/pull/33474>`__: NEP: move Emscripten/Pyodide from Tier 3 to Tier 2
+* `#33480 <https://github.com/numpy/numpy/pull/33480>`__: TYP: Fix ``void.__new__`` return subtypes
+* `#33481 <https://github.com/numpy/numpy/pull/33481>`__: TYP: Remove unused ``# type: ignore`` comments
+* `#33482 <https://github.com/numpy/numpy/pull/33482>`__: BUG: reject invalid unit multipliers and divisors in datetime64/timedelta64...
+* `#33483 <https://github.com/numpy/numpy/pull/33483>`__: TYP: ``object_`` constructor type-tests
+* `#33484 <https://github.com/numpy/numpy/pull/33484>`__: ENH: consider the unit and unit multiplier in the hash of datetime64/timedelta64...
+* `#33486 <https://github.com/numpy/numpy/pull/33486>`__: DOC: fix thread-safe parametrization example
+* `#33496 <https://github.com/numpy/numpy/pull/33496>`__: CI: let Dependabot manage the zizmor version
+* `#33500 <https://github.com/numpy/numpy/pull/33500>`__: BUG: linalg.tensorsolve: handle negative axes
+* `#33504 <https://github.com/numpy/numpy/pull/33504>`__: TYP: ``number`` -> ``ndarray`` constructor support
+* `#33505 <https://github.com/numpy/numpy/pull/33505>`__: BUG: Fix ``dtype`` with complex ``ctypes``
+* `#33506 <https://github.com/numpy/numpy/pull/33506>`__: TYP: Remove and update outdated comments about mypy workarounds
+* `#33512 <https://github.com/numpy/numpy/pull/33512>`__: TYP/DOC: ``datetime64`` / ``timedelta64`` generic type docs
+* `#33513 <https://github.com/numpy/numpy/pull/33513>`__: TYP/ENH: ``timedelta64`` generic runtime support
+* `#33516 <https://github.com/numpy/numpy/pull/33516>`__: ENH: make StringDType work with empty add reductions and cumulative_sum
+* `#33520 <https://github.com/numpy/numpy/pull/33520>`__: BUG: fix scalar assignment into complex arrays using per-element...
+* `#33525 <https://github.com/numpy/numpy/pull/33525>`__: MAINT: Add Python 3.15 to supported versions.
+* `#33527 <https://github.com/numpy/numpy/pull/33527>`__: MAINT: Update circleCI python runner version to 3.14
+* `#33529 <https://github.com/numpy/numpy/pull/33529>`__: BUG: skip the AVX-512 power and arctan2 loops for reductions
+* `#33531 <https://github.com/numpy/numpy/pull/33531>`__: BUG: Fix np.average with returned=True for object arrays
+* `#33532 <https://github.com/numpy/numpy/pull/33532>`__: MAINT: Update environment.yml Python to 3.14
+* `#33534 <https://github.com/numpy/numpy/pull/33534>`__: MAINT: Update ubuntu-22.04 to ubuntu-24.04
+* `#33535 <https://github.com/numpy/numpy/pull/33535>`__: update scipy-openblas to 0.3.34.481.5
+* `#33538 <https://github.com/numpy/numpy/pull/33538>`__: DOC: document copy argument and clarify its behavior in MaskedArray.reshape
+* `#33543 <https://github.com/numpy/numpy/pull/33543>`__: MAINT: Update OpenBLAS check branch
+* `#33547 <https://github.com/numpy/numpy/pull/33547>`__: BUG: fix dot test casting uninitialized memory to datetime64...
+* `#33550 <https://github.com/numpy/numpy/pull/33550>`__: TST/BUG: mark ``test_legacy_user_dtype_unchanged`` as thread-unsafe...
+* `#33563 <https://github.com/numpy/numpy/pull/33563>`__: TST/BUG: fix lost-update race in test_arg_locking that can hang...
+* `#33580 <https://github.com/numpy/numpy/pull/33580>`__: DOC: Add browsable API reference for numpy.random (#33132)
+* `#33581 <https://github.com/numpy/numpy/pull/33581>`__: TYP: Improved binary ufunc shape-typing for array/scalar input...
+* `#33593 <https://github.com/numpy/numpy/pull/33593>`__: MAINT: indicate limited memory availability for TSan CI (#33589)
+
