@@ -52,7 +52,7 @@ class _UFuncNoLoopError(UFuncTypeError):
 @_display_as_base
 class _UFuncNoReductionLoopError(_UFuncNoLoopError):
     """ Thrown when a ufunc reduction loop cannot be found """
-    def __init__(self, ufunc, method, dtypes):
+    def __init__(self, ufunc, dtypes, method):
         super().__init__(ufunc, dtypes)
         self.method = method
 

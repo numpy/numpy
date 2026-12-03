@@ -178,8 +178,7 @@ raise_no_reduction_loop_found_error(
         return -1;
     }
     /* produce an error object */
-    PyObject *exc_value = Py_BuildValue("(OsO)", ufunc, method, dtypes_tup);
-    // PyObject *exc_value = PyTuple_Pack(3, ufunc, method, dtypes_tup);
+    PyObject *exc_value = Py_BuildValue("(OOs)", ufunc, dtypes_tup, method);
     Py_DECREF(dtypes_tup);
     if (exc_value == NULL) {
         return -1;
