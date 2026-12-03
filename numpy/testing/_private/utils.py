@@ -2820,7 +2820,7 @@ _glibc_older_than = lambda x: (_glibcver != '0.0' and _glibcver < x)
 
 def run_threaded(func, max_workers=8, pass_count=False,
                  pass_barrier=False, outer_iterations=1,
-                 prepare_args=None, switch_interval=1e-5):
+                 prepare_args=None, switch_interval=None):
     """Runs a function many times in parallel
 
     By default, temporarily use a short thread switch interval to encourage
