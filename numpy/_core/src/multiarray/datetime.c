@@ -2585,6 +2585,22 @@ convert_pyobject_to_datetime(PyArray_DatetimeMetaData *meta, PyObject *obj,
     }
 
     /*
+     * Convert other integers, such as NumPy integer scalars and 0-D integer
+     * arrays, like Python ints. This comes after the checks above so that
+     * it does not change how any of those objects are converted.
+     */
+    PyObject *index = PyNumber_Index(obj);
+    if (index != NULL) {
+        int ret = convert_pyobject_to_datetime(meta, index, casting, out);
+        Py_DECREF(index);
+        return ret;
+    }
+    if (!PyErr_ExceptionMatches(PyExc_TypeError)) {
+        return -1;
+    }
+    PyErr_Clear();
+
+    /*
      * With unsafe casting, convert unrecognized objects into NaT
      * and with same_kind casting, convert None into NaT
      */
