@@ -1,5 +1,7 @@
 import concurrent.futures
 import inspect
+import pickle
+import random
 import subprocess
 import sys
 import textwrap
@@ -10,7 +12,7 @@ import pytest
 import numpy as np
 from numpy._core import _rational_tests
 from numpy._core.tests.test_stringdtype import random_unicode_string_list
-from numpy.testing import IS_64BIT, IS_WASM
+from numpy.testing import HAS_SUBPROCESSES, IS_64BIT, IS_WASM
 from numpy.testing._private.utils import run_subprocess, run_threaded
 
 if IS_WASM:
@@ -39,6 +41,48 @@ def test_parallel_randomstate():
         rng.set_state(state)
 
     run_threaded(func, 8, pass_count=True)
+
+def test_parallel_seed_get_state():
+    seeds = [12345, 67890]
+    rng = np.random.RandomState()
+    expected = []
+    for seed in seeds:
+        rng.seed(seed)
+        expected.append(rng.get_state()[1])
+
+    def func(i, barrier):
+        rnd = random.Random(i)
+        barrier.wait()
+        for _ in range(100):
+            if rnd.randrange(2):
+                rng.seed(rnd.choice(seeds))
+            else:
+                key = rng.get_state()[1]
+                assert any((key == exp).all() for exp in expected)
+
+    run_threaded(func, pass_count=True, pass_barrier=True)
+
+@pytest.mark.parametrize(
+    "bitgen_name", ["MT19937", "PCG64", "PCG64DXSM", "Philox", "SFC64"])
+def test_parallel_bit_generator_state_access(bitgen_name):
+    bg = getattr(np.random, bitgen_name)(12345)
+    gen = np.random.Generator(bg)
+
+    def func(i, barrier):
+        rnd = random.Random(i)
+        barrier.wait()
+        for _ in range(100):
+            branch = rnd.randrange(3)
+            if branch == 0:
+                bg.state = bg.state
+            elif branch == 1:
+                gen.random(10)
+            elif hasattr(bg, "advance"):
+                bg.advance(10)
+            else:
+                _ = bg.state
+
+    run_threaded(func, pass_count=True, pass_barrier=True)
 
 def test_parallel_ufunc_execution():
     # if the loop data cache or dispatch cache are not thread-safe
@@ -167,9 +211,8 @@ def test_blas_gemm_thread_safety():
 def test_printoptions_thread_safety():
     # until NumPy 2.1 the printoptions state was stored in globals
     # this verifies that they are now stored in a context variable
-    b = threading.Barrier(2)
 
-    def legacy_113():
+    def legacy_113(b):
         np.set_printoptions(legacy='1.13', precision=12)
         b.wait()
         po = np.get_printoptions()
@@ -186,7 +229,7 @@ def test_printoptions_thread_safety():
         assert po['legacy'] == '1.13'
         assert po['precision'] == 12
 
-    def legacy_125():
+    def legacy_125(b):
         np.set_printoptions(legacy='1.25', precision=7)
         b.wait()
         po = np.get_printoptions()
@@ -203,13 +246,10 @@ def test_printoptions_thread_safety():
         assert po['legacy'] == '1.25'
         assert po['precision'] == 7
 
-    task1 = threading.Thread(target=legacy_113)
-    task2 = threading.Thread(target=legacy_125)
+    def closure(i, b):
+        (legacy_113, legacy_125)[i](b)
 
-    task1.start()
-    task2.start()
-    task1.join()
-    task2.join()
+    run_threaded(closure, 2, pass_count=True, pass_barrier=True)
 
 
 def test_parallel_reduction():
@@ -356,6 +396,24 @@ def test_legacy_usertype_cast_init_thread_safety(rat_cls):
 
     run_threaded(closure, 250, pass_barrier=True)
 
+
+@pytest.mark.parametrize("rat_cls", [
+    _rational_tests.rational, _rational_tests.rational2])
+def test_legacy_usertype_unpickle_thread_safety(rat_cls):
+    # gh-33018: unpickling writes to dtype(..., copy=True) via __setstate__,
+    # so that has to be a private copy rather than the user dtype singleton.
+    # Only TSan can catch the race, there is nothing to assert here.
+    payload = pickle.dumps(np.full(128, rat_cls(1, 2)))
+
+    def closure(b):
+        b.wait()
+        for _ in range(100):
+            arr = pickle.loads(payload)
+            pickle.dumps(arr, protocol=5)
+
+    run_threaded(closure, pass_barrier=True)
+
+
 @pytest.mark.parametrize("dtype", [bool, int, float])
 def test_nonzero(dtype):
     # See: gh-28361
@@ -408,50 +466,43 @@ def create_nditer(arrs):
 def test_arg_locking(kernel, outcome):
     # should complete without triggering races but may error
 
-    done = 0
     arrs = [np.array([1, 2, 3]) for _ in range(1000)]
 
-    def read_arrs(b):
-        nonlocal done
+    def read_arrs(b, mutation_func):
         b.wait()
         try:
             kernel(arrs)
-        finally:
-            done += 1
+        except RuntimeError as e:
+            if outcome != "error" or mutation_func is not contract_and_expand_list:
+                raise
+            assert "Inconsistent object during array creation?" in str(e)
 
-    def contract_and_expand_list(b):
+    def contract_and_expand_list(b, readers):
         b.wait()
-        while done < 4:
+        while not all(t.done() for t in readers):
             if len(arrs) > 10:
                 arrs.pop(0)
             elif len(arrs) <= 10:
                 arrs.extend([np.array([1, 2, 3]) for _ in range(1000)])
 
-    def replace_list_items(b):
+    def replace_list_items(b, readers):
         b.wait()
         rng = np.random.RandomState()
         rng.seed(0x4d3d3d3)
-        while done < 4:
+        while not all(t.done() for t in readers):
             data = rng.randint(0, 1000, size=4)
             arrs[data[0]] = data[1:]
 
     for mutation_func in (replace_list_items, contract_and_expand_list):
         b = threading.Barrier(5)
-        try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as tpe:
-                tasks = [tpe.submit(read_arrs, b) for _ in range(4)]
-                tasks.append(tpe.submit(mutation_func, b))
-                for t in tasks:
-                    t.result()
-        except RuntimeError as e:
-            if outcome == "success":
-                raise
-            assert "Inconsistent object during array creation?" in str(e)
-            msg = "replace_list_items should not raise errors"
-            assert mutation_func is contract_and_expand_list, msg
-        finally:
-            if len(tasks) < 5:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as tpe:
+            try:
+                readers = [tpe.submit(read_arrs, b, mutation_func) for _ in range(4)]
+                mutation_func(b, readers)
+            finally:
                 b.abort()
+        for t in readers:
+            t.result()
 
 def test_array__buffer__thread_safety():
     import inspect
@@ -495,6 +546,9 @@ def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,
     ``reason`` if the child is killed.
 
     """
+    if not HAS_SUBPROCESSES:
+        pytest.skip("platform cannot start subprocesses")
+
     source = "\n".join(
         textwrap.dedent(inspect.getsource(helper)) for helper in helpers
     )
@@ -514,7 +568,8 @@ def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,
         ) from None
 
 
-def threaded_deadlock_reproducer(operation, nworkers, niters, stall):
+def threaded_deadlock_reproducer(operation, nworkers, niters, stall,
+                                 time_budget_secs=2.0):
     import faulthandler
     import os
     import sys
@@ -528,9 +583,12 @@ def threaded_deadlock_reproducer(operation, nworkers, niters, stall):
     def worker(idx):
         try:
             barrier.wait()
+            deadline = time.monotonic() + time_budget_secs
             for _ in range(niters):
                 operation(idx)
                 progress[idx] += 1
+                if time.monotonic() > deadline:
+                    break
         except BaseException as exc:
             errors.append(exc)
             raise

@@ -14,6 +14,7 @@ import platform
 import pprint
 import re
 import shutil
+import subprocess
 import sys
 import sysconfig
 import threading
@@ -39,9 +40,10 @@ __all__ = [
         'assert_array_max_ulp', 'assert_warns', 'assert_no_warnings',
         'assert_allclose', 'IgnoreException', 'clear_and_catch_warnings',
         'SkipTest', 'KnownFailureException', 'temppath', 'tempdir', 'IS_PYPY',
-        'HAS_REFCOUNT', "IS_WASM", 'suppress_warnings', 'assert_array_compare',
-        'assert_no_gc_cycles', 'break_cycles', 'HAS_LAPACK64', 'IS_PYSTON',
-        'IS_MUSL', 'check_support_sve', 'NOGIL_BUILD',
+        'HAS_REFCOUNT', 'IS_IOS', 'IS_WASM',
+        'suppress_warnings', 'assert_array_compare',
+        'assert_no_gc_cycles', 'break_cycles', 'HAS_LAPACK64', 'HAS_SUBPROCESSES',
+        'IS_PYSTON', 'IS_MUSL', 'check_support_sve', 'NOGIL_BUILD',
         'IS_EDITABLE', 'IS_INSTALLED', 'NUMPY_ROOT', 'run_threaded', 'IS_64BIT',
         'BLAS_SUPPORTS_FPE',
         ]
@@ -55,6 +57,19 @@ class KnownFailureException(Exception):
 KnownFailureTest = KnownFailureException  # backwards compat
 verbose = 0
 
+
+try:
+    import pytest
+except ImportError:
+    pass  # This is only used by NumPy's own test suite.
+else:
+    longdouble_fpe_mark = pytest.mark.xfail(
+        any(name in sys.platform for name in ["android", "bsd"]),
+        reason="(c)longdouble may not raise FPE errors as expected on this platform, "
+        "see gh-24876, gh-23379",
+    )
+
+
 NUMPY_ROOT = pathlib.Path(np.__file__).parent
 
 try:
@@ -64,17 +79,7 @@ except importlib.metadata.PackageNotFoundError:
 else:
     IS_INSTALLED = True
     try:
-        if sys.version_info < (3, 13):
-            # Backport importlib.metadata.Distribution.origin
-            import json
-            import types
-            origin = json.loads(
-                np_dist.read_text('direct_url.json') or '{}',
-                object_hook=lambda data: types.SimpleNamespace(**data),
-            )
-            IS_EDITABLE = origin.dir_info.editable
-        else:
-            IS_EDITABLE = np_dist.origin.dir_info.editable
+        IS_EDITABLE = np_dist.origin.dir_info.editable
     except AttributeError:
         IS_EDITABLE = False
 
@@ -88,9 +93,15 @@ else:
         IS_INSTALLED = False
 
 IS_WASM = platform.machine() in ["wasm32", "wasm64"]
+IS_IOS = sys.platform == "ios"
 IS_PYPY = sys.implementation.name == 'pypy'
 IS_PYSTON = hasattr(sys, "pyston_version_info")
 HAS_REFCOUNT = getattr(sys, 'getrefcount', None) is not None and not IS_PYSTON
+HAS_SUBPROCESSES = getattr(subprocess, "_can_fork_exec", True) and sys.platform not in [
+    # Although Android can create subprocesses, it can't run executables included with
+    # the app.
+    "android"
+]
 BLAS_SUPPORTS_FPE = np._core._multiarray_umath._blas_supports_fpe(None)
 
 HAS_LAPACK64 = numpy.linalg._umath_linalg._ilp64
@@ -869,18 +880,10 @@ def assert_array_compare(comparison, x, y, err_msg='', verbose=True, header='',
 
         elif isvstring(x) and isvstring(y):
             dt = x.dtype
-            if equal_nan and dt == y.dtype and hasattr(dt, 'na_object'):
-                is_nan = (isinstance(dt.na_object, float) and
-                          np.isnan(dt.na_object))
-                bool_errors = 0
-                try:
-                    bool(dt.na_object)
-                except TypeError:
-                    bool_errors = 1
-                if is_nan or bool_errors:
-                    # nan-like NA object
-                    flagged = func_assert_same_pos(
-                        x, y, func=isnan, hasval=x.dtype.na_object)
+            if equal_nan and dt == y.dtype and dt._has_nan_na:
+                # Let the dtype determine which values are NaN-like.
+                flagged = func_assert_same_pos(
+                    x, y, func=isnan, hasval=dt.na_object)
 
         if flagged.ndim > 0:
             x, y = x[~flagged], y[~flagged]
@@ -1835,13 +1838,21 @@ def assert_array_almost_equal_nulp(x, y, nulp=1):
     import numpy as np
     ax = np.abs(x)
     ay = np.abs(y)
-    ref = nulp * np.spacing(np.where(ax > ay, ax, ay))
-    if not np.all(np.abs(x - y) <= ref):
+    spacing = np.spacing(np.where(ax > ay, ax, ay))
+    ref = nulp * spacing
+    diff = np.abs(x - y)
+
+    if not np.all(diff <= ref):
         if np.iscomplexobj(x) or np.iscomplexobj(y):
             msg = f"Arrays are not equal to {nulp} ULP"
         else:
-            max_nulp = np.max(nulp_diff(x, y))
-            msg = f"Arrays are not equal to {nulp} ULP (max is {max_nulp:g})"
+            dtype = np.dtype(np.common_type(np.asarray(x), np.asarray(y)))
+            if dtype in (np.float16, np.float32, np.float64):
+                max_nulp = np.max(nulp_diff(x, y))
+                msg = f"Arrays are not equal to {nulp} ULP (max is {max_nulp:g})"
+            else:
+                msg = f"Arrays are not equal to {nulp} ULP"
+
         raise AssertionError(msg)
 
 
@@ -2837,8 +2848,13 @@ def run_threaded(func, max_workers=8, pass_count=False,
             finally:
                 if len(futures) < max_workers and pass_barrier:
                     barrier.abort()
-            for f in futures:
-                f.result()
+            try:
+                for f in concurrent.futures.as_completed(futures):
+                    f.result()
+            except BaseException:
+                if pass_barrier:
+                    barrier.abort()
+                raise
 
 
 def requires_deep_recursion(func):
@@ -2886,8 +2902,12 @@ def run_subprocess(cmd, cwd=None, **kwargs):
 
     import pytest
 
+    env = kwargs.pop("env", None)
+    env = dict(env) if env is not None else dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
     res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
-                         errors="replace", **kwargs)
+                         encoding="utf-8", errors="replace", env=env,
+                         **kwargs)
     if res.returncode != 0:
         cmd_str = cmd if isinstance(cmd, str) else " ".join(map(str, cmd))
         in_dir = f" in {cwd}" if cwd is not None else ""
@@ -2897,3 +2917,198 @@ def run_subprocess(cmd, cwd=None, **kwargs):
             f"----- stderr -----\n{res.stderr}",
             pytrace=False)
     return res
+
+
+def run_function_with_args_in_subprocess(func, *args):
+    """Call ``func(*args)`` in a new Python subprocess, failing the test if
+    it raises.
+
+    ``func`` must be a module-level function and ``args`` must survive a
+    round trip through `repr`.
+    """
+    import pytest
+
+    if not HAS_SUBPROCESSES:
+        pytest.skip("requires subprocesses")
+    location = (func.__module__,
+                getattr(sys.modules[func.__module__], "__file__", None),
+                func.__qualname__)
+    code = ("from numpy.testing._private.utils import _load_function; "
+            f"_load_function(*{location!r})(*{args!r})")
+    run_subprocess([sys.executable, "-c", code])
+
+
+def run_with_memory_limit(func, make_args, limit):
+    """Fail the test if any call needs more than ``limit`` bytes of address
+    space beyond what the process already uses.
+
+    ``make_args()`` returns a mapping of labels to argument tuples, and
+    ``func(*args)`` runs for each of them.  Both run in a fresh subprocess, so
+    they must be module-level functions, and each call runs in its own forked
+    child of that subprocess.  Runs on Linux only.
+    """
+    import pytest
+
+    if sys.platform != "linux":
+        # macOS's legacy malloc can map 128 MiB for a small allocation
+        # (gh-33369). It is used before macOS 26, on Intel, and whenever the
+        # interpreter was linked against an SDK older than macOS 13, as
+        # conda-forge's Python is.
+        pytest.skip("needs fork and an enforced RLIMIT_AS")
+    cflags = sysconfig.get_config_var('CFLAGS') or ''
+    config_args = sysconfig.get_config_var('CONFIG_ARGS') or ''
+    address_sanitizer = (
+        '-fsanitize=address' in cflags or
+        '--with-address-sanitizer' in config_args
+    )
+    thread_sanitizer = (
+        '-fsanitize=thread' in cflags or
+        '--with-thread-sanitizer' in config_args
+    )
+    if address_sanitizer or thread_sanitizer:
+        pytest.skip("sanitizer memory overhead is incompatible with RLIMIT_AS tests")
+    locations = [(f.__module__, getattr(sys.modules[f.__module__], "__file__", None),
+                  f.__qualname__) for f in (func, make_args)]
+    code = ("from numpy.testing._private.utils import _run_with_memory_limit; "
+            f"_run_with_memory_limit(*{locations!r}, {limit!r})")
+    # Avoid starting an OpenBLAS thread pool before the subprocess forks.
+    # Set this before importing NumPy, without changing the parent's environment.
+    env = dict(os.environ, OPENBLAS_NUM_THREADS="1")
+    run_subprocess([sys.executable, "-c", code], env=env)
+
+
+def _load_function(module_name, path, qualname):
+    import importlib
+
+    try:
+        obj = importlib.import_module(module_name)
+    except ImportError:
+        # a test module pytest imported by its bare name; mirror what pytest
+        # does and put the file's directory on sys.path. Mutating sys.path is
+        # safe because this runs in a subprocess that exits after the test.
+        sys.path.insert(0, os.path.dirname(path))
+        obj = importlib.import_module(module_name)
+    for attr in qualname.split("."):
+        obj = getattr(obj, attr)
+    return obj
+
+
+def _run_with_memory_limit(func_location, make_args_location, limit):
+    import resource
+    import traceback
+
+    func = _load_function(*func_location)
+    calls = _load_function(*make_args_location)()
+    failed = []
+    for label, args in calls.items():
+        # fork so memory the allocator kept from one call can't hide another;
+        # safe because this process only runs this loop and each child makes
+        # one call before os._exit
+        pid = os.fork()
+        if pid == 0:
+            stage = "measuring address space"
+            mapped = soft = hard = None
+            try:
+                # Measure after fork: the child's mappings can differ from the
+                # parent's.
+                with open("/proc/self/statm") as f:
+                    mapped = int(f.read().split()[0]) * resource.getpagesize()
+                hard = resource.getrlimit(resource.RLIMIT_AS)[1]
+                soft = mapped + limit
+                if hard != resource.RLIM_INFINITY:
+                    soft = min(soft, hard)
+                stage = "setting RLIMIT_AS"
+                resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+                stage = "running the check"
+                func(*args)
+            except BaseException:
+                print(f"Memory-limit check {label!r} failed while {stage}.\n"
+                      f"Requested limits: soft={soft}, hard={hard} bytes; "
+                      f"measured address space={mapped} bytes; "
+                      f"additional allowance={limit} bytes.",
+                      file=sys.stderr, flush=True)
+                traceback.print_exc()
+                sys.stderr.flush()
+                os._exit(1)
+            os._exit(0)
+        exitcode = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        if exitcode < 0:
+            failed.append(f"{label}: killed by signal {-exitcode}")
+        elif exitcode:
+            failed.append(f"{label}: exited with status {exitcode}")
+    if failed:
+        raise SystemExit(
+            "Memory-limit checks failed (see child diagnostics above):\n"
+            + "\n".join(f"  {failure}" for failure in failed))
+
+
+@contextlib.contextmanager
+def trace_memory_growth():
+    """Context manager that measures memory growth with `tracemalloc`.
+
+    Yields a function that returns the number of bytes that were allocated
+    since entering the block and are still allocated.  After the block
+    exits it returns the growth at exit.  `tracemalloc` is not thread-safe,
+    so tests that use this need the ``thread_unsafe`` marker.
+    """
+    import pytest
+
+    # not available on PyPy
+    tracemalloc = pytest.importorskip("tracemalloc")
+    started = not tracemalloc.is_tracing()
+    if started:
+        tracemalloc.start()
+    before = tracemalloc.get_traced_memory()[0]
+    final = None
+
+    def growth():
+        if final is not None:
+            return final
+        return tracemalloc.get_traced_memory()[0] - before
+
+    try:
+        yield growth
+    finally:
+        final = growth()
+        if started:
+            tracemalloc.stop()
+
+
+def assert_memory_growth_below(func, limit, repeat=10, make_args=None):
+    """Fail if more than ``limit`` bytes are still allocated after calling
+    ``func()`` ``repeat`` times.
+
+    ``func`` is called once before the measurement starts.  It runs in a
+    new subprocess, so it must be a module-level function.  If ``make_args``
+    is given, it must be a module-level function too.  It is called once in
+    the subprocess before the measurement starts and returns a tuple of
+    arguments that is passed to every call of ``func``.
+    """
+    import pytest
+
+    # not available on PyPy
+    pytest.importorskip("tracemalloc")
+    locations = [
+        None if f is None else (
+            f.__module__,
+            getattr(sys.modules[f.__module__], "__file__", None),
+            f.__qualname__)
+        for f in (func, make_args)]
+    run_function_with_args_in_subprocess(
+        _assert_memory_growth_below, *locations, limit, repeat)
+
+
+def _assert_memory_growth_below(func_location, make_args_location, limit,
+                                repeat):
+    func = _load_function(*func_location)
+    args = ()
+    if make_args_location is not None:
+        args = _load_function(*make_args_location)()
+    func(*args)
+    with trace_memory_growth() as growth:
+        for _ in range(repeat):
+            func(*args)
+    if growth() >= limit:
+        raise SystemExit(
+            f"memory grew by {growth()} bytes after {repeat} calls, "
+            f"limit is {limit}")

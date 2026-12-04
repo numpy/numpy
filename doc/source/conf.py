@@ -287,7 +287,6 @@ html_title = f"{project} v{version} Manual"
 html_static_path = ['_static']
 html_last_updated_fmt = '%b %d, %Y'
 html_css_files = ["numpy.css"]
-html_context = {"default_mode": "light"}
 html_use_modindex = True
 html_copy_source = False
 html_domain_indices = False
@@ -307,6 +306,11 @@ plot_html_show_source_link = False
 # sphinx-copybutton configurations
 copybutton_prompt_text = r">>> |\.\.\. |\$ |In \[\d*\]: | {2,5}\.\.\.: | {5,8}: "
 copybutton_prompt_is_regexp = True
+
+# Cards use explicit headers and footers instead of legacy separators.
+# https://sphinx-design.readthedocs.io/en/latest/cards.html#legacy-separator-syntax
+sd_card_legacy_separators = False
+
 # -----------------------------------------------------------------------------
 # LaTeX output
 # -----------------------------------------------------------------------------
@@ -419,7 +423,8 @@ texinfo_documents = [
 intersphinx_mapping = {
     'neps': ('https://numpy.org/neps', None),
     'python': ('https://docs.python.org/3', None),
-    'scipy': ('https://docs.scipy.org/doc/scipy', None),
+    "scipy": ("https://docs.scipy.org/doc/scipy/",
+              "https://static.scipy.org/doc/scipy/objects.inv"),
     'matplotlib': ('https://matplotlib.org/stable', None),
     'imageio': ('https://imageio.readthedocs.io/en/stable', None),
     'skimage': ('https://scikit-image.org/docs/stable', None),
@@ -591,7 +596,12 @@ def linkcode_resolve(domain, info):
         obj.__module__, obj._module_source = obj._module_source, obj.__module__
 
     if 'dev' in numpy.__version__:
-        return f"https://github.com/numpy/numpy/blob/main/numpy/{fn}{linespec}"
+        # Pin dev docs to the commit they were built from, so that the line
+        # numbers in ``linespec`` stay valid as ``main`` moves on.
+        # ``git_revision`` is empty when the tree has no git history (e.g.,
+        # a GitHub tarball). In that case fall back to ``main``.
+        ref = numpy.version.git_revision or 'main'
+        return f"https://github.com/numpy/numpy/blob/{ref}/numpy/{fn}{linespec}"
     else:
         return (f"https://github.com/numpy/numpy/blob/v{numpy.__version__}/"
                 f"numpy/{fn}{linespec}")

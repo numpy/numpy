@@ -17,10 +17,9 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-import tracemalloc
 import warnings
 import weakref
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 
 # Need to test an object that does not fully implement math interface
 from datetime import datetime, timedelta
@@ -30,16 +29,22 @@ import pytest
 
 import numpy as np
 import numpy._core._multiarray_tests as _multiarray_tests
+from numpy._core._exceptions import _UFuncNoLoopError
+from numpy._core._multiarray_umath import _array_converter
 from numpy._core._rational_tests import rational, rational2
 from numpy._core.multiarray import _get_ndarray_c_version, dot
 from numpy._core.tests._locales import CommaDecimalPointLocale
+from numpy._core.tests._quaddtype import importorskip_quaddtype
 from numpy.exceptions import AxisError, ComplexWarning
 from numpy.lib import stride_tricks
 from numpy.lib.recfunctions import repack_fields
 from numpy.testing import (
     BLAS_SUPPORTS_FPE,
     HAS_REFCOUNT,
+    HAS_SUBPROCESSES,
     IS_64BIT,
+    IS_MUSL,
+    IS_PYPY,
     IS_WASM,
     assert_,
     assert_allclose,
@@ -58,9 +63,19 @@ from numpy.testing import (
 )
 from numpy.testing._private.utils import (
     _no_tracing,
+    longdouble_fpe_mark,
     requires_deep_recursion,
     requires_memory,
+    run_function_with_args_in_subprocess,
+    trace_memory_growth,
 )
+
+
+def _check_tracemalloc():
+    with trace_memory_growth() as growth:
+        arr = np.zeros(1_000_000, dtype="uint8")
+    # Allow for some non-data allocations
+    assert_allclose(growth(), arr.nbytes, atol=1_000)
 
 
 def assert_arg_sorted(arr, arg):
@@ -274,6 +289,23 @@ class TestFlags:
         arr = np.arange(10)
         with pytest.raises(KeyError, match="Unknown flag"):
             arr.flags["\N{MICRO SIGN}"] = True
+
+    @pytest.mark.parametrize("key", ["\N{MICRO SIGN}", "\N{SNOWMAN}",
+                                     "\ud800", "WRITEABLE" * 3, ""])
+    def test_bad_flag_key_raises_keyerror(self, key):
+        arr = np.arange(10)
+        with pytest.raises(KeyError, match="Unknown flag"):
+            arr.flags[key]
+        with pytest.raises(KeyError, match="Unknown flag"):
+            arr.flags[key] = True
+
+    def test_bytes_flag_key(self):
+        # bytes keys are accepted for backwards compatibility
+        arr = np.arange(10)
+        assert_equal(arr.flags[b'WRITEABLE'], True)
+        assert_equal(arr.flags[b'W'], True)
+        arr.flags[b'WRITEABLE'] = False
+        assert_equal(arr.flags['WRITEABLE'], False)
 
     def test_string_align(self):
         a = np.zeros(4, dtype=np.dtype('|S4'))
@@ -601,6 +633,7 @@ class TestArrayConstruction:
         with pytest.raises(TypeError):
             func(1, 2, 3, 4, 5, 6, 7, 8)  # too many arguments
 
+    @pytest.mark.skipif(sys.flags.optimize == 2, reason="Python running -OO")
     @pytest.mark.parametrize("func",
             [np.array,
              np.asarray,
@@ -1059,19 +1092,10 @@ class TestCreation:
         with assert_raises(np._core._exceptions._ArrayMemoryError):
             np.empty(np.iinfo(np.intp).max, dtype=np.uint8)
 
-    @pytest.mark.thread_unsafe(reason="tracemalloc is not thread-safe")
     def test_tracemalloc(self):
-        with ExitStack() as ctx:
-            if not tracemalloc.is_tracing():
-                tracemalloc.start()
-                ctx.callback(tracemalloc.stop)
-            pre_snapshot = tracemalloc.take_snapshot()
-            arr = np.zeros(1000000, dtype="uint8")
-            post_snapshot = tracemalloc.take_snapshot()
-            diff = post_snapshot.compare_to(pre_snapshot, "filename")
-        allocated_bytes = sum(d.size_diff for d in diff)
-        # Allow for some non-data allocations
-        assert_allclose(allocated_bytes, arr.nbytes, 1000)
+        # not available on PyPy
+        pytest.importorskip("tracemalloc")
+        run_function_with_args_in_subprocess(_check_tracemalloc)
 
     def test_zeros(self):
         types = np.typecodes['AllInteger'] + np.typecodes['AllFloat']
@@ -2091,13 +2115,6 @@ class TestMethods:
         assert arr.any().dtype == np.bool
         assert arr.all().dtype == np.bool
 
-    def test_any_and_all_object_dtype(self):
-        # (seberg) Not sure we should even allow dtype here, but it is.
-        arr = np.ones(3, dtype=object)
-        # keepdims to prevent getting a scalar.
-        assert arr.any(dtype=object, keepdims=True).dtype == object
-        assert arr.all(dtype=object, keepdims=True).dtype == object
-
     def test_compress(self):
         tgt = [[5, 6, 7, 8, 9]]
         arr = np.arange(10).reshape(2, 5)
@@ -2288,6 +2305,10 @@ class TestMethods:
             "`kind` and keyword parameters can't be provided at the same time"
         ):
             np.sort(a, kind="stable", stable=True)
+
+    def test_gh_32830_sort(self):
+        a = np.zeros(2, [("x", "u1", 500_000)])
+        a.sort(kind="stable")
 
     # all c scalar sorts use the same code with different types
     # so it suffices to run a quick check with one type. The number
@@ -2927,12 +2948,17 @@ class TestMethods:
         self._test_sort_descending_nonan(a, stable, descending)
         self._test_sort_descending_nan(a, nan, stable, descending)
 
-    @pytest.mark.parametrize('dtype', [np.str_, np.bytes_])
+    @pytest.mark.parametrize('dtype', [
+        np.str_, np.bytes_, np.dtypes.StringDType(),
+        np.dtypes.StringDType(na_object=np.nan),
+    ])
     @pytest.mark.parametrize('stable', [True, False])
     @pytest.mark.parametrize('descending', [True, False])
     def test_sort_descending_string(self, dtype, stable, descending):
         a = np.array([f"{i:03d}" for i in range(101)], dtype=dtype)
         self._test_sort_descending_nonan(a, stable, descending)
+        if hasattr(dtype, "na_object"):
+            self._test_sort_descending_nan(a, np.nan, stable, descending)
 
     def _test_argsort_descending_nonan(self, a, stable, descending):
         expected = np.arange(len(a))[::-1]
@@ -3073,7 +3099,10 @@ class TestMethods:
         self._test_argsort_descending_nonan(a, stable, descending)
         self._test_argsort_descending_nan(a, nan, stable, descending)
 
-    @pytest.mark.parametrize("dtype", [np.str_, np.bytes_])
+    @pytest.mark.parametrize("dtype", [
+        np.str_, np.bytes_, np.dtypes.StringDType(),
+        np.dtypes.StringDType(na_object=np.nan),
+    ])
     @pytest.mark.parametrize("stable", [True, False])
     @pytest.mark.parametrize("descending", [True, False])
     def test_argsort_descending_string(self, dtype, stable, descending):
@@ -3094,6 +3123,9 @@ class TestMethods:
             a = a[::-1]
 
         expected = a.copy()[::-1]
+        if np.issubdtype(a.dtype, np.object_):
+            # cast to float for comparison, as object does not support isnan
+            expected = expected.astype(float)
         if nan is not None:
             # nans sort to the end regardless of sort order
             expected = np.concatenate((expected[~np.isnan(expected)],
@@ -3103,6 +3135,9 @@ class TestMethods:
         before, after = np.split(part, [k])
         before.sort(descending=descending)
         after.sort(descending=descending)
+        if np.issubdtype(a.dtype, np.object_):
+            before = before.astype(float)
+            after = after.astype(float)
 
         msg = f"partition, dtype={a.dtype}, k={k}, descending={descending}"
         assert_equal(before, expected[:k], msg)
@@ -3117,6 +3152,9 @@ class TestMethods:
         before, after = np.split(part, [k])
         before.sort(descending=descending)
         after.sort(descending=descending)
+        if np.issubdtype(a.dtype, np.object_):
+            before = before.astype(float)
+            after = after.astype(float)
 
         msg = f"partition, randomized, dtype={a.dtype}, k={k}, descending={descending}"
         assert_equal(before, expected[:k], msg)
@@ -3186,13 +3224,17 @@ class TestMethods:
         assert_equal(before_part, before_sort, msg)
         assert_equal(after_part, after_sort, msg)
 
-    @pytest.mark.skip(reason="descending partitions not supported for string types yet")
-    @pytest.mark.parametrize('dtype', [np.str_, np.bytes_])
+    @pytest.mark.parametrize('dtype', [
+        np.str_, np.bytes_, np.dtypes.StringDType(),
+        np.dtypes.StringDType(na_object=np.nan),
+    ])
     @pytest.mark.parametrize('k', [2, 15, 50, 95])
     @pytest.mark.parametrize('descending', [True, False])
     def test_partition_descending_strings(self, dtype, k, descending):
         a = np.array([f"{i:03d}" for i in range(101)], dtype=dtype)
         self._test_partition_descending(a, k, None, descending)
+        if hasattr(dtype, "na_object"):
+            self._test_partition_descending(a, k, np.nan, descending)
 
     @pytest.mark.parametrize('dtype', ['datetime64[D]', 'timedelta64[D]'])
     @pytest.mark.parametrize('k', [2, 15, 50, 95])
@@ -3206,6 +3248,13 @@ class TestMethods:
         self._test_partition_descending(a, k, None, descending)
         self._test_partition_descending(a, k, nan, descending)
 
+    @pytest.mark.parametrize('k', [2, 15, 50, 80])
+    @pytest.mark.parametrize("descending", [True, False])
+    def test_partition_descending_object(self, k, descending):
+        a = np.arange(101, dtype=float).astype(object)
+        self._test_partition_descending(a, k, None, descending)
+        self._test_partition_descending(a, k, np.nan, descending)
+
     def _test_argpartition_descending(self, a, k, nan, descending):
         if nan is not None:
             # because of this decimation, we only test with k values < 90
@@ -3216,7 +3265,11 @@ class TestMethods:
 
         expected = np.arange(len(a))[::-1]
         if nan is not None:
-            expected = np.concatenate((expected[~np.isnan(a)], expected[np.isnan(a)]))
+            # cast to float for comparison, as object does not support isnan
+            a_cast = a.astype(float) if np.issubdtype(a.dtype, np.object_) else a
+            expected = np.concatenate((expected[~np.isnan(a_cast)],
+                                       expected[np.isnan(a_cast)]))
+
         # nan indices are not ordered, so sort for set-like comparison
         expected_before = np.sort(expected[:k])
         expected_after = np.sort(expected[k:])
@@ -3280,13 +3333,17 @@ class TestMethods:
         a = np.arange(-50, 51, dtype=dtype) + 1j * np.arange(-50, 51, dtype=dtype)
         self._test_argpartition_descending(a, k, nan, descending)
 
-    @pytest.mark.skip(reason="descending partitions not supported for string types yet")
-    @pytest.mark.parametrize('dtype', [np.str_, np.bytes_])
+    @pytest.mark.parametrize('dtype', [
+        np.str_, np.bytes_, np.dtypes.StringDType(),
+        np.dtypes.StringDType(na_object=np.nan),
+    ])
     @pytest.mark.parametrize('k', [2, 15, 50, 80])
     @pytest.mark.parametrize('descending', [True, False])
     def test_argpartition_descending_strings(self, dtype, k, descending):
         a = np.array([f"{i:03d}" for i in range(101)], dtype=dtype)
         self._test_argpartition_descending(a, k, None, descending)
+        if hasattr(dtype, "na_object"):
+            self._test_argpartition_descending(a, k, np.nan, descending)
 
     @pytest.mark.parametrize('dtype', ['datetime64[D]', 'timedelta64[D]'])
     @pytest.mark.parametrize('k', [2, 15, 50, 80])
@@ -3300,14 +3357,12 @@ class TestMethods:
         self._test_argpartition_descending(a, k, None, descending)
         self._test_argpartition_descending(a, k, nan, descending)
 
-    @pytest.mark.parametrize('dtype', [np.str_, np.bytes_, np.object_])
-    def test_partition_and_argpartition_raise_on_descending(self, dtype):
-        a = np.arange(10, dtype=np.float64).astype(dtype)
-
-        with assert_raises(TypeError, msg="type does not support descending partition"):
-            np.partition(a, 5, descending=True)
-        with assert_raises(TypeError, msg="type does not support descending partition"):
-            np.argpartition(a, 5, descending=True)
+    @pytest.mark.parametrize('k', [2, 15, 50, 80])
+    @pytest.mark.parametrize("descending", [True, False])
+    def test_argpartition_descending_object(self, k, descending):
+        a = np.arange(101, dtype=float).astype(object)
+        self._test_argpartition_descending(a, k, None, descending)
+        self._test_argpartition_descending(a, k, np.nan, descending)
 
     @pytest.mark.parametrize('a', [
         np.array([0, 1, np.nan], dtype=np.float16),
@@ -3453,6 +3508,13 @@ class TestMethods:
         assert_equal([a.searchsorted(a[i], 'left') for i in ind], ind)
         assert_equal([a.searchsorted(a[i], 'right') for i in ind], ind + 1)
 
+    def test_argsort_searchsorted_c_api_compare_error(self):
+        a = np.array(["a", None], dtype=np.dtypes.StringDType(na_object=None))
+        with pytest.raises(ValueError, match="Cannot compare null"):
+            _multiarray_tests.argsort_c_api(a)
+        with pytest.raises(ValueError, match="Cannot compare null"):
+            _multiarray_tests.searchsorted_c_api(a, a)
+
     def test_searchsorted_with_invalid_sorter(self):
         a = np.array([5, 2, 1, 3, 4])
         s = np.argsort(a)
@@ -3466,6 +3528,18 @@ class TestMethods:
         assert_raises(ValueError, np.searchsorted, a, 4, sorter=[0, 1, 2, 3, 5])
         assert_raises(ValueError, np.searchsorted, a, 0, sorter=[-1, 0, 1, 2, 3])
         assert_raises(ValueError, np.searchsorted, a, 0, sorter=[4, 0, -1, 2, 3])
+
+    @pytest.mark.parametrize("array_type, sorter_type", [
+        (np.int32, np.int32), (np.int32, np.int64),
+        (np.int64, np.int32), (np.int64, np.int64),
+        (np.int32, np.uint32), (np.int32, np.uint64),
+        (np.int64, np.uint32), (np.int64, np.uint64)
+    ])
+    def test_searchsorted_sorter_integer_dtypes(self, array_type, sorter_type):
+        a = np.array([5, 2, 1, 3, 4], dtype=array_type)
+        sorter = np.array([2, 1, 3, 4, 0], dtype=sorter_type)
+        out = a.searchsorted([1, 3, 5], sorter=sorter)
+        assert_equal(out, [0, 2, 4])
 
     def test_searchsorted_with_sorter(self):
         a = np.random.rand(300)
@@ -3959,6 +4033,82 @@ class TestMethods:
         p = np.argpartition(d, kth)
         self.assert_partitioned(np.array(d)[p], [1])
 
+    def assert_top_k(self, a, k, axis, y, mode="largest", sorted=True):
+        x_value, x_ind = np.top_k(a, k, axis=axis, mode=mode, sorted=sorted)
+        assert_equal(np.take_along_axis(a, x_ind, axis=axis), x_value)
+
+        descending = mode == "largest"
+        if not sorted:
+            x_value = np.sort(x_value, axis=axis, descending=descending)
+        x_ind = np.sort(x_ind, axis=axis)
+
+        y_value, y_ind = y
+        y_value = np.sort(y_value, axis=axis, descending=descending)
+        y_ind = np.sort(y_ind, axis=axis)
+
+        assert_equal(x_value, y_value)
+        assert_equal(x_ind, y_ind)
+
+    @pytest.mark.parametrize("sorted", [True, False])
+    def test_top_k(self, sorted):
+        a = np.array([
+            [1, 2, 3, 4, 5],
+            [5, 4, 2, 3, 1],
+            [3, 5, 4, 1, 2]
+        ], dtype=np.int8)
+
+        with pytest.raises(
+            ValueError,
+            match=r"k\(=-2\) provided must be a non-negative integer."
+        ):
+            np.top_k(a, -2)
+
+        with pytest.raises(
+            ValueError,
+            match=r'mode\(="invalid"\) must be either "largest" or "smallest".'
+        ):
+            np.top_k(a, 2, mode="invalid")
+
+        y = (
+            np.array([[], [], []], dtype=np.int8),
+            np.array([[], [], []], dtype=np.intp)
+        )
+        self.assert_top_k(a, 0, -1, y, sorted=sorted)
+
+        y = (
+            np.array([[4, 5], [4, 5], [4, 5]], dtype=np.int8),
+            np.array([[3, 4], [0, 1], [1, 2]], dtype=np.intp)
+        )
+        self.assert_top_k(a, 2, -1, y, sorted=sorted)
+        self.assert_top_k(a, 2, 1, y, sorted=sorted)
+
+        y = (
+            np.array([[5, 4, 3, 4, 5],
+                      [3, 5, 4, 3, 2]], dtype=np.int8),
+            np.array([[1, 1, 0, 0, 0],
+                      [2, 2, 2, 1, 2]], dtype=np.int8)
+        )
+        self.assert_top_k(a, 2, 0, y, sorted=sorted)
+
+        y = (
+            np.array([[1, 2], [1, 2], [1, 2]], dtype=np.int8),
+            np.array([[0, 1], [2, 4], [3, 4]], dtype=np.intp)
+        )
+        self.assert_top_k(a, 2, -1, y, mode="smallest", sorted=sorted)
+        self.assert_top_k(a, 2, 1, y, mode="smallest", sorted=sorted)
+
+        y = (
+            np.array([[5, 5]], dtype=np.int8),
+            np.array([[4, 5]], dtype=np.intp)
+        )
+        self.assert_top_k(a, 2, None, y, sorted=sorted)
+
+    @pytest.mark.parametrize("dtype", np.typecodes["AllFloat"])
+    def test_top_k_floating_nan(self, dtype):
+        a = np.array([np.nan, 1, 2, 3, np.nan], dtype=dtype)
+        val, ind = np.top_k(a, 3)
+        assert not np.isnan(val).any()
+
     def test_flatten(self):
         x0 = np.array([[1, 2, 3], [4, 5, 6]], np.int32)
         x1 = np.array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]], np.int32)
@@ -4098,7 +4248,10 @@ class TestMethods:
         a.dot(b=b, out=c)
         assert_equal(c, np.dot(a, b))
 
-    @pytest.mark.parametrize("dtype", [np.half, np.double, np.longdouble])
+    @pytest.mark.parametrize(
+        "dtype",
+        [np.half, np.double, pytest.param(np.longdouble, marks=longdouble_fpe_mark)],
+    )
     @pytest.mark.skipif(IS_WASM, reason="no wasm fp exception support")
     def test_dot_errstate(self, dtype):
         # Some dtypes use BLAS for 'dot' operation and
@@ -4119,13 +4272,16 @@ class TestMethods:
             # test that fp exceptions are properly cleared
             np.dot(a, a)
 
-            with pytest.raises(FloatingPointError,
-                    match="invalid value encountered in dot"):
-                np.dot(a[np.newaxis, np.newaxis, ...],
-                       b[np.newaxis, ..., np.newaxis])
+            # 3D case triggers deprecation warning (gh-31725)
+            with pytest.warns(DeprecationWarning, match="a.ndim >= 2 and b.ndim > 2"):
+                with pytest.raises(FloatingPointError,
+                        match="invalid value encountered in dot"):
+                    np.dot(a[np.newaxis, np.newaxis, ...],
+                           b[np.newaxis, ..., np.newaxis])
 
-            np.dot(a[np.newaxis, np.newaxis, ...],
-                   a[np.newaxis, ..., np.newaxis])
+            with pytest.warns(DeprecationWarning, match="a.ndim >= 2 and b.ndim > 2"):
+                np.dot(a[np.newaxis, np.newaxis, ...],
+                       a[np.newaxis, ..., np.newaxis])
 
     def test_dot_type_mismatch(self):
         c = 1.
@@ -4535,6 +4691,14 @@ class TestMethods:
         with pytest.raises(TypeError, match="cannot conjugate non-numeric dtype"):
             a.conj()
 
+    def test_conjugate_legacy_user_dtype(self):
+        # gh-31754 : legacy user-defined dtypes are not flagged numeric and have
+        # no `.imag`, but `conjugate` must still dispatch to the ufunc (which
+        # falls back to a cast for `rational`) rather than raising.
+        a = np.array([1, 2, 3], dtype=rational)
+        assert_array_equal(a.conjugate(), np.conjugate(a))
+        assert_array_equal(a.conjugate(), [1, 2, 3])
+
     def test_conjugate_out(self):
         # Minimal test for the out argument being passed on correctly
         # NOTE: The ability to pass `out` is currently undocumented!
@@ -4590,6 +4754,10 @@ class TestMethods:
         e = np.array(['1+1j'], 'U')
         assert_raises(TypeError, complex, e)
 
+    def test_item_multi_index_tuple(self):
+        a = np.arange(6).reshape(2, 3)
+        assert a.item((1, 2)) == a.item(1, 2) == 5
+
 class TestCequenceMethods:
     def test_array_contains(self):
         assert_(4.0 in np.arange(16.).reshape(4, 4))
@@ -4633,6 +4801,7 @@ class TestBinop:
     #   - defer if other has __array_ufunc__ and it is None
     #           or other is not a subclass and has higher array priority
     #   - else, call ufunc
+    @pytest.mark.xfail(IS_PYPY, reason="Bug in pypy, #24862")
     def test_ufunc_binop_interaction(self):
         # Python method name (without underscores)
         #   -> (numpy ufunc, has_in_place_version, preferred_dtype)
@@ -5273,6 +5442,19 @@ class TestPickling:
         x = np.arange(12, dtype='uint8').reshape(3, 4)[:, :2]
         assert_equal(x, pickle.loads(no_contiguous_dumped))
 
+    @pytest.mark.skipif(pickle.HIGHEST_PROTOCOL < 5,
+                        reason="requires pickle protocol 5")
+    def test_load_numpy1_pkl_protocol5(self):
+        # numpy 1.x dumps contiguous arrays with protocol 5 via
+        # numpy.core.numeric._frombuffer, which must be loadable without
+        # warning despite np.core being deprecated in numpy 2.0.
+        c_contiguous_dumped = b'\x80\x05\x95\x8f\x00\x00\x00\x00\x00\x00\x00\x8c\x12numpy.core.numeric\x94\x8c\x0b_frombuffer\x94\x93\x94(\x96\x18\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x94\x8c\x05numpy\x94\x8c\x05dtype\x94\x93\x94\x8c\x02u1\x94\x89\x88\x87\x94R\x94(K\x03\x8c\x01|\x94NNNJ\xff\xff\xff\xffJ\xff\xff\xff\xffK\x00t\x94bK\x03K\x04K\x02\x87\x94\x8c\x01C\x94t\x94R\x94.'  # noqa: E501
+        f_contiguous_dumped = b'\x80\x05\x95\x8f\x00\x00\x00\x00\x00\x00\x00\x8c\x12numpy.core.numeric\x94\x8c\x0b_frombuffer\x94\x93\x94(\x96\x18\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x94\x8c\x05numpy\x94\x8c\x05dtype\x94\x93\x94\x8c\x02u1\x94\x89\x88\x87\x94R\x94(K\x03\x8c\x01|\x94NNNJ\xff\xff\xff\xffJ\xff\xff\xff\xffK\x00t\x94bK\x03K\x04K\x02\x87\x94\x8c\x01F\x94t\x94R\x94.'  # noqa: E501
+        x = np.arange(24, dtype='uint8').reshape(3, 4, 2)
+        assert_equal(x, pickle.loads(c_contiguous_dumped))
+        x = np.arange(24, dtype='uint8').reshape(3, 4, 2, order='F')
+        assert_equal(x, pickle.loads(f_contiguous_dumped))
+
     def test_non_contiguous_array(self):
         non_contiguous_array = np.arange(12).reshape(3, 4)[:, :2]
         assert not non_contiguous_array.flags.c_contiguous
@@ -5421,6 +5603,29 @@ class TestPickling:
         new = pickle.loads(pickle.dumps(original_byte_reversed))
 
         assert_equal(original.dtype, new.dtype)
+
+    @pytest.mark.parametrize("shape, items", [
+        ((4,), [1, 2, 3]), ((2,), [1, 2, 3]), ((), []), ((0,), [1])])
+    def test_setstate_object_list_size_mismatch(self, shape, items):
+        a = np.array([1, 2], dtype=object)
+        with pytest.raises(ValueError, match="list size does not match"):
+            a.__setstate__((1, shape, np.dtype(object), False, items))
+        assert_equal(a, np.array([1, 2], dtype=object))
+
+    def test_setstate_structured_object_list_size_mismatch(self):
+        dt = np.dtype([('a', object), ('b', int)])
+        with pytest.raises(ValueError, match="list size does not match"):
+            np.zeros(1, dt).__setstate__((1, (4,), dt, False, [(1, 1)]))
+
+    def test_reduce_shape_error(self):
+        class MyArr(np.ndarray):
+            @property
+            def shape(self):
+                raise RuntimeError("shape lookup failed")
+
+        a = np.arange(3).view(MyArr)
+        with pytest.raises(RuntimeError, match="shape lookup failed"):
+            a.__reduce__()
 
 
 class TestFancyIndexing:
@@ -5636,6 +5841,22 @@ class TestArgmaxArgminCommon:
         ret = arg_method(axis=0, out=out)
         assert ret is out
 
+    def test_compare_error_with_out(self):
+        # a strided out is written through a temporary copy, which must be
+        # discarded rather than written back when a comparison fails
+        data = [['a', 'b', 'c'], ['b', None, 'a']]
+        out = np.full(4, -1, dtype=np.intp)
+
+        def check(dtype, exc, match):
+            a = np.array(data, dtype=dtype)
+            with pytest.raises(exc, match=match):
+                a.argmax(axis=1, out=out[::2])
+            assert_array_equal(out, -1)
+
+        check(object, TypeError, "not supported")
+        check(np.dtypes.StringDType(na_object=None), ValueError,
+              "Cannot compare null")
+
     @pytest.mark.parametrize('np_array, method, idx, val',
         [(np.zeros, 'argmax', 5942, "as"),
          (np.ones, 'argmin', 6001, "0")])
@@ -5666,6 +5887,15 @@ class TestArgmaxArgminCommon:
         assert_equal(arg_method(out=out1, axis=0),
                      np_method(a, out=out2, axis=0))
         assert_equal(out1, out2)
+
+    @pytest.mark.parametrize("method", [np.argmax, np.argmin])
+    def test_object_comparison_error_stops_iteration(self, method):
+        arr = np.array([[None, 1], [2, 3]], dtype=object)
+        out = np.full(2, -1, dtype=np.intp)
+        with pytest.raises(TypeError):
+            method(arr, axis=1, out=out)
+        # The error in the first row must leave the second row's output untouched.
+        assert out[1] == -1
 
     @pytest.mark.leaks_references(reason="replaces None with NULL.")
     @pytest.mark.parametrize('method, vals',
@@ -5995,6 +6225,179 @@ class TestMinMax:
             assert_equal(np.amin(a), a[3])
             assert_equal(np.amax(a), a[3])
 
+    # `np.minmax` returns both extrema in a single pass; it must always agree
+    # with the `min`/`max` pair it fuses.
+    def check_minmax(self, a, **kwargs):
+        lo, hi = np.minmax(a, **kwargs)
+        assert_equal(lo, np.min(a, **kwargs))
+        assert_equal(hi, np.max(a, **kwargs))
+
+    def test_minmax_scalar(self):
+        with pytest.raises(AxisError):
+            np.minmax(1, 1)
+
+        assert_equal(np.minmax(1, axis=0), (1, 1))
+        assert_equal(np.minmax(1, axis=None), (1, 1))
+
+    def test_minmax_axis(self):
+        with pytest.raises(AxisError):
+            np.minmax([1, 2, 3], 1000)
+        assert_equal(np.minmax([[1, 2, 3]], axis=1), (1, 3))
+
+        a = np.arange(2 * 3 * 4).reshape(2, 3, 4)
+        for axis in [None, 0, 1, 2, (0, 1), (1, 2), (0, 2), (0, 1, 2)]:
+            self.check_minmax(a, axis=axis)
+        self.check_minmax(a, axis=1, keepdims=True)
+
+    def test_minmax_dtypes(self):
+        # a large array so the SIMD reduction kernels (not just the scalar
+        # tail) are exercised for every lane width
+        for dtype in (np.typecodes['AllInteger'] + np.typecodes['AllFloat']
+                      + np.typecodes['Complex'] + '?'):
+            self.check_minmax(np.arange(1000).astype(dtype))
+        self.check_minmax(np.arange(1000, dtype=object))
+
+    def test_minmax_nan(self):
+        # NaN is propagated, like min/max
+        a = np.arange(10.0)
+        a[3] = np.nan
+        self.check_minmax(a)
+
+    def test_minmax_datetime(self):
+        # Do not ignore NaT
+        for dtype in ('m8[s]', 'm8[Y]'):
+            a = np.arange(10).astype(dtype)
+            self.check_minmax(a)
+            a[3] = 'NaT'
+            self.check_minmax(a)
+
+    def test_minmax_out(self):
+        a = np.arange(12.0).reshape(3, 4)
+        out1 = np.empty(4)
+        out2 = np.empty(4)
+        res = np.minmax(a, axis=0, out=(out1, out2))
+        assert_(res[0] is out1 and res[1] is out2)
+        assert_equal(out1, np.min(a, axis=0))
+        assert_equal(out2, np.max(a, axis=0))
+
+    def test_minmax_out_array_function(self):
+        # the arrays inside the `out` tuple must take part in dispatching
+        class MyArray:
+            def __array_function__(self, *args, **kwargs):
+                return "handled"
+
+        a = np.array([1, 2, 3])
+        assert_equal(np.minmax(a, out=(MyArray(), MyArray())), "handled")
+        assert_equal(np.minmax(a, out=MyArray()), "handled")
+
+    def test_minmax_out_invalid(self):
+        # a bad `out` is rejected rather than silently dropped, like np.min
+        a = np.arange(4)
+        single = np.empty((), dtype=a.dtype)
+        for x in (a, list(a)):
+            with pytest.raises(TypeError):
+                np.minmax(x, out="foo")
+            with pytest.raises(TypeError):
+                np.minmax(x, out=single)
+
+    def test_minmax_initial_and_where(self):
+        a = np.array([[-50], [10]])
+        assert_equal(np.minmax(a, axis=-1, initial=0), ([-50, 0], [0, 10]))
+        with pytest.raises(ValueError):
+            np.minmax(np.array([], dtype=np.float64))
+        assert_equal(np.minmax(np.array([], dtype=np.float64),
+                               initial=(np.inf, -np.inf)), (np.inf, -np.inf))
+
+    def test_minmax_no_loop_fallback(self):
+        # dtypes with no fused `minimummaximum` loop but that support min/max
+        # (the variable-width string DType, other user DTypes) fall back to two
+        # separate reductions.
+        a = np.array(["banana", "apple", "cherry"],
+                     dtype=np.dtypes.StringDType())
+        assert_equal(np.minmax(a), (np.min(a), np.max(a)))
+        a2 = a.reshape(3, 1)
+        lo, hi = np.minmax(a2, axis=0)
+        assert_equal(lo, np.min(a2, axis=0))
+        assert_equal(hi, np.max(a2, axis=0))
+
+    def test_minmax_no_loop_raises(self):
+        # a dtype that supports neither `minmax` nor `min`/`max` still raises
+        with pytest.raises(TypeError):
+            np.minmax(np.array(["banana", "apple"]))
+
+    def test_minmax_user_dtype_without_loop(self):
+        a = np.array([3, 1, 2], dtype=rational)
+        with pytest.raises(np._core._exceptions._UFuncNoLoopError):
+            np._core.umath.minimummaximum.reduce(a)
+        lo, hi = np.minmax(a)
+        assert type(lo) is type(hi) is rational
+        assert_equal((lo, hi), (np.min(a), np.max(a)))
+
+    def test_minmax_user_dtype_with_promoter(self):
+        from numpy._core._multiarray_umath import _get_sfloat_dtype
+
+        a = np.array([1., 5., 3.]).astype(_get_sfloat_dtype())
+        lo, hi = np._core.umath.minimummaximum.reduce(a)
+        assert lo.dtype == hi.dtype == np.dtype(np.float64)
+        assert_equal((lo, hi), (1., 5.))
+
+    def test_minmax_user_dtype_byteorder(self):
+        a = np.array([3, 1, 2], dtype=rational)
+        b = a.astype(a.dtype.newbyteorder())
+        with pytest.raises(np._core._exceptions._UFuncNoLoopError):
+            np._core.umath.minimummaximum(a, b)
+        lo, hi = np.minmax(b)
+        assert type(lo) is type(hi) is rational
+        assert_equal((lo, hi), (np.min(b), np.max(b)))
+
+    def test_minmax_fallback_out_overlapping_input(self):
+        a = np.array([3, 1, 2], dtype=rational)
+        out = (a[:1].reshape(()), np.empty((), dtype=rational))
+        assert_equal(np.minmax(a, out=out), (rational(1), rational(3)))
+
+    def test_minmax_fallback_out_in_input_list(self):
+        x = np.array(rational(5))
+        out = (x, np.empty((), dtype=rational))
+        res = np.minmax([x, rational(1), rational(3)], out=out)
+        assert_equal(res, (rational(1), rational(5)))
+
+    def test_minmax_overridden_methods_out_overlapping_input(self):
+        class ArrayLike:
+            def __init__(self):
+                self.data = np.array([3, 1, 2])
+
+            def __array__(self, dtype=None, copy=None):
+                return np.asarray(self.data, dtype=dtype, copy=copy)
+
+            def min(self, **kwargs):
+                return self.data.min(**kwargs)
+
+            def max(self, **kwargs):
+                return self.data.max(**kwargs)
+
+        a = ArrayLike()
+        out = (a.data[:1].reshape(()), a.data[1:2].reshape(()))
+        res = np.minmax(a, out=out)
+        assert res[0] is out[0]
+        assert res[1] is out[1]
+        assert_equal(res, (1, 3))
+
+    def test_minmax_array_ufunc_no_fallback(self):
+        # a subclass whose __array_ufunc__ declines the private minimummaximum
+        # ufunc takes total control (the __array_ufunc__ contract), so minmax
+        # does not fall back to min/max and the TypeError propagates
+        class Sub(np.ndarray):
+            def __array_ufunc__(self, ufunc, method, *inputs, **kw):
+                if ufunc in (np.minimum, np.maximum):
+                    inputs = [np.asarray(i) if isinstance(i, Sub) else i
+                              for i in inputs]
+                    return getattr(ufunc, method)(*inputs, **kw)
+                return NotImplemented
+
+        a = np.array([3, 1, 2]).view(Sub)
+        with pytest.raises(TypeError):
+            np.minmax(a)
+
 
 class TestNewaxis:
     def test_basic(self):
@@ -6241,6 +6644,9 @@ class TestTake:
         assert_array_equal(x.take([2], axis=0, mode='wrap')[0], x[0])
         assert_array_equal(x.take([3], axis=0, mode='wrap')[0], x[1])
 
+        empty = np.empty((0, 0))
+        assert_equal(empty.take([-1, 0, 1], axis=0, mode="wrap").shape, (3, 0))
+
     @pytest.mark.parametrize('dtype', ('>i4', '<i4'))
     def test_byteorder(self, dtype):
         x = np.array([1, 2, 3], dtype)
@@ -6311,6 +6717,16 @@ class TestTake:
 
 
 class TestLexsort:
+    @pytest.mark.slow
+    @pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
+    @requires_memory(free_bytes=21.5e9)
+    def test_large_structured_dtype(self):
+        # gh-32809
+        np.lexsort([np.zeros(3, [("x", "u1", 2**31 + 2)])[::2]])
+        np.lexsort([np.zeros(3, "V2147483650")[::2]])
+        np.lexsort([np.zeros(3, [("x", "u1", 2**32 + 1)])[::2]])
+        np.lexsort([np.zeros(3, "V4294967297")[::2]])
+
     @pytest.mark.parametrize('dtype', [
         np.uint8, np.uint16, np.uint32, np.uint64,
         np.int8, np.int16, np.int32, np.int64,
@@ -6366,6 +6782,8 @@ class TestLexsort:
             surnames = np.array(['Hertz',    'Galilei', 'Hertz'], dtype=dtype)
             first_names = np.array(['Heinrich', 'Galileo', 'Gustav'], dtype=dtype)
             assert_array_equal(np.lexsort((first_names, surnames)), [1, 2, 0])
+            assert_array_equal(
+                np.lexsort((first_names[::-1], surnames[::-1])), [1, 0, 2])
 
     def test_invalid_axis(self):  # gh-7528
         x = np.linspace(0., 1., 42 * 3).reshape(42, 3)
@@ -6592,7 +7010,7 @@ class TestIO:
                 pos = f.tell()
             assert_equal(pos, 10, err_msg=err_msg)
 
-    def test_load_object_array_fromfile(self, tmp_path, param_filename):
+    def test_fromfile_invalid_dtype(self, tmp_path, param_filename):
         # gh-12300
         tmp_filename = normalize_filename(tmp_path, param_filename)
         with open(tmp_filename, 'w') as f:
@@ -6605,6 +7023,10 @@ class TestIO:
 
         assert_raises_regex(ValueError, "Cannot read into object array",
                             np.fromfile, tmp_filename, dtype=object)
+        with pytest.raises(
+            ValueError, match="Cannot infer count for a dtype with itemsize 0"
+        ):
+            np.fromfile(tmp_filename, dtype="V0")
 
     def test_fromfile_offset(self, tmp_path, param_filename):
         tmp_filename = normalize_filename(tmp_path, param_filename)
@@ -6657,6 +7079,23 @@ class TestIO:
             for dup, exc in ((dup_str, TypeError), (dup_bigint, OSError)):
                 monkeypatch.setattr(os, "dup", dup)
                 assert_raises(exc, np.fromfile, f)
+
+    @pytest.mark.skipif(
+        IS_WASM or IS_MUSL,
+        reason="musl and emscripten libc fdopen do not validate the fd",
+    )
+    def test_fromfile_failed_fdopen_closes_dup(
+            self, tmp_path, param_filename, monkeypatch):
+        closed_fds = []
+        tmp_filename = normalize_filename(tmp_path, param_filename)
+
+        monkeypatch.setattr(os, "dup", lambda fd: -2)
+        monkeypatch.setattr(os, "close", closed_fds.append)
+
+        with open(tmp_filename, "wb") as f:
+            assert_raises(OSError, np.fromfile, f)
+
+        assert closed_fds == [-2]
 
     def _check_from(self, s, value, filename, **kw):
         if 'sep' not in kw:
@@ -6906,6 +7345,8 @@ class TestFromBuffer:
     def test_empty(self):
         assert_array_equal(np.frombuffer(b''), np.array([]))
 
+    @pytest.mark.skip(reason="TODO: segfaults on PyPy when this test fails, "
+                       "see failing-test repr crash in arrayprint.py")
     def test_mmap_close(self):
         # The old buffer protocol was not safe for some things that the new
         # one is.  But `frombuffer` always used the old one for a long time.
@@ -7031,10 +7472,30 @@ class TestFlat:
 
 class TestResize:
 
+    @pytest.mark.parametrize("dtype", [
+        ("x", "u1", 5),
+        ("x", "u1", 2**32 + 1),
+        ("x", "u1", 2**31 + 1),
+        ])
+    @pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
+    @requires_memory(free_bytes=21.5e9)
+    @pytest.mark.slow
+    def test_gh_32830(self, dtype):
+        a = np.zeros(2, [dtype])
+        a.resize(3, refcheck=False)
+        # regardless of the width of the dtype,
+        # the final column should contain 3 zeros:
+        actual = a["x"][:, -1]
+        expected = np.zeros(3, dtype=np.uint8)
+        assert_array_equal(actual, expected, strict=True)
+
     @_no_tracing
     def test_basic(self):
         x = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
-        x.resize((5, 5))
+        if IS_PYPY:
+            x.resize((5, 5), refcheck=False)
+        else:
+            x.resize((5, 5))
         assert_array_equal(x.flat[:9],
                 np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]).flat)
         assert_array_equal(x[9:].flat, 0)
@@ -7044,7 +7505,9 @@ class TestResize:
         y = x
         assert_raises(ValueError, x.resize, (5, 1))
 
-    @pytest.mark.skipif(IS_WASM, reason="Cannot start subprocess")
+    @pytest.mark.skipif(
+        not HAS_SUBPROCESSES, reason="platform cannot start subprocesses"
+    )
     def test_check_reference_module_scope(self):
         code = textwrap.dedent("""
             import numpy as np
@@ -7057,11 +7520,16 @@ class TestResize:
             subprocess.check_output([sys.executable, "-c", code],
                                     stderr=subprocess.STDOUT, text=True)
         except subprocess.CalledProcessError as e:
-            assert sys.version_info >= (3, 14)
+            assert IS_PYPY or sys.version_info >= (3, 14)
             assert "ValueError" in e.stdout
-            assert "It is possible that this is a false positive." in e.stdout
+            if IS_PYPY:
+                assert "cannot resize an array with refcheck=True on PyPy" \
+                        in e.stdout
+            else:
+                assert "It is possible that this is a false positive." \
+                        in e.stdout
         else:
-            if sys.version_info >= (3, 14):
+            if IS_PYPY or sys.version_info >= (3, 14):
                 raise AssertionError("Unexpected success of resize refcheck")
 
     def test_check_reference_2(self):
@@ -7071,10 +7539,25 @@ class TestResize:
         with pytest.raises(ValueError):
             x.resize((5, 5))
 
+    def test_readonly_raises(self):
+        # gh-33082: resize on read-only arrays must raise for grow, shrink,
+        # or same size.
+        x = np.array([1, 2, 3])
+        x.setflags(write=False)
+        with pytest.raises(ValueError, match="read-only"):
+            x.resize((5,), refcheck=False)
+        with pytest.raises(ValueError, match="read-only"):
+            x.resize((2,), refcheck=False)
+        with pytest.raises(ValueError, match="read-only"):
+            x.resize((3,), refcheck=False)
+
     @_no_tracing
     def test_int_shape(self):
         x = np.eye(3)
-        x.resize(3)
+        if IS_PYPY:
+            x.resize(3, refcheck=False)
+        else:
+            x.resize(3)
         assert_array_equal(x, np.eye(3)[0, :])
 
     def test_none_shape(self):
@@ -7105,21 +7588,35 @@ class TestResize:
     @_no_tracing
     def test_freeform_shape(self):
         x = np.eye(3)
-        x.resize(3, 2, 1)
+        if IS_PYPY:
+            x.resize(3, 2, 1, refcheck=False)
+        else:
+            x.resize(3, 2, 1)
         assert_(x.shape == (3, 2, 1))
 
     @_no_tracing
     def test_zeros_appended(self):
         x = np.eye(3)
-        x.resize(2, 3, 3)
+        if IS_PYPY:
+            x.resize(2, 3, 3, refcheck=False)
+        else:
+            x.resize(2, 3, 3)
         assert_array_equal(x[0], np.eye(3))
         assert_array_equal(x[1], np.zeros((3, 3)))
+
+        # gh-33082: object array zero-filling on resize
+        o = np.array([1, 2], dtype=object)
+        o.resize((4,), refcheck=False)
+        assert o[2] == 0 and o[3] == 0
 
     @_no_tracing
     def test_obj_obj(self):
         # check memory is initialized on resize, gh-4857
         a = np.ones(10, dtype=[('k', object, 2)])
-        a.resize(15,)
+        if IS_PYPY:
+            a.resize(15, refcheck=False)
+        else:
+            a.resize(15,)
         assert_equal(a.shape, (15,))
         assert_array_equal(a['k'][-5:], 0)
         assert_array_equal(a['k'][:-5], 1)
@@ -7754,6 +8251,13 @@ class TestVdot:
                          np.vdot(a.flatten(), b.flatten()))
             assert_equal(np.vdot(a, b.copy('F')),
                          np.vdot(a.flatten(), b.flatten()))
+
+    def test_vdot_object_empty_is_zero(self):
+        x = np.empty((0,), dtype=object)
+        assert np.vdot(x, x) == 0
+
+        x2 = np.empty((1, 0), dtype=object)
+        assert_array_equal(np.vdot(x2, x2), np.array([0], dtype=object))
 
 
 class TestDot:
@@ -8667,6 +9171,305 @@ class TestInner:
             assert_equal(np.inner(b, a).transpose(2, 3, 0, 1), desired)
 
 
+class TestDotFamilyFallback:
+    # quaddtype has matmul/vecdot loops but no dotfunc; StringDType has neither.
+    @pytest.fixture
+    def q(self):
+        qd = importorskip_quaddtype().QuadPrecDType()
+        return lambda x: np.asarray(x, dtype=np.float64).astype(qd)
+
+    @pytest.mark.parametrize("sa,sb", [
+        ((5,), (5,)), ((3,), (3, 4)),
+        ((4, 3), (3,)), ((4, 3), (3, 5)), ((2, 3, 4), (4,)),
+        ((2, 3, 4), (4, 5)), ((4,), (2, 4, 5)),
+        ((0, 3), (3, 4)), ((4, 0), (0, 5)),
+    ])
+    @pytest.mark.parametrize("func", [np.dot, np.inner])
+    def test_matches_builtin(self, q, func, sa, sb):
+        if func is np.inner:
+            sb = sb[:-2] + sb[:-3:-1]
+            if len(sa) >= 2 and len(sb) >= 3:
+                return
+        rng = np.random.default_rng(1)
+        a = rng.integers(-4, 5, sa).astype(np.float64)
+        b = rng.integers(-4, 5, sb).astype(np.float64)
+        ref = func(a, b)
+        got = func(q(a), q(b))
+        assert np.ndim(got) == ref.ndim
+        if ref.ndim:
+            assert got.dtype == q(0).dtype
+        assert_array_equal(np.asarray(got).astype(np.float64), ref,
+                           strict=True)
+
+    def test_vdot_matches_builtin(self, q):
+        a = np.arange(6.).reshape(2, 3)
+        b = np.arange(6., 12.).reshape(3, 2).T
+        assert float(np.vdot(q(a), q(b))) == np.vdot(a, b)
+
+    @pytest.mark.parametrize("func,axes", [(np.dot, [-1, -2]),
+                                           (np.inner, [-1, -1])])
+    def test_stacked_rejected(self, q, func, axes):
+        a = np.arange(6.).reshape(2, 3)
+        b = np.arange(36.).reshape(4, 3, 3)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(ValueError, match=re.escape(f"axes={axes}")):
+                func(q(a), q(b))
+        got = np.tensordot(q(a), q(b), axes=axes)
+        assert_array_equal(got.astype(np.float64),
+                           np.tensordot(a, b, axes=axes))
+
+    def test_unsupported_dtype(self):
+        s = np.zeros((2, 3), np.dtypes.StringDType())
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert_raises_regex(ValueError, "dot not available",
+                                np.dot, s, s.T)
+            assert_raises_regex(ValueError, "tensordot",
+                                np.dot, s, np.zeros((2, 3, 4), s.dtype))
+        assert_raises_regex(ValueError, "function not available",
+                            np.vdot, s, s)
+
+    @pytest.mark.thread_unsafe(reason="dtype setup mutates global state")
+    def test_legacy_user_dtype_unchanged(self):
+        class mytype:
+            pass
+
+        dt = _multiarray_tests.create_custom_field_dtype(
+            np.dtype([("field", object)]), mytype, 0)
+        a = np.zeros(3, dtype=dt)
+        assert_raises_regex(ValueError, "dot not available", np.dot, a, a)
+        assert_raises_regex(ValueError, "function not available",
+                            np.vdot, a, a)
+
+    def test_dot_scalar_operands_bypass_fallback(self):
+        # 0-D uses multiply after casting to the common dtype
+        s = np.array("ab")
+        assert_raises(_UFuncNoLoopError, np.dot, s, 3)
+        assert_raises(_UFuncNoLoopError, np.dot, 3, s)
+        assert_raises(_UFuncNoLoopError, np.dot, s, 3, np.empty((), "U6"))
+        assert_raises(_UFuncNoLoopError, np.dot, 3, s, np.empty((), "U6"))
+
+    def test_dot_scalar_operands(self, q):
+        a = np.arange(6.).reshape(2, 3)
+        assert_array_equal(np.dot(q(3.0), q(a)).astype(np.float64), 3 * a)
+        assert_array_equal(np.dot(q(a), q(3.0)).astype(np.float64), 3 * a)
+        out = q(np.empty_like(a))
+        assert np.dot(q(3.0), q(a), out) is out
+        assert_array_equal(out.astype(np.float64), 3 * a)
+
+    def test_dot_noncontiguous_inputs(self, q):
+        T = lambda m: m.T
+        inputs = [
+            (np.arange(12.).reshape(3, 4), np.arange(15.).reshape(5, 3), T, T),
+            (np.arange(24.).reshape(4, 6), np.arange(30.).reshape(6, 5),
+             lambda m: m[:, ::2], lambda m: m[::2]),
+            (np.arange(120.).reshape(2, 3, 4, 5), np.arange(30.).reshape(5, 6),
+             lambda m: m.swapaxes(0, 1), lambda m: m),
+        ]
+        for x, y, fx, fy in inputs:
+            qx = fx(q(x))
+            assert not qx.flags.c_contiguous
+            got = np.dot(qx, fy(q(y)))
+            assert got.flags.c_contiguous
+            assert_array_equal(got.astype(np.float64), np.dot(fx(x), fy(y)),
+                               strict=True)
+
+    def test_dot_out(self, q):
+        a = np.arange(12.).reshape(4, 3)
+        b = np.arange(15.).reshape(3, 5)
+        out = q(np.empty((4, 5)))
+        assert np.dot(q(a), q(b), out) is out
+        assert_array_equal(out.astype(np.float64), np.dot(a, b), strict=True)
+
+        out = q(a[:3])
+        np.dot(out, q(np.eye(3)), out)
+        assert_array_equal(out.astype(np.float64), a[:3])
+
+        # like builtin dtypes, a 0-D out gives a scalar result
+        s = q(np.empty(()))
+        res = np.dot(q(a[0]), q(b[:, 0]), s)
+        assert not isinstance(res, np.ndarray)
+        assert float(s) == float(res) == np.dot(a[0], b[:, 0])
+
+    @pytest.mark.parametrize("bad", ["ndim", "shape", "forder", "dtype",
+                                     "strided", "unaligned"])
+    def test_dot_out_errors_match_builtin(self, q, bad):
+        def bad_out(dt):
+            if bad == "ndim":
+                return np.empty((2, 2, 4), dt)
+            if bad == "shape":
+                return np.empty((3, 5), dt)
+            if bad == "forder":
+                return np.empty((2, 4), dt, order="F")
+            if bad == "dtype":
+                return np.empty((2, 4), np.int64)
+            if bad == "strided":
+                return np.empty((2, 8), dt)[:, ::2]
+            buf = np.zeros(8 * dt.itemsize + 1, np.uint8)[1:]
+            return buf.view(dt).reshape(2, 4)
+
+        messages = []
+        for a, b in [(np.ones((2, 3)), np.ones((3, 4))),
+                     (q(np.ones((2, 3))), q(np.ones((3, 4))))]:
+            with pytest.raises(ValueError) as excinfo:
+                np.dot(a, b, bad_out(a.dtype))
+            messages.append(str(excinfo.value))
+        assert messages[0] == messages[1]
+
+    def test_subclasses(self, q):
+        class Sub(np.ndarray):
+            pass
+
+        a = np.arange(6.).reshape(2, 3)
+        b = np.arange(12.).reshape(3, 4)
+        v = np.arange(3.)
+        x, y = q(a), q(b)
+
+        # MaskedArray's gufunc wrapping combines input masks elementwise.
+        mx = np.ma.array(x, mask=[[0, 1, 0], [0, 0, 0]])
+        my = np.ma.array(y)
+        with pytest.raises(ValueError, match="broadcast"):
+            np.dot(mx, my)
+        assert type(np.dot(x.view(Sub), y.view(Sub))) is Sub
+        assert type(np.dot(x, y.view(Sub))) is Sub
+        vs = q(v).view(Sub)
+        res = np.vdot(vs, vs)
+        assert type(res) is Sub
+        assert res.shape == ()
+        assert float(res) == v @ v
+
+    @pytest.mark.parametrize("dtype", ["quad", "U1", "S1", "V1", "M8[s]"])
+    def test_ufunc_override(self, dtype):
+        if dtype == "quad":
+            dtype = importorskip_quaddtype().QuadPrecDType()
+        q = lambda x: np.asarray(x).astype(dtype)
+
+        class Override(np.ndarray):
+            def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+                return ufunc.__name__, inputs, kwargs
+
+        class NoUfunc(np.ndarray):
+            __array_ufunc__ = None
+
+        x = q(np.arange(6.).reshape(2, 3))
+        y = q(np.arange(12.).reshape(3, 4))
+        xo = x.view(Override)
+
+        name, inputs, kwargs = np.dot(xo, y)
+        assert name == "matmul" and kwargs == {
+            "dtype": type(x.dtype), "order": "C"}
+        assert inputs[0] is xo and type(inputs[1]) is np.ndarray
+        assert np.inner(xo, x)[0] == "matmul"
+        name, inputs, kwargs = np.vdot(xo, xo)
+        assert name == "vecdot" and inputs[0].shape == (6,)
+        assert kwargs == {"dtype": type(x.dtype), "order": "C"}
+
+        out = q(np.zeros((2, 4))).view(Override)
+        name, _, kwargs = np.dot(x, y, out)
+        assert name == "matmul" and kwargs["out"][0] is out
+        assert kwargs["dtype"] is type(x.dtype)
+
+        with pytest.raises(ValueError, match="tensordot"):
+            np.dot(xo, q(np.ones((2, 3, 4))))
+        for func, b in [(np.dot, y), (np.inner, x), (np.vdot, x)]:
+            assert_raises(TypeError, func, x.view(NoUfunc), b)
+
+    @pytest.mark.parametrize("func", [np.dot, np.inner, np.vdot])
+    @pytest.mark.parametrize("hook", ["__array_ufunc__", "__array_wrap__"])
+    def test_subclass_no_loop_error_chained(self, q, func, hook):
+        def fail(*args, **kwargs):
+            np.multiply(np.array("a"), np.array("b"))
+
+        sub = type("Sub", (np.ndarray,), {hook: fail})
+        a = q([1, 2]).view(sub)
+        with pytest.raises(ValueError, match="not available") as excinfo:
+            func(a, a)
+        context = excinfo.value.__context__
+        assert isinstance(context, _UFuncNoLoopError)
+        assert context.ufunc is np.multiply
+
+    def test_c_api_returns_array(self, q):
+        v = q(np.arange(3.))
+        for func in (_multiarray_tests.matrixproduct_c_api,
+                     _multiarray_tests.matrixproduct2_c_api):
+            res = func(v, v)
+            assert type(res) is np.ndarray and res.shape == ()
+
+    def test_dot_does_not_repeat_array_conversion(self, q):
+        class Counter:
+            def __init__(self):
+                self.calls = 0
+
+            def __array__(self, dtype=None, copy=None):
+                self.calls += 1
+                return q(np.ones((2, 2)))
+
+        a, b = Counter(), Counter()
+        assert_array_equal(np.dot(a, b).astype(np.float64), np.full((2, 2), 2.))
+        assert a.calls == 2
+        assert b.calls == 2
+
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="Python lacks refcounts")
+    @pytest.mark.thread_unsafe(reason="checks reference counts")
+    @pytest.mark.parametrize("func", [np.vdot, np.inner])
+    def test_failed_conversion_keeps_dtype_alive(self, func):
+        # any descriptor works; a fresh one keeps the count local to the test
+        arr = np.ones(3, np.dtype(np.float64, metadata={"k": 1}))
+
+        class FailSecond:
+            calls = 0
+
+            def __array__(self, dtype=None, copy=None):
+                FailSecond.calls += 1
+                if FailSecond.calls % 2 == 0:
+                    raise RuntimeError
+                return arr
+
+        dt = arr.dtype
+        before = sys.getrefcount(dt)
+        for _ in range(10):
+            assert_raises(RuntimeError, func, FailSecond(), arr)
+        after = sys.getrefcount(dt)
+        assert after == before
+
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="Python lacks refcounts")
+    @pytest.mark.thread_unsafe(reason="checks reference counts")
+    def test_blas_dot_releases_dtype(self):
+        a = np.ones((3, 3), np.dtype(np.float64, metadata={"k": 1}))
+        dt = a.dtype
+        before = sys.getrefcount(dt)
+        for _ in range(10):
+            np.dot(a, a)
+            np.inner(a, a)
+        after = sys.getrefcount(dt)
+        assert after == before
+
+    def test_tensordot_and_multi_dot(self, q):
+        rng = np.random.default_rng(3)
+        A = rng.integers(-4, 5, (4, 3)).astype(np.float64)
+        B = rng.integers(-4, 5, (3, 5)).astype(np.float64)
+        C = rng.integers(-4, 5, (5, 2)).astype(np.float64)
+        D = rng.integers(-4, 5, (2, 6)).astype(np.float64)
+        T = rng.integers(-4, 5, (2, 3, 4)).astype(np.float64)
+        U = rng.integers(-4, 5, (4, 3, 2)).astype(np.float64)
+        vL = rng.integers(-4, 5, (4,)).astype(np.float64)
+        vR = rng.integers(-4, 5, (5,)).astype(np.float64)
+
+        for axes in (0, 1):
+            assert_array_equal(
+                np.tensordot(q(A), q(B), axes=axes).astype(np.float64),
+                np.tensordot(A, B, axes=axes))
+        for axes in (([1, 2], [1, 0]), ([2], [0])):
+            assert_array_equal(
+                np.tensordot(q(T), q(U), axes=axes).astype(np.float64),
+                np.tensordot(T, U, axes=axes))
+        for chain in ([A, B, C], [A, B, C, D], [vL, A, B], [A, B, vR]):
+            got = np.linalg.multi_dot([q(m) for m in chain])
+            assert_array_equal(got.astype(np.float64),
+                               np.linalg.multi_dot(chain))
+
+
 class TestChoose:
     def _create_data(self):
         x = 2 * np.ones((3,), dtype=int)
@@ -8675,6 +9478,19 @@ class TestChoose:
         y2 = 3 * np.ones((2, 3), dtype=int)
         ind = [0, 0, 1]
         return x, y, x2, y2, ind
+
+    @pytest.mark.parametrize("dtype", [
+        ("x", "u1", 3),
+        ("x", "u1", 2**32 + 1),
+        ("x", "u1", 2**31 + 2),
+        ])
+    @pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
+    @requires_memory(free_bytes=14e9)
+    def test_gh_32830(self, dtype):
+        a = np.zeros(2, [dtype])
+        a["x"][1, -1] = 2
+        actual = np.choose([1], a)["x"]
+        assert actual[:, -1] == 2
 
     def test_basic(self):
         x, y, _, _, ind = self._create_data()
@@ -8692,13 +9508,36 @@ class TestChoose:
         assert_equal(A, [[2, 2, 3], [2, 2, 3]])
 
     @pytest.mark.parametrize("ops",
-        [(1000, np.array([1], dtype=np.uint8)),
-         (-1, np.array([1], dtype=np.uint8)),
+        [(100, np.array([1], dtype=np.uint8)),
+         (-1, np.array([1], dtype=np.int8)),
          (1., np.float32(3)),
          (1., np.array([3], dtype=np.float32))],)
     def test_output_dtype(self, ops):
         expected_dt = np.result_type(*ops)
         assert np.choose([0], ops).dtype == expected_dt
+
+    @pytest.mark.parametrize("scalar", [1000, -1])
+    def test_pyscalar_out_of_bounds(self, scalar):
+        arr = np.array([1], dtype=np.uint8)
+        with pytest.raises(OverflowError):
+            np.choose([0], (scalar, arr))
+        with pytest.raises(OverflowError):
+            np.choose([1], (arr, scalar))
+
+    @pytest.mark.parametrize("array_type, indices_type", [
+        (np.int32, np.int32), (np.int32, np.int64),
+        (np.int64, np.int32), (np.int64, np.int64),
+        (np.int32, np.uint32), (np.int32, np.uint64),
+        (np.int64, np.uint32), (np.int64, np.uint64)
+    ])
+    def test_choose_integer_dtypes(self, array_type, indices_type):
+        choices = (np.array([1, 2, 3], dtype=array_type),
+                   np.array([4, 5, 6], dtype=array_type))
+        indices = np.array([0, 1, 0], dtype=indices_type)
+        tgt = np.array([1, 5, 3], dtype=array_type)
+        out = np.choose(indices, choices)
+        assert_equal(out, tgt)
+        assert_equal(out.dtype, tgt.dtype)
 
     def test_dimension_and_args_limit(self):
         # Maxdims for the legacy iterator is 32, but the maximum number
@@ -8757,6 +9596,35 @@ class TestRepeat:
         A = np.repeat(m_rect, 2, axis=1)
         assert_equal(A, [[1, 1, 2, 2, 3, 3],
                          [4, 4, 5, 5, 6, 6]])
+
+    @pytest.mark.parametrize("array_type, repeats_type", [
+        (np.int32, np.int32), (np.int32, np.int64),
+        (np.int64, np.int32), (np.int64, np.int64),
+        (np.int32, np.uint32), (np.int32, np.uint64),
+        (np.int64, np.uint32), (np.int64, np.uint64)
+    ])
+    def test_repeat_integer_dtypes(self, array_type, repeats_type):
+        x = np.array([1, 2, 3, 4, 5], dtype=array_type)
+        repeats = np.array([1, 0, 2, 2, 3], dtype=repeats_type)
+        tgt = np.array([1, 3, 3, 4, 4, 5, 5, 5], dtype=array_type)
+        out = np.repeat(x, repeats)
+        assert_equal(out, tgt)
+        assert_equal(out.dtype, tgt.dtype)
+
+    @pytest.mark.parametrize("repeats", [
+        np.iinfo(np.intp).max // 2,
+        [np.iinfo(np.intp).max // 2] * 3,
+        [np.iinfo(np.intp).max, np.iinfo(np.intp).max, 2],
+    ])
+    def test_size_overflow(self, repeats):
+        # gh-33080
+        with pytest.raises(ValueError, match="total number of repeats is too large"):
+            np.repeat(np.arange(3), repeats)
+
+    @pytest.mark.parametrize("repeats", [-1, np.iinfo(np.intp).min // 2])
+    def test_negative_scalar(self, repeats):
+        with pytest.raises(ValueError, match="repeats may not contain negative"):
+            np.repeat(np.arange(4), repeats)
 
 
 # TODO: test for multidimensional
@@ -9545,11 +10413,10 @@ class TestNewBufferProtocol:
         f.a = 3
         assert_equal(arr['a'], 3)
 
-    @pytest.mark.parametrize("obj", [np.ones(3), np.ones(1, dtype="i,i")[()]])
-    @pytest.mark.thread_unsafe(
-        reason="_multiarray_tests used memoryview, which is thread-unsafe",
-    )
-    def test_error_if_stored_buffer_info_is_corrupted(self, obj):
+    @pytest.mark.parametrize(
+        "structured_scalar", [False, True], ids=["array", "void_scalar"])
+    def test_error_if_stored_buffer_info_is_corrupted(self,
+                                                      structured_scalar):
         """
         If a user extends a NumPy array before 1.20 and then runs it
         on NumPy 1.20+. A C-subclassed array might in theory modify
@@ -9558,6 +10425,10 @@ class TestNewBufferProtocol:
         This is a sanity check to help users transition to safe code, it
         may be deleted at any point.
         """
+        if structured_scalar:
+            obj = np.ones(1, dtype="i,i")[()]
+        else:
+            obj = np.ones(3)
         # corrupt buffer info:
         _multiarray_tests.corrupt_or_fix_bufferinfo(obj)
         name = type(obj)
@@ -10238,7 +11109,6 @@ class TestWhere:
             assert_equal(np.where(c[::-3], d[::-3], e[::-3]), r[::-3])
             assert_equal(np.where(c[1::-3], d[1::-3], e[1::-3]), r[1::-3])
 
-    @pytest.mark.skipif(IS_WASM, reason="no wasm fp exception support")
     def test_exotic(self):
         # object
         assert_array_equal(np.where(True, None, None), np.array(None))
@@ -10391,6 +11261,7 @@ class TestWhere:
             np.where(a, x=a, y=a)
 
 
+@pytest.mark.skipif(IS_PYPY, reason="sys.getsizeof() is not valid on PyPy")
 class TestSizeOf:
 
     def test_empty_array(self):
@@ -10690,6 +11561,8 @@ class TestCTypes:
 
         # but when the `ctypes_ptr` object dies, so should `arr`
         del ctypes_ptr
+        if IS_PYPY:
+            break_cycles()
         assert_(
             arr_ref() is None,
             "unknowable whether ctypes pointer holds a reference",
@@ -10710,6 +11583,8 @@ class TestCTypes:
 
         # but when the `ctypes_ptr` object dies, so should `arr`
         del ctypes_ptr
+        if IS_PYPY:
+            break_cycles()
         assert_(
             arr_ref() is None,
             "unknowable whether ctypes pointer holds a reference",
@@ -10834,10 +11709,11 @@ class TestWritebackIfCopy:
 
 
 class TestArange:
-    def test_infinite(self):
+    @pytest.mark.parametrize("stop", [np.inf, float(np.iinfo(np.intp).max + 1)])
+    def test_size_exceeded(self, stop):
         assert_raises_regex(
             ValueError, "size exceeded",
-            np.arange, 0, np.inf
+            np.arange, 0, stop
         )
 
     def test_nan_step(self):
@@ -10904,6 +11780,29 @@ class TestArange:
         with pytest.raises(TypeError,
                 match=rf"arange\(\) not supported for inputs .* {DType_name}"):
             np.arange("a", "b")
+
+    @pytest.mark.parametrize("args, kwargs", [
+        ((0, 4 + 4j), {}),
+        ((0, 4 + 0j), {}),
+        ((4 + 4j,), {}),
+        ((2 + 1j, 10), {}),
+        ((np.complex128(4 + 4j),), {}),
+        ((np.complex64(4 + 4j),), {}),
+        ((np.clongdouble(4 + 4j),), {}),
+        ((np.array(4 + 4j),), {}),
+        ((4 + 4j,), {"dtype": complex}),
+    ])
+    def test_complex_without_step_raises(self, args, kwargs):
+        with pytest.raises(ValueError, match="step must be specified"):
+            np.arange(*args, **kwargs)
+
+    def test_complex_with_real_values(self):
+        assert_array_equal(np.arange(5, dtype=complex),
+                           np.array([0, 1, 2, 3, 4], dtype=complex))
+        assert_array_equal(np.arange(0, 5, dtype=complex),
+                           np.array([0, 1, 2, 3, 4], dtype=complex))
+        assert_array_equal(np.arange(2.0, 10.0),
+                           np.array([2., 3., 4., 5., 6., 7., 8., 9.]))
 
     def test_byteswapped(self):
         res_be = np.arange(1, 1000, dtype=">i4")
@@ -11786,7 +12685,10 @@ class TestTextSignatures:
 
     @pytest.mark.parametrize(("func", "parameter_names"), [
         (np.arange, ("start_or_stop", "stop", "step", "dtype", "device", "like")),
-        (np.busdaycalendar, ("weekmask", "holidays")),
+        pytest.param(
+            np.busdaycalendar, ("weekmask", "holidays"),
+            marks=pytest.mark.skipif(IS_PYPY, reason="PyPy does not modify tp_doc"),
+        ),
         (np.char.compare_chararrays, ("a1", "a2", "cmp", "rstrip")),
         (np.datetime_data, ("dtype",)),
         (np.from_dlpack, ("x", "device", "copy")),
@@ -11795,6 +12697,7 @@ class TestTextSignatures:
         (np.fromiter, ("iter", "dtype", "count", "like")),
         (np.frompyfunc, ("func", "nin", "nout", "kwargs")),
         (np.fromstring, ("string", "dtype", "count", "sep", "like")),
+        (np.issubdtype, ("arg1", "arg2")),
         (np.nested_iters, (
             "op", "axes", "flags", "op_flags", "op_dtypes", "order", "casting",
             "buffersize",
@@ -11850,3 +12753,54 @@ class TestPatternMatching:
                 assert_array_equal(row4, [7, 8])
             case _:
                 raise AssertionError("3D ndarray did not match sequence pattern")
+
+
+class TestSubinterpreterTeardown:
+    """
+    ``_multiarray_umath`` declares Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED,
+    so importing numpy in a subinterpreter must fail cleanly with an
+    ImportError rather than crashing. Closing the subinterpreter afterwards
+    exercises its teardown path even though the import failed.
+    """
+
+    @pytest.mark.skipif(IS_WASM, reason="no subinterpreter support in wasm")
+    def test_subinterpreter_import_fails_cleanly(self):
+        # concurrent.interpreters is Python 3.14+
+        interpreters = pytest.importorskip("concurrent.interpreters")
+        interp = interpreters.create()
+        try:
+            with pytest.raises(interpreters.ExecutionFailed) as exc:
+                # Ensure that the full site path of the parent interpreter
+                # is preserved in the subinterpreter. This is an issue on
+                # iOS, which can't install into the system site-packages.
+                interp.prepare_main(sys_path=tuple(sys.path))
+                interp.exec("import sys; sys.path[:] = sys_path; import numpy")
+            # numpy rewraps every C-extension ImportError in a generic
+            # message, so the type alone would also pass for a broken build.
+            msg = exc.value.excinfo.msg
+            assert "does not support loading in subinterpreters" in msg, msg
+        finally:
+            interp.close()
+
+
+class TestArrayConverter:
+    def test_pyscalars_self_referencing_array_raises(self):
+        # gh-32700
+        obj_array = np.empty(2, dtype=object)
+        obj_array[0] = obj_array
+        obj_array[1] = [obj_array, obj_array]
+
+        conv = _array_converter([1, 2, 3])
+        with pytest.raises(TypeError, match="must be a string"):
+            conv.as_arrays(pyscalars=obj_array)
+
+    @pytest.mark.parametrize("mode", [123, [], None])
+    def test_pyscalars_invalid_mode_type(self, mode):
+        conv = _array_converter([1, 2, 3])
+        with pytest.raises(TypeError, match="must be a string"):
+            conv.as_arrays(pyscalars=mode)
+
+    def test_pyscalars_invalid_mode_string(self):
+        conv = _array_converter([1, 2, 3])
+        with pytest.raises(ValueError, match="invalid pyscalar mode"):
+            conv.as_arrays(pyscalars="invalid")

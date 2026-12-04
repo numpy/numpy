@@ -1,7 +1,6 @@
 from functools import cached_property
 from types import GenericAlias
-from typing import Final, Generic, Self, overload
-from typing_extensions import TypeVar
+from typing import Final, Generic, Self, TypeVar, overload
 
 import numpy as np
 from numpy._typing import (
@@ -101,7 +100,9 @@ class finfo(Generic[_FloatingT_co]):
     @overload
     def __new__(cls, dtype: _Float32Codes | _Complex64Codes | _DTypeLike[np.complex64]) -> finfo[np.float32]: ...
     @overload
-    def __new__(cls, dtype: _Float64Codes | _Complex128Codes | type[complex] | complex) -> finfo[np.float64]: ...
+    def __new__(
+        cls, dtype: _Float64Codes | _Complex128Codes | _DTypeLike[np.complex128] | type[complex] | complex
+    ) -> finfo[np.float64]: ...
     @overload
     def __new__(cls, dtype: _LongDoubleCodes | _CLongDoubleCodes | _DTypeLike[np.clongdouble]) -> finfo[np.longdouble]: ...
     @overload

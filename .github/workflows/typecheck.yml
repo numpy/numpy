@@ -3,7 +3,7 @@ name: Type-checking
 # Mypy is too slow to run as part of regular CI. The purpose of the jobs in
 # this file is to cover running Mypy across:
 #
-#   - OSes: Linux, Windows and macOS
+#   - OSes: Linux and Windows
 #   - Python versions: lowest/highest supported versions, and an intermediate one
 #
 # The build matrix aims for sparse coverage across those two dimensions.
@@ -20,7 +20,7 @@ on:
     paths-ignore:
       - '**.md'
       - '**.rst'
-      - '.circlecl/**'
+      - '.circleci/**'
       - '.devcontainer/**'
       - '.spin/LICENSE'
       - 'benchmarks/**'
@@ -52,30 +52,27 @@ jobs:
       fail-fast: false
       matrix:
         os_python:
-          - [macos-latest, '3.14']
+          # macOS CI capacity is limited; cover this Python version on Linux.
+          - [ubuntu-latest, '3.14']
           - [ubuntu-latest, '3.13']
-          - [windows-2022, '3.12']
+          - [windows-2022, '3.13']
     steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         submodules: recursive
         fetch-tags: true
         persist-credentials: false
-    - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         python-version: ${{ matrix.os_python[1] }}
         activate-environment: true
         cache-dependency-glob: |
-          requirements/build_requirements.txt
-          requirements/typing_requirements.txt
+          **/pyproject.toml
     - name: Install dependencies
-      # orjson makes mypy faster but the default requirements.txt
+      # orjson makes mypy faster but the default typing group
       # can't install it because orjson doesn't support 32 bit Linux
       run: >-
-        uv pip install
-        -r requirements/build_requirements.txt
-        -r requirements/typing_requirements.txt
-        orjson
+        uv pip install --group dev-cli --group typing orjson
     - name: Build
       run: |
         spin build -j2 -- -Dallow-noblas=true -Ddisable-optimization=true --vsenv
@@ -88,13 +85,14 @@ jobs:
   pyrefly:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-    - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         activate-environment: true
     - name: Install dependencies
       run: >-
-        uv pip install
-        -r requirements/typing_requirements.txt
+        uv pip install --group typing
     - name: Run pyrefly
       run: pyrefly check

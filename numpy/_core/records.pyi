@@ -1,4 +1,3 @@
-# pyright: reportSelfClsParameterName=false
 from _typeshed import Incomplete, StrOrBytesPath
 from collections.abc import Buffer, Iterable, Sequence
 from typing import (
@@ -6,11 +5,12 @@ from typing import (
     ClassVar,
     Literal,
     Protocol,
+    Self,
     SupportsIndex,
+    TypeVar,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy import _ByteOrder, _OrderKACF
@@ -20,6 +20,7 @@ from numpy._typing import (
     NDArray,
     _AnyShape,
     _ArrayLikeVoid_co,
+    _DTypeLikeVoid,
     _NestedSequence,
     _Shape,
     _ShapeLike,
@@ -56,6 +57,15 @@ class record(np.void):  # type: ignore[misc]
     __name__: ClassVar[Literal["record"]] = "record"
     __module__: Literal["numpy"] = "numpy"  # pyrefly: ignore[bad-override]
 
+    # these __new__ overrides are only needed as a mypy workaround
+    @overload
+    def __new__(cls, length: int | np.integer, /, dtype: None = None) -> Self: ...
+    @overload
+    def __new__(cls, data: bytes | np.void | np.bool_, /, dtype: None = None) -> np.void: ...  # type:ignore[misc]
+    @overload
+    def __new__(cls, length_or_data: object, /, dtype: _DTypeLikeVoid | str) -> np.void: ...  # type:ignore[misc]
+
+    #
     def pprint(self) -> str: ...
 
     def __getattribute__(self, attr: str, /) -> Any: ...
@@ -145,14 +155,14 @@ def fromarrays(
     arrayList: Iterable[ArrayLike],
     dtype: None = None,
     shape: _ShapeLike | None = None,
-    *,
-    formats: DTypeLike | None,
+    formats: DTypeLike | None = None,
     names: str | Sequence[str] | None = None,
     titles: str | Sequence[str] | None = None,
     aligned: bool = False,
     byteorder: _ByteOrder | None = None,
 ) -> _RecArray[record]: ...
 
+# exported in `numpy.rec`
 @overload
 def fromrecords(
     recList: _ArrayLikeVoid_co | tuple[object, ...] | _NestedSequence[tuple[object, ...]],
@@ -169,8 +179,7 @@ def fromrecords(
     recList: _ArrayLikeVoid_co | tuple[object, ...] | _NestedSequence[tuple[object, ...]],
     dtype: None = None,
     shape: _ShapeLike | None = None,
-    *,
-    formats: DTypeLike | None,
+    formats: DTypeLike | None = None,
     names: str | Sequence[str] | None = None,
     titles: str | Sequence[str] | None = None,
     aligned: bool = False,
@@ -269,6 +278,20 @@ def array(
     strides: tuple[int, ...] | None = None,
     *,
     formats: DTypeLike | None,
+    names: str | Sequence[str] | None = None,
+    titles: str | Sequence[str] | None = None,
+    aligned: bool = False,
+    byteorder: _ByteOrder | None = None,
+    copy: bool = True,
+) -> _RecArray[record]: ...
+@overload
+def array(
+    obj: list[Any] | tuple[Any, ...],
+    dtype: None = None,
+    shape: _ShapeLike | None = None,
+    offset: int = 0,
+    strides: tuple[int, ...] | None = None,
+    formats: DTypeLike | None = None,
     names: str | Sequence[str] | None = None,
     titles: str | Sequence[str] | None = None,
     aligned: bool = False,

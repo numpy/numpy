@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <float.h>
 #include <assert.h>
+#include <errno.h>
 
 #define NPY_NO_DEPRECATED_API NPY_API_VERSION
 #define _MULTIARRAYMODULE
@@ -20,9 +21,11 @@
 
 #include "npy_config.h"
 #include "npy_sort.h"
+#include "npy_partition.h"
 #include "abstractdtypes.h"
 #include "common.h"
 #include "ctors.h"
+#include "module_state.h"
 #include "convert_datatype.h"
 #include "dtypemeta.h"
 #include "lowlevel_strided_loops.h"
@@ -446,11 +449,11 @@ static PyObject *
 
 /**begin repeat
  *
- * #NAME = CFLOAT, CDOUBLE, CLONGDOUBLE#
- * #type = npy_cfloat, npy_cdouble, npy_clongdouble#
- * #ftype = npy_float, npy_double, npy_longdouble#
- * #kind = CFloat, CDouble, CLongDouble#
- * #suffix = f, , l#
+ * #NAME = CFLOAT, CDOUBLE#
+ * #type = npy_cfloat, npy_cdouble#
+ * #ftype = npy_float, npy_double#
+ * #kind = CFloat, CDouble#
+ * #suffix = f, #
  */
 NPY_NO_EXPORT int
 @NAME@_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
@@ -474,7 +477,7 @@ NPY_NO_EXPORT int
              * Unlike most numeric conversion functions PyComplex_AsCComplex
              * does not handle strings, so we have to use its constructor.
              */
-            PyObject *pycomplex, *args;
+            PyObject *pycomplex;
             if (PyBytes_Check(op)) {
                 /* The complex constructor expects unicode */
                 PyObject *unicode;
@@ -482,17 +485,14 @@ NPY_NO_EXPORT int
                 if (unicode == NULL) {
                     return -1;
                 }
-                args = PyTuple_Pack(1, unicode);
+                pycomplex = PyObject_Vectorcall(
+                        (PyObject *)&PyComplex_Type, &unicode, 1, NULL);
                 Py_DECREF(unicode);
             }
             else {
-                args = PyTuple_Pack(1, op);
+                pycomplex = PyObject_Vectorcall(
+                        (PyObject *)&PyComplex_Type, &op, 1, NULL);
             }
-            if (args == NULL) {
-                return -1;
-            }
-            pycomplex = PyComplex_Type.tp_new(&PyComplex_Type, args, NULL);
-            Py_DECREF(args);
             if (pycomplex == NULL) {
                 return -1;
             }
@@ -528,6 +528,7 @@ NPY_NO_EXPORT int
 }
 
 /**end repeat**/
+
 
 static inline npy_longdouble
 string_to_long_double(PyObject*op)
@@ -632,6 +633,177 @@ LONGDOUBLE_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
     return 0;
 }
 
+static inline npy_clongdouble
+string_to_clong_double(PyObject *op)
+{
+    char *s;
+    char *start;
+    char *end;
+    npy_clongdouble temp;
+    npy_csetreall(&temp, 0);
+    npy_csetimagl(&temp, 0);
+    PyObject *b;
+
+    if (PyUnicode_Check(op)) {
+        b = PyUnicode_AsUTF8String(op);
+        if(!b) {
+            return temp;
+        }
+    }
+    else {
+        b = op;
+        Py_XINCREF(b);
+    }
+    s = PyBytes_AsString(b);
+    if (s) {
+        npy_bool has_brackets = NPY_FALSE;
+        start = s;
+
+        while (isspace((unsigned char) *s)) {
+            ++s;
+        }
+        if (*s == '(') {
+            has_brackets = NPY_TRUE;
+            s++;
+        }
+
+        errno = 0;
+        npy_longdouble real = NumPyOS_ascii_strtold(s, &end);
+        if (errno == ERANGE) {
+            if (PyErr_Warn(PyExc_RuntimeWarning,
+                    "overflow encountered in conversion from string") < 0) {
+                Py_XDECREF(b);
+                return temp;
+            }
+        }
+        else if (errno) {
+            goto parse_failure;
+        }
+
+        /* Nothing parsed */
+        if (end == s) {
+            goto parse_failure;
+        }
+
+        const char *p = end;
+        if (*p != '+' && *p != '-') {
+            // Case 1: Pure imaginary or pure real (e.g., "2j")
+            if(*p == 'j' || *p == 'J') {
+                p++;
+                npy_csetreall(&temp, 0);
+                npy_csetimagl(&temp, real);
+            } else {
+                npy_csetreall(&temp, real);
+                npy_csetimagl(&temp, 0);
+            }
+            end = (char *)p;
+        }
+        else {
+            // Case 2: Complex (e.g., "2+2j")
+            errno = 0;
+            npy_longdouble imag = NumPyOS_ascii_strtold(p, &end);
+            if (errno == ERANGE) {
+                if (PyErr_Warn(PyExc_RuntimeWarning,
+                      "overflow encountered in conversion from string") < 0) {
+                Py_XDECREF(b);
+                return temp;
+                }
+            }
+            else if (errno) {
+                goto parse_failure;
+            }
+
+            if (end == p) {
+                goto parse_failure;
+            }
+
+            if (*end != 'j' && *end != 'J') {
+                goto parse_failure;
+            }
+            end++;
+            npy_csetreall(&temp, real);
+            npy_csetimagl(&temp, imag);
+        }
+
+        while (*end != '\0' && isspace((unsigned char)*end)) {
+            end++;
+        }
+
+        if (has_brackets == NPY_TRUE) {
+            if (*end != ')') {
+                goto parse_failure;
+            }
+            end++;
+            while(isspace((unsigned char)*end)) {
+                end++;
+            }
+        }
+        
+        if (end != start + PyBytes_GET_SIZE(b)) {
+            goto parse_failure;
+        }
+        
+        Py_XDECREF(b);
+        return temp;
+    }
+    else {
+        PyErr_Clear();
+        Py_XDECREF(b);
+        return temp;
+    }
+
+parse_failure:
+    PyErr_Format(PyExc_ValueError,
+                "invalid literal for complex long double: %s",
+                start);
+    Py_XDECREF(b);
+    return temp;
+}
+
+NPY_NO_EXPORT int
+CLONGDOUBLE_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
+{
+    npy_clongdouble temp;
+
+    if (PyArray_IsZeroDim(op)) {
+        return convert_to_scalar_and_retry(descr, op, ov, CLONGDOUBLE_setitem);
+    }
+
+    if (PyArray_IsScalar(op, CLongDouble)) {
+        temp = PyArrayScalar_VAL(op, CLongDouble);
+    }
+    else {
+        if (op == Py_None) {
+            npy_csetreall(&temp, NPY_NAN);
+            npy_csetimagl(&temp, NPY_NAN);
+        }
+        else if (PyBytes_Check(op) || PyUnicode_Check(op)) {
+            temp = string_to_clong_double(op);
+        }
+        else if ((PyLong_Check(op) && !PyBool_Check(op))) {
+            npy_longdouble real = npy_longdouble_from_PyLong(op);
+            npy_csetreall(&temp, real);
+            npy_csetimagl(&temp, 0);
+        }
+        else {
+            Py_complex oop = PyComplex_AsCComplex(op);
+            if (error_converting(oop.real)) {
+                return -1;
+            }
+            npy_csetreall(&temp, (npy_longdouble) oop.real);
+            npy_csetimagl(&temp, (npy_longdouble) oop.imag);
+        }
+    }
+    if (PyErr_Occurred()) {
+        return -1;
+    }
+    
+    memcpy(ov, &temp, NPY_SIZEOF_CLONGDOUBLE);
+    CLONGDOUBLE_copyswap(
+        ov, &temp, descr != NULL && PyDataType_ISBYTESWAPPED(descr), NULL);
+    return 0;
+}
+
 static PyObject *
 CLONGDOUBLE_getitem(void *ip, void *ap)
 {
@@ -657,7 +829,7 @@ UNICODE_getitem(void *ip, void *vap)
             PyErr_NoMemory();
             return NULL;
         }
-        memcpy(buf, src, size);
+        memcpy(buf, ip, size);
         if (swap) {
             byte_swap_vector(buf, ucs4len, sizeof(npy_ucs4));
         }
@@ -718,7 +890,7 @@ UNICODE_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
     char *buffer;
     int aligned = npy_is_aligned(ov, NPY_ALIGNOF(Py_UCS4));
     if (!aligned) {
-        buffer = PyArray_malloc(num_bytes);
+        buffer = PyMem_RawMalloc(num_bytes);
         if (buffer == NULL) {
             Py_DECREF(temp);
             PyErr_NoMemory();
@@ -729,14 +901,14 @@ UNICODE_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
         buffer = ov;
     }
     if (PyUnicode_AsUCS4(temp, (Py_UCS4 *)buffer, actual_len, 0) == NULL) {
-        PyArray_free(buffer);
+        PyMem_RawFree(buffer);
         Py_DECREF(temp);
         return -1;
     }
 
     if (!aligned) {
         memcpy(ov, buffer, num_bytes);
-        PyArray_free(buffer);
+        PyMem_RawFree(buffer);
     }
 
     /* Fill in the rest of the space with 0 */
@@ -1013,10 +1185,26 @@ _copy_and_return_void_setitem(_PyArray_LegacyDescr *dstdescr, char *dstdata,
             if (_setup_field(i, dstdescr, dummy_arr, &offset, dstdata)) {
                 return -1;
             }
-            PyDataType_GetArrFuncs(PyArray_DESCR(dummy_arr))->copyswap(dstdata + offset,
-                    srcdata + offset, 0, dummy_arr);
+            PyArray_CopySwapFunc *copyswap =
+                    PyDataType_GetArrFuncs(PyArray_DESCR(dummy_arr))->copyswap;
+            if (copyswap == NULL) {
+                /* a field dtype without the legacy copyswap slot; the
+                   casting path below handles it correctly */
+                break;
+            }
+            copyswap(dstdata + offset, srcdata + offset, 0, dummy_arr);
+            if (PyErr_Occurred()) {
+                /*
+                 * Clear the error and use the casting path, which
+                 * handles it and overwrites any partially copied fields.
+                 */
+                PyErr_Clear();
+                break;
+            }
         }
-        return 0;
+        if (i == names_size) {
+            return 0;
+        }
     }
 
     /* Slow path */
@@ -1032,7 +1220,7 @@ static int
 VOID_setitem(PyArray_Descr *descr_, PyObject *op, char *ip)
 {
     _PyArray_LegacyDescr *descr = (_PyArray_LegacyDescr *)descr_;
-    int itemsize = descr->elsize;
+    npy_intp itemsize = descr->elsize;
     int res;
 
     if (PyDataType_HASFIELDS(descr)) {
@@ -1150,9 +1338,9 @@ VOID_setitem(PyArray_Descr *descr_, PyObject *op, char *ip)
         if (PyObject_GetBuffer(op, &view, PyBUF_SIMPLE) < 0) {
             return -1;
         }
-        memcpy(ip, view.buf, PyArray_MIN(view.len, itemsize));
+        memcpy(ip, view.buf, (size_t)PyArray_MIN(view.len, itemsize));
         if (itemsize > view.len) {
-            memset(ip + view.len, 0, itemsize - view.len);
+            memset(ip + view.len, 0, (size_t)(itemsize - view.len));
         }
         PyBuffer_Release(&view);
     }
@@ -1497,6 +1685,12 @@ BOOL_to_@TOTYPE@(void *input, void *output, npy_intp n,
 /**end repeat**/
 
 
+/* S/U can use the cheap getitem object; VOID needs a real scalar (gh-9847) */
+#define _GETOBJ_STRING(ip, aip) STRING_getitem(ip, aip)
+#define _GETOBJ_UNICODE(ip, aip) UNICODE_getitem(ip, aip)
+#define _GETOBJ_SCALAR(ip, aip) \
+    PyArray_Scalar(ip, PyArray_DESCR(aip), (PyObject *)(aip))
+
 /**begin repeat
  *
  * #from = STRING*23, UNICODE*23, VOID*23#
@@ -1519,6 +1713,9 @@ BOOL_to_@TOTYPE@(void *input, void *output, npy_intp n,
  * #oskip = 1*18,(PyArray_ITEMSIZE(aop))*3,1*2,
  *          1*18,(PyArray_ITEMSIZE(aop))*3,1*2,
  *          1*18,(PyArray_ITEMSIZE(aop))*3,1*2#
+ * #getobj = (_GETOBJ_STRING)*20, _GETOBJ_SCALAR, (_GETOBJ_STRING)*2,
+ *           (_GETOBJ_UNICODE)*20, _GETOBJ_SCALAR, (_GETOBJ_UNICODE)*2,
+ *           (_GETOBJ_SCALAR)*23#
  */
 
 static void
@@ -1534,7 +1731,7 @@ static void
     int oskip = @oskip@;
 
     for (i = 0; i < n; i++, ip+=skip, op+=oskip) {
-        PyObject *temp = PyArray_Scalar(ip, PyArray_DESCR(aip), (PyObject *)aip);
+        PyObject *temp = @getobj@(ip, aip);
         if (temp == NULL) {
             return;
         }
@@ -1579,7 +1776,7 @@ static void
     npy_intp i;
     PyObject *temp = NULL;
     int skip = 1;
-    int oskip = PyArray_ITEMSIZE(aop);
+    npy_intp oskip = PyArray_ITEMSIZE(aop);
     for (i = 0; i < n; i++, ip += skip, op += oskip) {
         temp = PyArray_Scalar(ip, PyArray_DESCR(aip), (PyObject *)aip);
         if (temp == NULL) {
@@ -1914,7 +2111,7 @@ static int
 
 static inline void
 _basic_copyn(void *dst, npy_intp dstride, void *src, npy_intp sstride,
-             npy_intp n, int elsize) {
+             npy_intp n, npy_intp elsize) {
     if (src == NULL) {
         return;
     }
@@ -1928,7 +2125,7 @@ _basic_copyn(void *dst, npy_intp dstride, void *src, npy_intp sstride,
 }
 
 static inline void
-_basic_copy(void *dst, void *src, int elsize) {
+_basic_copy(void *dst, void *src, npy_intp elsize) {
     if (src == NULL) {
         return;
     }
@@ -2236,11 +2433,11 @@ OBJECT_copyswap(PyObject **dst, PyObject **src, int NPY_UNUSED(swap),
         }
         else {
             PyObject *tmp;
-            memcpy(&tmp, src, sizeof(tmp));
+            memcpy(&tmp, (char *)src, sizeof(tmp));
             Py_XINCREF(tmp);
-            memcpy(&tmp, dst, sizeof(tmp));
+            memcpy(&tmp, (char *)dst, sizeof(tmp));
             Py_XDECREF(tmp);
-            memcpy(dst, src, sizeof(tmp));
+            memcpy((char *)dst, (char *)src, sizeof(tmp));
         }
     }
 }
@@ -2258,6 +2455,60 @@ STRING_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
     return;
 }
 
+
+/* See common.h for the contract of this helper. */
+NPY_NO_EXPORT int
+can_substitute_copyswap(PyArray_Descr *dtype, int inplace_swap)
+{
+    if (PyDataType_BYTEORDER(dtype) == NPY_IGNORE
+            && (inplace_swap || PyDataType_ISTRIVIALLYCOPYABLE(dtype))) {
+        return 1;
+    }
+    npy_gil_error(PyExc_TypeError,
+            "dtype %S does not implement copyswap",
+            (PyObject *)dtype);
+    return 0;
+}
+
+/*
+ * Keep the fallback as an operation rather than manufacturing a legacy
+ * function pointer whose itemsize can only be recovered from `arr`.
+ */
+static int
+copyswapn_or_fallback(PyArray_Descr *dtype,
+                      void *dst, npy_intp dstride,
+                      void *src, npy_intp sstride,
+                      npy_intp n, int swap, void *arr)
+{
+    PyArray_CopySwapNFunc *slot = PyDataType_GetArrFuncs(dtype)->copyswapn;
+    if (slot != NULL) {
+        slot(dst, dstride, src, sstride, n, swap, arr);
+        return 0;
+    }
+
+    if (!can_substitute_copyswap(dtype, src == NULL)) {
+        return -1;
+    }
+    _basic_copyn(dst, dstride, src, sstride, n, PyDataType_ELSIZE(dtype));
+    return 0;
+}
+
+static int
+copyswap_or_fallback(PyArray_Descr *dtype,
+                     void *dst, void *src, int swap, void *arr)
+{
+    PyArray_CopySwapFunc *slot = PyDataType_GetArrFuncs(dtype)->copyswap;
+    if (slot != NULL) {
+        slot(dst, src, swap, arr);
+        return 0;
+    }
+
+    if (!can_substitute_copyswap(dtype, src == NULL)) {
+        return -1;
+    }
+    _basic_copy(dst, src, PyDataType_ELSIZE(dtype));
+    return 0;
+}
 
 /* */
 static void
@@ -2289,9 +2540,12 @@ VOID_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
             }
 
             dummy_fields.descr = new;
-            PyDataType_GetArrFuncs(new)->copyswapn(dst+offset, dstride,
-                    (src != NULL ? src+offset : NULL),
-                    sstride, n, swap, dummy_arr);
+            if (copyswapn_or_fallback(
+                    new, dst+offset, dstride,
+                    (src != NULL ? src+offset : NULL), sstride,
+                    n, swap, dummy_arr) < 0) {
+                return;
+            }
         }
         return;
     }
@@ -2299,7 +2553,7 @@ VOID_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
         PyArray_Descr *new;
         npy_intp num;
         npy_intp i;
-        int subitemsize;
+        npy_intp subitemsize;
         char *dstptr, *srcptr;
         /*
          * In certain cases subarray copy can be optimized. This is when
@@ -2330,10 +2584,20 @@ VOID_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
         PyArrayObject *dummy_arr = (PyArrayObject *)&dummy_fields;
         ((PyArrayObject_fields *)dummy_arr)->descr = new;
 
+        PyArray_CopySwapNFunc *copyswapn =
+                PyDataType_GetArrFuncs(new)->copyswapn;
+        if (copyswapn == NULL) {
+            if (!can_substitute_copyswap(new, src == NULL)) {
+                return;
+            }
+            /* The whole subarray is trivially copyable, or this is a no-op. */
+            _basic_copyn(dst, dstride, src, sstride, n, descr->elsize);
+            return;
+        }
         num = descr->elsize / subitemsize;
         for (i = 0; i < n; i++) {
-            PyDataType_GetArrFuncs(new)->copyswapn(dstptr, subitemsize, srcptr,
-                    subitemsize, num, swap, dummy_arr);
+            copyswapn(dstptr, subitemsize, srcptr,
+                      subitemsize, num, swap, dummy_arr);
             dstptr += dstride;
             if (srcptr) {
                 srcptr += sstride;
@@ -2374,16 +2638,19 @@ VOID_copyswap (char *dst, char *src, int swap, PyArrayObject *arr)
                 return;
             }
             dummy_fields.descr = new;
-            PyDataType_GetArrFuncs(new)->copyswap(dst+offset,
+            if (copyswap_or_fallback(
+                    new, dst+offset,
                     (src != NULL ? src+offset : NULL),
-                    swap, dummy_arr);
+                    swap, dummy_arr) < 0) {
+                return;
+            }
         }
         return;
     }
     if (descr->subarray != NULL) {
         PyArray_Descr *new;
         npy_intp num;
-        int subitemsize;
+        npy_intp subitemsize;
         /*
          * In certain cases subarray copy can be optimized. This is when
          * swapping is unnecessary and the subarrays data type can certainly
@@ -2411,9 +2678,19 @@ VOID_copyswap (char *dst, char *src, int swap, PyArrayObject *arr)
         PyArrayObject *dummy_arr = (PyArrayObject *)&dummy_fields;
         dummy_fields.descr = new;
 
+        PyArray_CopySwapNFunc *copyswapn =
+                PyDataType_GetArrFuncs(new)->copyswapn;
+        if (copyswapn == NULL) {
+            if (!can_substitute_copyswap(new, src == NULL)) {
+                return;
+            }
+            /* The whole subarray is trivially copyable, or this is a no-op. */
+            _basic_copy(dst, src, descr->elsize);
+            return;
+        }
         num = descr->elsize / subitemsize;
-        PyDataType_GetArrFuncs(new)->copyswapn(dst, subitemsize, src,
-                subitemsize, num, swap, dummy_arr);
+        copyswapn(dst, subitemsize, src,
+                  subitemsize, num, swap, dummy_arr);
         return;
     }
     /* Must be a naive Void type (e.g. a "V8") so simple copy is sufficient. */
@@ -2558,7 +2835,7 @@ count_nonzero_trivial_@name@(npy_intp count, const char *data, npy_int stride)
 /**end repeat**/
 
 NPY_NO_EXPORT npy_intp
-count_nonzero_trivial_dispatcher(npy_intp count, const char* data, npy_intp stride, int dtype_num) { 
+count_nonzero_trivial_dispatcher(npy_intp count, const char* data, npy_intp stride, int dtype_num) {
     switch(dtype_num) {
         /**begin repeat
          *
@@ -2672,8 +2949,8 @@ OBJECT_nonzero (PyObject **ip, PyArrayObject *ap)
 static npy_bool
 VOID_nonzero (char *ip, PyArrayObject *ap)
 {
-    int i;
-    int len;
+    npy_intp i;
+    npy_intp len;
     npy_bool nonz = NPY_FALSE;
 
     if (PyArray_HASFIELDS(ap)) {
@@ -3049,6 +3326,13 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
         /* Set the fields needed by compare or copyswap */
         dummy_struct.descr = new;
 
+        if (PyDataType_GetArrFuncs(new)->compare == NULL) {
+            npy_gil_error(PyExc_TypeError,
+                    "dtype %S does not support comparison",
+                    (PyObject *)new);
+            /* res is 0, so the caller sees equality alongside the error */
+            goto finish;
+        }
         swap = PyArray_ISBYTESWAPPED(dummy);
         nip1 = ip1 + offset;
         nip2 = ip2 + offset;
@@ -3344,7 +3628,7 @@ static int
 {
     npy_intp i;
     int elsize = PyArray_ITEMSIZE(aip);
-    @type@ *mp = (@type@ *)PyArray_malloc(elsize);
+    @type@ *mp = (@type@ *)PyMem_RawMalloc(elsize);
 
     if (mp == NULL) {
         return 0;
@@ -3358,7 +3642,7 @@ static int
             *max_ind = i;
         }
     }
-    PyArray_free(mp);
+    PyMem_RawFree(mp);
     return 0;
 }
 
@@ -3408,7 +3692,7 @@ static int
 {
     npy_intp i;
     int elsize = PyArray_ITEMSIZE(aip);
-    @type@ *mp = (@type@ *)PyArray_malloc(elsize);
+    @type@ *mp = (@type@ *)PyMem_RawMalloc(elsize);
 
     if (mp==NULL) return 0;
     memcpy(mp, ip, elsize);
@@ -3420,7 +3704,7 @@ static int
             *min_ind=i;
         }
     }
-    PyArray_free(mp);
+    PyMem_RawFree(mp);
     return 0;
 }
 
@@ -3652,6 +3936,14 @@ OBJECT_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp 
      * exception and raise a confusing SystemError. See gh-29688.
      */
     if (PyErr_Occurred()) {
+        return;
+    }
+    if (n == 0) {
+        PyObject *zero = PyLong_FromLong(0);
+        if (zero == NULL) {
+            return;
+        }
+        Py_XSETREF(*((PyObject **)op), zero);
         return;
     }
     for (i = 0; i < n; i++, ip1 += is1, ip2 += is2) {
@@ -3956,7 +4248,7 @@ static NpyAuxData *
 _datetime_dtype_metadata_clone(NpyAuxData *data)
 {
     PyArray_DatetimeDTypeMetaData *newdata =
-        (PyArray_DatetimeDTypeMetaData *)PyArray_malloc(
+        (PyArray_DatetimeDTypeMetaData *)PyMem_RawMalloc(
                         sizeof(*newdata));
     if (newdata == NULL) {
         PyErr_NoMemory();
@@ -3977,7 +4269,7 @@ _create_datetime_metadata(NPY_DATETIMEUNIT base, int num)
     PyArray_DatetimeDTypeMetaData *data;
 
     /* Allocate memory for the metadata */
-    data = PyArray_malloc(sizeof(*data));
+    data = PyMem_RawMalloc(sizeof(*data));
     if (data == NULL) {
         PyErr_NoMemory();
         return NULL;
@@ -3985,7 +4277,7 @@ _create_datetime_metadata(NPY_DATETIMEUNIT base, int num)
 
     /* Initialize the base aux data */
     memset(data, 0, sizeof(PyArray_DatetimeDTypeMetaData));
-    data->base.free = (NpyAuxData_FreeFunc *)PyArray_free;
+    data->base.free = (NpyAuxData_FreeFunc *)PyMem_RawFree;
     data->base.clone = _datetime_dtype_metadata_clone;
 
     data->meta.base = base;
@@ -4186,7 +4478,7 @@ NPY_NO_EXPORT _PyArray_LegacyDescr @from@_Descr = {
 
 /* The smallest type number is ?, the largest bounded by 'z'. */
 #define _MAX_LETTER ('z' + 1)
-#define LETTER_TO_NUM(letter) npy_static_cdata._letter_to_num[letter - '?']
+#define LETTER_TO_NUM(letter) _npy_module_state->static_cdata._letter_to_num[letter - '?']
 
 static _PyArray_LegacyDescr *_builtin_descrs[] = {
     &BOOL_Descr,
@@ -4349,8 +4641,8 @@ static int
 }
 /**end repeat**/
 
-/* 
-Keeping Half macros consistent with standard C 
+/*
+Keeping Half macros consistent with standard C
 Reference: https://en.cppreference.com/w/c/types/limits.html
 */
 #define HALF_MAX 31743       /* Bit pattern for 65504.0 */
@@ -4544,7 +4836,11 @@ set_typeinfo(PyObject *dict)
      *         Object, String, Unicode, Void,
      *         Datetime, Timedelta#
      * #scls = PyArrayDescr_Type,
-     *         PyArray_IntAbstractDType*10,
+     *         PyArray_SignedIntegerAbstractDType, PyArray_UnsignedIntegerAbstractDType,
+     *         PyArray_SignedIntegerAbstractDType, PyArray_UnsignedIntegerAbstractDType,
+     *         PyArray_SignedIntegerAbstractDType, PyArray_UnsignedIntegerAbstractDType,
+     *         PyArray_SignedIntegerAbstractDType, PyArray_UnsignedIntegerAbstractDType,
+     *         PyArray_SignedIntegerAbstractDType, PyArray_UnsignedIntegerAbstractDType,
      *         PyArray_FloatAbstractDType*4,
      *         PyArray_ComplexAbstractDType*3,
      *         PyArrayDescr_Type*6 #
@@ -4574,6 +4870,12 @@ set_typeinfo(PyObject *dict)
      * Add sorting array methods for the new types.
      */
     if (register_all_sorts() < 0) {
+        return -1;
+    }
+    /*
+     * Add partitioning array methods for the new types.
+     */
+    if (register_all_partitions() < 0) {
         return -1;
     }
 

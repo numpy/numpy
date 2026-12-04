@@ -17,6 +17,7 @@
 
 
 #include "npy_static_data.h"
+#include "module_state.h"
 #include "common.h"
 #include "dtype_transfer.h"
 #include "dtypemeta.h"
@@ -341,6 +342,11 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
         goto fail;
     }
 
+    /* Empty results cannot wrap an index around a zero-length axis. */
+    if (max_item == 0 && clipmode == NPY_WRAP) {
+        n = 0;
+    }
+
     if (npy_fasttake(
             dest, src, indices_data, n, m, max_item, nelem, chunk,
             clipmode, itemsize, needs_refcounting, src_descr, dst_descr,
@@ -399,8 +405,11 @@ PyArray_PutTo(PyArrayObject *self, PyObject* values0, PyObject *indices0,
         return NULL;
     }
 
-    indices = (PyArrayObject *)PyArray_ContiguousFromAny(indices0,
-                                                         NPY_INTP, 0, 0);
+    indices = (PyArrayObject *)PyArray_FromAny(indices0,
+            PyArray_DescrFromType(NPY_INTP),
+            0, 0,
+            NPY_ARRAY_SAME_KIND_CASTING | NPY_ARRAY_DEFAULT,
+            NULL);
     if (indices == NULL) {
         goto fail;
     }
@@ -895,8 +904,14 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
     char *new_data, *old_data;
     NPY_cast_info cast_info;
     NPY_ARRAYMETHOD_FLAGS flags;
+    NPY_BEGIN_THREADS_DEF;
 
-    repeats = (PyArrayObject *)PyArray_ContiguousFromAny(op, NPY_INTP, 0, 1);
+    repeats = (PyArrayObject *)PyArray_FromAny(op,
+            PyArray_DescrFromType(NPY_INTP),
+            0, 1,
+            NPY_ARRAY_SAME_KIND_CASTING | NPY_ARRAY_DEFAULT,
+            NULL);
+
     if (repeats == NULL) {
         return NULL;
     }
@@ -927,6 +942,16 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         goto fail;
     }
     if (broadcast) {
+        if (counts[0] < 0) {
+            PyErr_SetString(PyExc_ValueError,
+                            "repeats may not contain negative values");
+            goto fail;
+        }
+        if (counts[0] > 0 && n > NPY_MAX_INTP / counts[0]) {
+            PyErr_SetString(PyExc_ValueError,
+                            "total number of repeats is too large");
+            goto fail;
+        }
         total = counts[0] * n;
     }
     else {
@@ -934,6 +959,11 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
             if (counts[j] < 0) {
                 PyErr_SetString(PyExc_ValueError,
                                 "repeats may not contain negative values.");
+                goto fail;
+            }
+            if (total > NPY_MAX_INTP - counts[j]) {
+                PyErr_SetString(PyExc_ValueError,
+                                "total number of repeats is too large");
                 goto fail;
             }
             total += counts[j];
@@ -985,8 +1015,14 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         }
     }
 
-    if (npy_fastrepeat(n_outer, n, nel, chunk, broadcast, counts, new_data,
-                       old_data, elsize, &cast_info, needs_custom_copy) < 0) {
+    if (!needs_custom_copy || !(flags & NPY_METH_REQUIRES_PYAPI)) {
+        NPY_BEGIN_THREADS_THRESHOLDED(PyArray_SIZE(ret));
+    }
+    int status = npy_fastrepeat(
+        n_outer, n, nel, chunk, broadcast, counts, new_data,
+        old_data, elsize, &cast_info, needs_custom_copy);
+    NPY_END_THREADS;
+    if (status < 0) {
         goto fail;
     }
 
@@ -1012,7 +1048,8 @@ PyArray_Choose(PyArrayObject *ip, PyObject *op, PyArrayObject *out,
 {
     PyArrayObject *obj = NULL;
     PyArray_Descr *dtype;
-    int n, elsize;
+    int n;
+    npy_intp elsize;
     npy_intp i;
     char *ret_data;
     PyArrayObject **mps, *ap;
@@ -1037,7 +1074,11 @@ PyArray_Choose(PyArrayObject *ip, PyObject *op, PyArrayObject *out,
             goto fail;
         }
     }
-    ap = (PyArrayObject *)PyArray_FROM_OT((PyObject *)ip, NPY_INTP);
+    ap = (PyArrayObject *)PyArray_FromAny((PyObject *)ip,
+            PyArray_DescrFromType(NPY_INTP),
+            0, 0,
+            NPY_ARRAY_SAME_KIND_CASTING,
+            NULL);
     if (ap == NULL) {
         goto fail;
     }
@@ -1236,9 +1277,9 @@ PyArray_Choose(PyArrayObject *ip, PyObject *op, PyArrayObject *out,
  */
 static int
 _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
+              npy_intp const *kth, npy_intp nkth,
               PyArrayMethod_StridedLoop *strided_loop, PyArrayMethod_Context *context,
-              NpyAuxData *auxdata, NPY_ARRAYMETHOD_FLAGS *method_flags,
-              PyArray_PartitionFunc *part, npy_intp const *kth, npy_intp nkth)
+              NpyAuxData *auxdata, NPY_ARRAYMETHOD_FLAGS *method_flags)
 {
     npy_intp N = PyArray_DIM(op, axis);
     npy_intp elsize = (npy_intp)PyArray_ITEMSIZE(op);
@@ -1359,7 +1400,7 @@ _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
          * sort or part, the unswapping is still done before returning.
          */
 
-        if (part == NULL) {
+        if (kth == NULL) {
             if (strided_loop != NULL) {
                 char *const data[2] = {bufptr, bufptr};
                 npy_intp strides[2] = {elsize, elsize};
@@ -1376,17 +1417,15 @@ _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
             }
         }
         else {
-            npy_intp pivots[NPY_MAX_PIVOT_STACK];
-            npy_intp npiv = 0;
-            npy_intp i;
-            for (i = 0; i < nkth; ++i) {
-                ret = part(bufptr, N, kth[i], pivots, &npiv, nkth, op);
-                if (needs_api && PyErr_Occurred()) {
-                    ret = -1;
-                }
-                if (ret < 0) {
-                    goto fail;
-                }
+            char *const data[3] = {bufptr, (char *)kth, bufptr};
+            npy_intp strides[3] = {elsize, sizeof(npy_intp), elsize};
+            npy_intp dimensions[2] = {N, nkth};
+            ret = strided_loop(context, data, dimensions, strides, auxdata);
+            if (needs_api && PyErr_Occurred()) {
+                ret = -1;
+            }
+            if (ret < 0) {
+                goto fail;
             }
         }
 
@@ -1435,9 +1474,9 @@ fail:
 
 static PyObject*
 _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
+                npy_intp const *kth, npy_intp nkth,
                  PyArrayMethod_StridedLoop *strided_loop, PyArrayMethod_Context *context,
-                 NpyAuxData *auxdata, NPY_ARRAYMETHOD_FLAGS *method_flags,
-                 PyArray_ArgPartitionFunc *argpart, npy_intp const *kth, npy_intp nkth)
+                 NpyAuxData *auxdata, NPY_ARRAYMETHOD_FLAGS *method_flags)
 {
     npy_intp N = PyArray_DIM(op, axis);
     npy_intp elsize = (npy_intp)PyArray_ITEMSIZE(op);
@@ -1580,7 +1619,7 @@ _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
             *iptr++ = i;
         }
 
-        if (argpart == NULL) {
+        if (kth == NULL) {
             if (strided_loop != NULL) {
                 char *const data[2] = {valptr, (char *)idxptr};
                 npy_intp strides[2] = {elsize, sizeof(npy_intp)};
@@ -1598,18 +1637,15 @@ _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
             }
         }
         else {
-            npy_intp pivots[NPY_MAX_PIVOT_STACK];
-            npy_intp npiv = 0;
-
-            for (i = 0; i < nkth; ++i) {
-                ret = argpart(valptr, idxptr, N, kth[i], pivots, &npiv, nkth, op);
-                /* Object comparisons may raise an exception */
-                if (needs_api && PyErr_Occurred()) {
-                    ret = -1;
-                }
-                if (ret < 0) {
-                    goto fail;
-                }
+            char *const data[3] = {valptr, (char *)kth, (char *)idxptr};
+            npy_intp strides[3] = {elsize, sizeof(npy_intp), sizeof(npy_intp)};
+            npy_intp dimensions[2] = {N, nkth};
+            ret = strided_loop(context, data, dimensions, strides, auxdata);
+            if (needs_api && PyErr_Occurred()) {
+                ret = -1;
+            }
+            if (ret < 0) {
+                goto fail;
             }
         }
 
@@ -1637,6 +1673,9 @@ fail:
         PyDataMem_UserFREE(valbuffer, N * elsize, mem_handler);
     }
     PyDataMem_UserFREE(idxbuffer, N * sizeof(npy_intp), mem_handler);
+    if (ret == 0 && PyErr_Occurred()) {
+        ret = -1;
+    }
     if (ret < 0) {
         if (!PyErr_Occurred()) {
             /* Out of memory during sorting or buffer creation */
@@ -1722,11 +1761,17 @@ NPY_NO_EXPORT int
 PyArray_Partition(PyArrayObject *op, PyArrayObject * ktharray, int axis,
                   NPY_SELECTKIND which)
 {
+    PyArrayMethodObject *method = NULL;
+    PyArrayMethod_StridedLoop *strided_loop = NULL;
+    PyArrayMethod_PartitionParameters part_params = {which};
+    PyArrayMethod_Context context = {0};
+    PyArray_Descr *loop_descrs[3];
+    NpyAuxData *auxdata = NULL;
+    NPY_ARRAYMETHOD_FLAGS method_flags = 0;
+
     PyArrayObject *kthrvl;
-    PyArray_PartitionFunc *part;
-    PyArray_SortFunc *sort;
     int n = PyArray_NDIM(op);
-    int ret;
+    int ret = -1;
 
     if (check_and_adjust_axis(&axis, n) < 0) {
         return -1;
@@ -1740,24 +1785,6 @@ PyArray_Partition(PyArrayObject *op, PyArrayObject * ktharray, int axis,
         PyErr_SetString(PyExc_ValueError, "not a valid partition kind");
         return -1;
     }
-    part = get_partition_func(PyArray_TYPE(op), which);
-    if (part == NULL) {
-        /* Use sorting, slower but equivalent */
-        if ((PyDataType_GetArrFuncs(PyArray_DESCR(op))->compare)
-            && !(which & NPY_SELECT_DESCENDING)) { // TODO: descending sorts for partition
-            sort = npy_quicksort;
-        }
-        else if (which & NPY_SELECT_DESCENDING) {
-            PyErr_SetString(PyExc_TypeError,
-                            "type does not support descending partition");
-            return -1;
-        }
-        else {
-            PyErr_SetString(PyExc_TypeError,
-                            "type does not have compare function");
-            return -1;
-        }
-    }
 
     /* Process ktharray even if using sorting to do bounds checking */
     kthrvl = partition_prep_kth_array(ktharray, op, axis);
@@ -1765,11 +1792,52 @@ PyArray_Partition(PyArrayObject *op, PyArrayObject * ktharray, int axis,
         return -1;
     }
 
-    ret = _new_sortlike(op, axis, sort, NULL, NULL, NULL, NULL, part,
-                        PyArray_DATA(kthrvl), PyArray_SIZE(kthrvl));
+    method = NPY_DT_SLOTS(NPY_DTYPE(PyArray_DESCR(op)))->part_meth;
+    if (method == NULL) {
+        /* Use sorting, slower but equivalent */
+        Py_DECREF(kthrvl);
+        return PyArray_Sort(op, axis, (NPY_SORTKIND)which);
+    }
 
+    PyArray_Descr *descr = PyArray_DESCR(op);
+    PyArray_Descr *kdescr = PyArray_DESCR(kthrvl);
+    PyArray_DTypeMeta *dt = NPY_DTYPE(descr);
+    PyArray_DTypeMeta *kdt = NPY_DTYPE(kdescr);
+
+    PyArray_DTypeMeta *dtypes[3] = {dt, kdt, dt};
+    PyArray_Descr *given_descrs[3] = {descr, kdescr, descr};
+    // Partition cannot be a view, so view offset is unused
+    npy_intp view_offset = NPY_MIN_INTP;
+
+    if (method->resolve_descriptors(
+            method, dtypes, given_descrs, loop_descrs, &view_offset) < 0) {
+        goto fail;
+    }
+    context.descriptors = loop_descrs;
+    context.parameters = &part_params;
+    context.method = method;
+
+    // Arrays are always contiguous for partitioning
+    npy_intp strides[3] = {
+        loop_descrs[0]->elsize, loop_descrs[1]->elsize, loop_descrs[2]->elsize};
+
+    if (method->get_strided_loop(
+            &context, 1, 0, strides, &strided_loop, &auxdata, &method_flags) < 0) {
+        goto fail;
+    }
+
+    ret = _new_sortlike(op, axis, NULL, PyArray_DATA(kthrvl), PyArray_SIZE(kthrvl),
+        strided_loop, &context, auxdata, &method_flags);
+
+fail:
     Py_DECREF(kthrvl);
 
+    if (context.descriptors != NULL) {
+        NPY_AUXDATA_FREE(auxdata);
+        Py_DECREF(context.descriptors[0]);
+        Py_DECREF(context.descriptors[1]);
+        Py_DECREF(context.descriptors[2]);
+    }
     return ret;
 }
 
@@ -1781,10 +1849,17 @@ NPY_NO_EXPORT PyObject *
 PyArray_ArgPartition(PyArrayObject *op, PyArrayObject *ktharray, int axis,
                      NPY_SELECTKIND which)
 {
+    PyArrayMethodObject *method = NULL;
+    PyArrayMethod_StridedLoop *strided_loop = NULL;
+    PyArrayMethod_PartitionParameters part_params = {which};
+    PyArrayMethod_Context context = {0};
+    PyArray_Descr *loop_descrs[3];
+    NpyAuxData *auxdata = NULL;
+    NPY_ARRAYMETHOD_FLAGS method_flags = 0;
+
     PyArrayObject *op2, *kthrvl;
-    PyArray_ArgPartitionFunc *argpart;
-    PyArray_ArgSortFunc *argsort;
-    PyObject *ret;
+    PyArray_Descr *odescr = NULL;
+    PyObject *ret = NULL;
 
     /*
      * As a C-exported function, enum NPY_SELECTKIND loses its enum property
@@ -1794,25 +1869,6 @@ PyArray_ArgPartition(PyArrayObject *op, PyArrayObject *ktharray, int axis,
         PyErr_SetString(PyExc_ValueError,
                         "not a valid partition kind");
         return NULL;
-    }
-
-    argpart = get_argpartition_func(PyArray_TYPE(op), which);
-    if (argpart == NULL) {
-        /* Use sorting, slower but equivalent */
-        if ((PyDataType_GetArrFuncs(PyArray_DESCR(op))->compare) &&
-            !(which & NPY_SELECT_DESCENDING)) { // TODO: descending sorts for partition
-            argsort = npy_aquicksort;
-        }
-        else if (which & NPY_SELECT_DESCENDING) {
-            PyErr_SetString(PyExc_TypeError,
-                            "type does not support descending partition");
-            return NULL;
-        }
-        else {
-            PyErr_SetString(PyExc_TypeError,
-                            "type does not have compare function");
-            return NULL;
-        }
     }
 
     op2 = (PyArrayObject *)PyArray_CheckAxis(op, &axis, 0);
@@ -1827,12 +1883,63 @@ PyArray_ArgPartition(PyArrayObject *op, PyArrayObject *ktharray, int axis,
         return NULL;
     }
 
-    ret = _new_argsortlike(op2, axis, argsort, NULL, NULL, NULL, NULL, argpart,
-                           PyArray_DATA(kthrvl), PyArray_SIZE(kthrvl));
+    method = NPY_DT_SLOTS(NPY_DTYPE(PyArray_DESCR(op2)))->argpart_meth;
+    if (method == NULL) {
+        /* Use sorting, slower but equivalent */
+        Py_DECREF(kthrvl);
+        ret = PyArray_ArgSort(op2, axis, (NPY_SORTKIND)which);
+        Py_DECREF(op2);
+        return ret;
+    }
 
+    PyArray_Descr *descr = PyArray_DESCR(op2);
+    PyArray_Descr *kdescr = PyArray_DESCR(kthrvl);
+    odescr = PyArray_DescrFromType(NPY_INTP);
+    if (odescr == NULL) {
+        Py_DECREF(kthrvl);
+        Py_DECREF(op2);
+        return NULL;
+    }
+    PyArray_DTypeMeta *dt = NPY_DTYPE(descr);
+    PyArray_DTypeMeta *kdt = NPY_DTYPE(kdescr);
+    PyArray_DTypeMeta *odt = NPY_DTYPE(odescr);
+
+    PyArray_DTypeMeta *dtypes[3] = { dt, kdt, odt };
+    PyArray_Descr *given_descrs[3] = { descr, kdescr, odescr };
+    // Partition cannot be a view, so view offset is unused
+    npy_intp view_offset = NPY_MIN_INTP;
+
+    if (method->resolve_descriptors(
+            method, dtypes, given_descrs, loop_descrs, &view_offset) < 0) {
+        goto fail;
+    }
+    context.descriptors = loop_descrs;
+    context.parameters = &part_params;
+    context.method = method;
+
+    // Arrays are always contiguous for partitioning
+    npy_intp strides[3] = {
+        loop_descrs[0]->elsize, loop_descrs[1]->elsize, loop_descrs[2]->elsize};
+
+    if (method->get_strided_loop(
+            &context, 1, 0, strides, &strided_loop, &auxdata, &method_flags) < 0) {
+        goto fail;
+    }
+
+    ret = _new_argsortlike(op2, axis, NULL, PyArray_DATA(kthrvl), PyArray_SIZE(kthrvl),
+        strided_loop, &context, auxdata, &method_flags);
+
+fail:
     Py_DECREF(kthrvl);
     Py_DECREF(op2);
+    Py_XDECREF(odescr);
 
+    if (context.descriptors != NULL) {
+        NPY_AUXDATA_FREE(auxdata);
+        Py_DECREF(context.descriptors[0]);
+        Py_DECREF(context.descriptors[1]);
+        Py_DECREF(context.descriptors[2]);
+    }
     return ret;
 }
 
@@ -1856,8 +1963,8 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
     npy_intp astride, rstride, *iptr;
     int nd;
     int needcopy = 0;
-    int elsize;
-    int maxelsize;
+    npy_intp elsize;
+    npy_intp maxelsize;
     int object = 0;
     PyArray_ArgSortFunc *argsort;
     NPY_BEGIN_THREADS_DEF;
@@ -1868,13 +1975,13 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
                 "need sequence of keys with len > 0 in lexsort");
         return NULL;
     }
-    mps = (PyArrayObject **) PyArray_malloc(n * sizeof(PyArrayObject *));
+    mps = (PyArrayObject **) PyMem_RawMalloc(n * sizeof(PyArrayObject *));
     if (mps == NULL) {
         return PyErr_NoMemory();
     }
-    its = (PyArrayIterObject **) PyArray_malloc(n * sizeof(PyArrayIterObject *));
+    its = (PyArrayIterObject **) PyMem_RawMalloc(n * sizeof(PyArrayIterObject *));
     if (its == NULL) {
-        PyArray_free(mps);
+        PyMem_RawFree(mps);
         return PyErr_NoMemory();
     }
     for (i = 0; i < n; i++) {
@@ -2029,8 +2136,7 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
                     _strided_byte_swap(valbuffer, (npy_intp) elsize, N, elsize);
                 }
                 rcode = argsort(valbuffer, (npy_intp *)indbuffer, N, mps[j]);
-                if (rcode < 0 || (PyDataType_REFCHK(PyArray_DESCR(mps[j]))
-                            && PyErr_Occurred())) {
+                if (rcode < 0 || (object && PyErr_Occurred())) {
                     PyDataMem_FREE(valbuffer);
                     PyDataMem_FREE(indbuffer);
                     PyMem_RawFree(swaps);
@@ -2071,6 +2177,9 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
 
     if (!object) {
         NPY_END_THREADS;
+        if (PyErr_Occurred()) {
+            goto fail;
+        }
     }
 
  finish:
@@ -2079,8 +2188,8 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
         Py_XDECREF(its[i]);
     }
     Py_XDECREF(rit);
-    PyArray_free(mps);
-    PyArray_free(its);
+    PyMem_RawFree(mps);
+    PyMem_RawFree(its);
     return (PyObject *)ret;
 
  fail:
@@ -2095,8 +2204,8 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
         Py_XDECREF(mps[i]);
         Py_XDECREF(its[i]);
     }
-    PyArray_free(mps);
-    PyArray_free(its);
+    PyMem_RawFree(mps);
+    PyMem_RawFree(its);
     return NULL;
 }
 
@@ -2221,7 +2330,8 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
         /* convert to known integer size */
         sorter = (PyArrayObject *)PyArray_FromArray(ap3,
                                     PyArray_DescrFromType(NPY_INTP),
-                                    NPY_ARRAY_ALIGNED | NPY_ARRAY_NOTSWAPPED);
+                                    NPY_ARRAY_ALIGNED | NPY_ARRAY_NOTSWAPPED |
+                                    NPY_ARRAY_SAME_KIND_CASTING);
         if (sorter == NULL) {
             PyErr_SetString(PyExc_ValueError,
                         "could not parse sorter argument");
@@ -2294,6 +2404,9 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
         PyErr_SetString(PyExc_ValueError, "Sorter index out of range.");
         goto fail;
     }
+    if (PyErr_Occurred()) {
+        goto fail;
+    }
     if (ap3 != NULL) {
         Py_DECREF(ap3);
         Py_DECREF(sorter);
@@ -2341,10 +2454,11 @@ PyArray_Diagonal(PyArrayObject *self, int offset, int axis1, int axis2)
     }
 
     /* Handle negative axes with standard Python indexing rules */
-    if (check_and_adjust_axis_msg(&axis1, ndim, npy_interned_str.axis1) < 0) {
+    npy_interned_str_struct *interned_str = &_npy_module_state->interned_str;
+    if (check_and_adjust_axis_msg(&axis1, ndim, interned_str->axis1) < 0) {
         return NULL;
     }
-    if (check_and_adjust_axis_msg(&axis2, ndim, npy_interned_str.axis2) < 0) {
+    if (check_and_adjust_axis_msg(&axis2, ndim, interned_str->axis2) < 0) {
         return NULL;
     }
     if (axis1 == axis2) {
@@ -3255,8 +3369,6 @@ PyArray_Sort(PyArrayObject *op, int axis, NPY_SORTKIND flags)
 
         if (sort_method->resolve_descriptors(
             sort_method, dtypes, given_descrs, loop_descrs, &view_offset) < 0) {
-            PyErr_SetString(PyExc_RuntimeError,
-                            "unable to resolve descriptors for sort");
             return -1;
         }
         context.descriptors = loop_descrs;
@@ -3311,8 +3423,8 @@ PyArray_Sort(PyArrayObject *op, int axis, NPY_SORTKIND flags)
         }
     }
 
-    ret = _new_sortlike(op, axis, sort, strided_loop,
-                        &context, auxdata, &method_flags, NULL, NULL, 0);
+    ret = _new_sortlike(op, axis, sort, NULL, 0,
+                        strided_loop, &context, auxdata, &method_flags);
 
 fail:
     if (sort_method != NULL) {
@@ -3364,8 +3476,6 @@ PyArray_ArgSort(PyArrayObject *op, int axis, NPY_SORTKIND flags)
             argsort_method, dtypes, given_descrs, loop_descrs, &view_offset);
         Py_DECREF(odescr);
         if (resolve_ret < 0) {
-            PyErr_SetString(PyExc_RuntimeError,
-                            "unable to resolve descriptors for argsort");
             return NULL;
         }
         context.descriptors = loop_descrs;
@@ -3426,8 +3536,8 @@ PyArray_ArgSort(PyArrayObject *op, int axis, NPY_SORTKIND flags)
         goto fail;
     }
 
-    ret = _new_argsortlike(op2, axis, argsort, strided_loop,
-                           &context, auxdata, &method_flags, NULL, NULL, 0);
+    ret = _new_argsortlike(op2, axis, argsort, NULL, 0,
+                           strided_loop, &context, auxdata, &method_flags);
     Py_DECREF(op2);
 
 fail:

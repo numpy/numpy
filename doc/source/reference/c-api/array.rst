@@ -16,6 +16,13 @@ Array API
    pair: ndarray; C-API
    pair: C-API; array
 
+.. note::
+
+   Unless stated otherwise, the functions and macros on this page are made
+   available by including ``numpy/arrayobject.h``. See
+   :ref:`including-the-c-api` for which headers to include and how to
+   import the API with ``import_array()`` before using it.
+
 
 Array structure and data access
 -------------------------------
@@ -503,6 +510,13 @@ From other objects
     array but it needs to be of a specific *newtype* (including
     byte-order) or has certain *requirements*.
 
+    If *newtype* is an unsized flexible descriptor, the result takes the
+    itemsize of *op* without inspecting its values. :c:func:`PyArray_FromAny`
+    and :c:func:`PyArray_CastToType` instead adapt an unsized descriptor to the
+    values of *op*, so converting a ``NPY_VSTRING`` or ``NPY_OBJECT`` array to
+    ``NPY_STRING`` or ``NPY_UNICODE`` infers the width of the output by finding
+    the length of the longest input string.
+
 .. c:function:: PyObject* PyArray_FromStructInterface(PyObject* op)
 
     Returns an ndarray object from a Python object that exposes the
@@ -522,8 +536,8 @@ From other objects
 
     Return an ndarray object from a Python object that exposes the
     :obj:`~numpy.class.__array__` method. The third-party implementations of
-    :obj:`~numpy.class.__array__` must take ``dtype`` and ``copy`` keyword
-    arguments. ``context`` is unused.
+    :obj:`~numpy.class.__array__` must accept ``dtype`` positionally and
+    ``copy`` as a keyword argument. ``context`` is unused.
 
 .. c:function:: PyObject* PyArray_ContiguousFromAny( \
         PyObject* op, int typenum, int min_depth, int max_depth)
@@ -1815,7 +1829,22 @@ the functions that must be implemented for each slot.
    Sets the loop to use for an operation at runtime. The *context* is the
    runtime context for the operation. *aligned* indicates whether the data
    access for the loop is aligned (1) or unaligned (0). *move_references*
-   indicates whether embedded references in the data should be copied. *strides*
+   is only set for casts. A cast normally leaves its input untouched. If
+   *move_references* is nonzero, the cast is a move instead of a copy: NumPy
+   does not clean up the input after a successful cast, so once the loop has
+   converted an input element it must release whatever the element owns, for
+   example by decrementing the reference count of an object or freeing a
+   heap-allocated buffer, or transfer it to the output. The loop must leave
+   each converted element safe to clear again, for example by zeroing it,
+   because NumPy reuses its temporary buffers and clears the whole input if
+   the loop fails. NumPy sets it when the input is one of its own
+   temporary buffers, such as the buffer a ufunc computes its results into
+   when the output array has a different dtype, or the intermediate buffer
+   of a cast that takes more than one step. When ``NPY_METH_get_loop`` is
+   not defined, NumPy handles this itself: it runs the
+   ``NPY_METH_strided_loop`` or ``NPY_METH_unaligned_strided_loop`` and then
+   clears the input elements with the ``NPY_DT_get_clear_loop`` of the input
+   DType. *strides*
    are the strides for the input array, *out_loop* is a pointer that must be
    filled in with a pointer to the loop implementation. *out_transferdata* can
    be optionally filled in to allow passing in extra user-defined context to an
@@ -1850,6 +1879,99 @@ the functions that must be implemented for each slot.
    initial value being successfully filled. Errors must not be given when no
    initial value is correct, since NumPy may call this even when it is not
    strictly necessary to do so.
+
+.. c:type:: int (PyArrayMethod_GetMultiReductionInitials)( \
+        PyArrayMethod_Context *context, npy_bool reduction_is_empty, \
+        void **initials)
+
+   Multi-output version of :c:type:`PyArrayMethod_GetReductionInitial`, used to
+   query the per-output initial values for a reduction. It behaves the same as
+   :c:type:`PyArrayMethod_GetReductionInitial`, except that *initials*
+   is an array of ``nout`` pointers, one per reduction output, each pointing
+   to the buffer to fill. The *reduction_is_empty* argument and the -1, 0, or 1
+   return value have the same meaning as :c:type:`PyArrayMethod_GetReductionInitial`.
+   A return of 1 indicates every initial value has been successfully initialized
+   with valid data.
+
+.. c:macro:: NPY_METH_get_reduction_loop
+
+   .. versionadded:: 2.6
+
+   Registers a dedicated loop for use by the reduce-like methods
+   (:meth:`~numpy.ufunc.reduce`,
+   :meth:`~numpy.ufunc.reduceat`,
+   :meth:`~numpy.ufunc.accumulate`),
+   implemented as a :c:type:`PyArrayMethod_GetLoop` function (the same
+   typedef used for ``NPY_METH_get_loop``). This is required to reduce
+   ufuncs with more than one output, since the "forward" elementwise loop of
+   such a ufunc cannot be used as a reduction loop the way a single-output loop
+   can (by pointing the output and the first input at the same memory, so that
+   the loop accumulates in place). Instead, the returned
+   :c:type:`PyArrayMethod_StridedLoop` must implement the reduction
+   directly, with an ``(nout + 1)``-in/``nout``-out signature: it takes the
+   current per-output accumulators followed by one streamed input element,
+   and writes the updated accumulators. That is, for a ufunc whose forward
+   loop has ``nout`` outputs, the *data*, *strides*, and descriptor arrays
+   passed to the reduction loop are laid out as::
+
+       [acc_0, ..., acc_{nout-1}, x, out_0, ..., out_{nout-1}]
+
+   where ``x`` is the streamed element being reduced in. For
+   :meth:`~numpy.ufunc.reduce` and :meth:`~numpy.ufunc.reduceat`, each
+   ``out_i`` points at the same memory as the matching ``acc_i`` (and
+   both typically have a stride of 0). For
+   :meth:`~numpy.ufunc.accumulate` it does not, see below.
+
+   The *strides* argument passed to ``NPY_METH_get_reduction_loop`` itself at
+   setup time uses this same layout, so that ``strides[i]`` describes the
+   ``i``-th operand of the loop being requested. ``strides[nout]`` is the
+   stride of the streamed input, and each ``strides[nout + 1 + i]`` repeats
+   ``strides[i]``. The accumulator strides are normally 0, since the
+   reduction accumulates in place. For :meth:`~numpy.ufunc.accumulate`,
+   ``out_i`` instead points at the next element of the same output, and
+   ``acc_i`` and ``out_i`` both use the output's stride, so a loop may only
+   accumulate in place when ``data[i] == data[nout + 1 + i]``. When a
+   ``where=`` mask is used (only possible with :meth:`~numpy.ufunc.reduce`),
+   one further entry at ``strides[2 * nout + 1]`` holds the mask stride.
+
+   If ``NPY_METH_get_reduction_loop`` is not set, these methods fall back
+   to ``NPY_METH_get_loop``/``NPY_METH_strided_loop``, which only works for
+   the typical two-input/one-output case. Calling any of them on a ufunc with
+   more than one output whose resolved ArrayMethod does not register a
+   reduction loop raises a :exc:`TypeError`. See
+   :ref:`c-api.reduction-loop-tutorial` for a worked example.
+
+   Note that this slot only lifts the restriction on how many outputs a
+   ufunc may have. It does not change how many inputs a ufunc may have:
+   :meth:`~numpy.ufunc.reduce` (as well as :meth:`~numpy.ufunc.accumulate`
+   and :meth:`~numpy.ufunc.reduceat`) still only works on ufuncs that take
+   exactly two inputs, whether or not a reduction loop is registered.
+   Calling any of these methods on a ufunc with a number of inputs other
+   than two raises a :exc:`ValueError`.
+
+.. c:macro:: NPY_METH_get_multi_reduction_initials
+
+   .. versionadded:: 2.6
+
+   Registers the per-output reduction identity/initial values, implemented as
+   a :c:type:`PyArrayMethod_GetMultiReductionInitials` function. It is the
+   multi-output version of :c:macro:`NPY_METH_get_reduction_initial` and fills
+   one initial value per reduction output instead of a single one.
+   :meth:`~numpy.ufunc.reduce` uses it to seed the accumulators (it is
+   required when the reduction is empty or when a ``where=`` mask is given),
+   for a ufunc whose loop also registers a
+   :c:macro:`NPY_METH_get_reduction_loop`. See
+   :c:type:`PyArrayMethod_GetMultiReductionInitials` for the signature.
+   :meth:`~numpy.ufunc.reduceat` and :meth:`~numpy.ufunc.accumulate` do not
+   use them and seed with the first element instead.
+
+   A method may register at most one of
+   :c:macro:`NPY_METH_get_reduction_initial` and
+   ``NPY_METH_get_multi_reduction_initials``. The latter supports single-output
+   reductions too. For a ufunc with more than one output it must be paired with
+   a :c:macro:`NPY_METH_get_reduction_loop`, otherwise
+   :meth:`~numpy.ufunc.reduce` is unreachable and the identity would never be
+   used. See :ref:`c-api.reduction-loop-tutorial` for a worked example.
 
 Flags
 ~~~~~
@@ -2041,8 +2163,8 @@ with the rest of the ArrayMethod API.
 
 .. c:type:: int (PyArrayMethod_TranslateGivenDescriptors)( \
                     int nin, int nout, \
-                    PyArray_DTypeMeta *wrapped_dtypes[], \
-                    PyArray_Descr *given_descrs[], \
+                    PyArray_DTypeMeta *const wrapped_dtypes[], \
+                    PyArray_Descr *const given_descrs[], \
                     PyArray_Descr *new_descrs[]);
 
     The function to convert the given descriptors (passed in to
@@ -2060,8 +2182,9 @@ with the rest of the ArrayMethod API.
     unit from the input unit.
 
 .. c:type:: int (PyArrayMethod_TranslateLoopDescriptors)( \
-                    int nin, int nout, PyArray_DTypeMeta *new_dtypes[], \
-                    PyArray_Descr *given_descrs[], \
+                    int nin, int nout, \
+                    PyArray_DTypeMeta *const new_dtypes[], \
+                    PyArray_Descr *const given_descrs[], \
                     PyArray_Descr *original_descrs[], \
                     PyArray_Descr *loop_descrs[]);
 
@@ -2108,8 +2231,8 @@ code:
 
     static int
     translate_given_descrs(int nin, int nout,
-                           PyArray_DTypeMeta *NPY_UNUSED(wrapped_dtypes[]),
-                           PyArray_Descr *given_descrs[],
+                           PyArray_DTypeMeta *const NPY_UNUSED(wrapped_dtypes[]),
+                           PyArray_Descr *const given_descrs[],
                            PyArray_Descr *new_descrs[])
     {
         for (int i = 0; i < nin + nout; i++) {
@@ -2125,8 +2248,8 @@ code:
 
     static int
     translate_loop_descrs(int nin, int NPY_UNUSED(nout),
-                          PyArray_DTypeMeta *NPY_UNUSED(new_dtypes[]),
-                          PyArray_Descr *given_descrs[],
+                          PyArray_DTypeMeta *const NPY_UNUSED(new_dtypes[]),
+                          PyArray_Descr *const given_descrs[],
                           PyArray_Descr *original_descrs[],
                           PyArray_Descr *loop_descrs[])
     {
@@ -2167,6 +2290,40 @@ and not set any of the other loop slots.
 
         The flags passed to the sort operation. This is a bitwise OR of
         ``NPY_SORTKIND`` values indicating the kind of sort to perform.
+
+These specs can be registered using :c:func:`PyUFunc_AddLoopsFromSpecs`
+along with other ufunc loops.
+
+Partitioning and Argpartitioning
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Similarly to sorting and argsorting, partitioning and argpartitioning methods
+can be registered using the ArrayMethod API. This is done by adding an
+ArrayMethod spec with the name ``"partition"`` or ``"argpartition"`` respectively.
+The spec must have ``nin=2`` and ``nout=1`` for both partition and argpartition,
+where the first input ``data[0]`` is the array to partition and the second input
+``data[1]`` is the kth array of indices to partition by. Partitioning is
+inplace, hence we enforce that ``data[0] == data[2]``. ``data[1]`` is always
+a contiguous array of type ``NPY_INTP`` that contains the partition indices.
+If multiple partition indices are given, the array is partitioned for each
+index. Argpartitioning returns a new array of indices, so the output must be of
+``NPY_INTP`` type.
+
+The ``context`` passed to the loop contains the ``parameters`` field which
+for these operations is a ``PyArrayMethod_PartitionParameters *`` struct. This
+struct contains a ``flags`` field which is a bitwise OR of ``NPY_SELECTKIND``
+values indicating the kind of partition to perform (that is, whether it is a
+descending partition). If the strided loop depends on the flags, a good way
+to deal with this is to define :c:macro:`NPY_METH_get_loop`, and not set any
+of the other loop slots. For the loop, ``dimensions[0]`` is the number of
+elements to partition, and ``dimensions[1]`` is the number of partition indices.
+
+.. c:struct:: PyArrayMethod_PartitionParameters
+
+    .. c:member:: NPY_SELECTKIND flags
+
+        The flags passed to the partition operation. This is a bitwise OR of
+        ``NPY_SELECTKIND`` values indicating the kind of partition to perform.
 
 These specs can be registered using :c:func:`PyUFunc_AddLoopsFromSpecs`
 along with other ufunc loops.
@@ -2803,18 +2960,26 @@ Array Functions
     Compute a product-sum over the last dimensions of *obj1* and
     *obj2*. Neither array is conjugated.
 
-.. c:function:: PyObject* PyArray_MatrixProduct(PyObject* obj1, PyObject* obj)
+.. c:function:: PyObject* PyArray_MatrixProduct(PyObject* obj1, PyObject* obj2)
 
     Compute a product-sum over the last dimension of *obj1* and the
     second-to-last dimension of *obj2*. For 2-d arrays this is a
     matrix-product. Neither array is conjugated.
 
+    .. deprecated:: 2.6
+        Passing *obj1* with 2 or more dimensions and *obj2* with more than
+        2 dimensions is deprecated and will eventually raise an error.
+
 .. c:function:: PyObject* PyArray_MatrixProduct2( \
-        PyObject* obj1, PyObject* obj, PyArrayObject* out)
+        PyObject* obj1, PyObject* obj2, PyArrayObject* out)
 
     Same as PyArray_MatrixProduct, but store the result in *out*.  The
     output array must have the correct shape, type, and be
     C-contiguous, or an exception is raised.
+
+    .. deprecated:: 2.6
+        Passing *obj1* with 2 or more dimensions and *obj2* with more than
+        2 dimensions is deprecated and will eventually raise an error.
 
 .. c:function:: PyArrayObject* PyArray_EinsteinSum( \
         char* subscripts, npy_intp nop, PyArrayObject** op_in, \
@@ -2938,12 +3103,12 @@ an element copier function as a primitive.
         eldoubler_aux_data *d = (eldoubler_aux_data *)data;
         /* Free the memory owned by this auxdata */
         NPY_AUXDATA_FREE(d->funcdata);
-        PyArray_free(d);
+        PyMem_RawFree(d);
     }
 
     NpyAuxData *clone_element_doubler_aux_data(NpyAuxData *data)
     {
-        eldoubler_aux_data *ret = PyArray_malloc(sizeof(eldoubler_aux_data));
+        eldoubler_aux_data *ret = PyMem_RawMalloc(sizeof(eldoubler_aux_data));
         if (ret == NULL) {
             return NULL;
         }
@@ -2954,7 +3119,7 @@ an element copier function as a primitive.
         /* Fix up the owned auxdata so we have our own copy */
         ret->funcdata = NPY_AUXDATA_CLONE(ret->funcdata);
         if (ret->funcdata == NULL) {
-            PyArray_free(ret);
+            PyMem_RawFree(ret);
             return NULL;
         }
 
@@ -2965,7 +3130,7 @@ an element copier function as a primitive.
                                 ElementCopier_Func *func,
                                 NpyAuxData *funcdata)
     {
-        eldoubler_aux_data *ret = PyArray_malloc(sizeof(eldoubler_aux_data));
+        eldoubler_aux_data *ret = PyMem_RawMalloc(sizeof(eldoubler_aux_data));
         if (ret == NULL) {
             PyErr_NoMemory();
             return NULL;
@@ -4105,7 +4270,7 @@ which uses the NumPy API must import NumPy using one of the functions
 ``PyArray_ImportNumPyAPI()`` or ``import_array()``.
 In some places, functionality which requires ``import_array()`` is not
 needed, because you only need type definitions.  In this case, it is
-sufficient to include ``numpy/ndarratypes.h``.
+sufficient to include ``numpy/ndarraytypes.h``.
 
 For the typical Python project, multiple C or C++ files will be compiled into
 a single shared object (the Python C-module) and ``PyArray_ImportNumPyAPI()``
@@ -4301,40 +4466,33 @@ the C-API is needed then some additional steps must be taken.
 Checking the API Version
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Because python extensions are not used in the same way as usual libraries on
-most platforms, some errors cannot be automatically detected at build time or
-even runtime. For example, if you build an extension using a function available
-only for numpy >= 1.3.0, and you import the extension later with numpy 1.2, you
-will not get an import error (but almost certainly a segmentation fault when
-calling the function). That's why several functions are provided to check for
-numpy versions. The macros :c:data:`NPY_VERSION`  and
-:c:data:`NPY_FEATURE_VERSION` corresponds to the numpy version used to build the
-extension, whereas the versions returned by the functions
-:c:func:`PyArray_GetNDArrayCVersion` and :c:func:`PyArray_GetNDArrayCFeatureVersion`
-corresponds to the runtime numpy's version.
+The following definitions allow checking the NumPy compile time version,
+enabled C-API feature version and runtime version.
 
-The rules for ABI and API compatibilities can be summarized as follows:
+ABI and C-API compatibility are automatically checked when calling
+:c:func:`PyArray_ImportNumPyAPI` or :c:func:`import_array` and an error
+will be raised when these are incompatible with the NumPy runtime.
+User code should generally **not** check these manually.
 
-* Whenever :c:data:`NPY_VERSION` != ``PyArray_GetNDArrayCVersion()``, the
-  extension has to be recompiled (ABI incompatibility).
-* :c:data:`NPY_VERSION` == ``PyArray_GetNDArrayCVersion()`` and
-  :c:data:`NPY_FEATURE_VERSION` <= ``PyArray_GetNDArrayCFeatureVersion()`` means
-  backward compatible changes.
-
-ABI incompatibility is automatically detected in every numpy's version. API
-incompatibility detection was added in numpy 1.4.0. If you want to supported
-many different numpy versions with one extension binary, you have to build your
-extension with the lowest :c:data:`NPY_FEATURE_VERSION` as possible.
+For details about NumPy C-API compatibility see
+:ref:`for-downstream-package-authors`.
 
 .. c:macro:: NPY_VERSION
 
-    The current version of the ndarray object (check to see if this
-    variable is defined to guarantee the ``numpy/arrayobject.h`` header is
-    being used).
+    The ABI version of the NumPy headers at compile time.
 
 .. c:macro:: NPY_FEATURE_VERSION
 
-    The current version of the C-API.
+    The version of the NumPy C-API the compilation targets.
+    Setting ``NPY_TARGET_VERSION`` may modify this value to make newer
+    NumPy API features available or, in principle, to be compatible with
+    older NumPy versions.
+
+.. c:macro:: PyArray_RUNTIME_VERSION
+
+    After the C-API has been imported ``PyArray_RUNTIME_VERSION`` is set to
+    the current runtime C-API version. ``PyArray_RUNTIME_VERSION`` is
+    mainly used when necessary to support both old and new NumPy versions.
 
 .. c:function:: unsigned int PyArray_GetNDArrayCVersion(void)
 
@@ -4378,12 +4536,15 @@ Memory management
 
 .. c:function:: void* PyArray_realloc(npy_intp* ptr, size_t nbytes)
 
-    These macros use different memory allocators, depending on the
-    constant :c:data:`NPY_USE_PYMEM`. The system malloc is used when
-    :c:data:`NPY_USE_PYMEM` is 0, if :c:data:`NPY_USE_PYMEM` is 1, then
-    the Python memory allocator is used.
+    These macros are aliases for ``PyMem_RawMalloc``, ``PyMem_RawFree``, and
+    ``PyMem_RawRealloc``. They exist to maintain backward compatibility for code
+    written against older versions of NumPy's C API. For new code, we recommend
+    using the `CPython Raw Memory Interface
+    <https://docs.python.org/3/c-api/memory.html#raw-memory-interface>`_.
 
-    .. c:macro:: NPY_USE_PYMEM
+.. c:macro:: NPY_USE_PYMEM
+
+   Always defined to be ``1`` and present in the API for backward compatibility.
 
 .. c:function:: int PyArray_ResolveWritebackIfCopy(PyArrayObject* obj)
 

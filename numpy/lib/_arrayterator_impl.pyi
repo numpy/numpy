@@ -2,8 +2,7 @@
 
 from collections.abc import Generator
 from types import EllipsisType
-from typing import Any, Final, overload
-from typing_extensions import TypeVar
+from typing import Any, Final, TypeVar, overload
 
 import numpy as np
 from numpy._typing import _AnyShape, _Shape
@@ -29,7 +28,7 @@ class Arrayterator(np.ndarray[_ShapeT_co, _DTypeT_co]):
 
     @property  # type: ignore[misc]
     def shape(self) -> _ShapeT_co: ...  # pyrefly: ignore[bad-override]
-    @property
+    @property  # type:ignore[misc]
     def flat[ScalarT: np.generic](self: Arrayterator[Any, np.dtype[ScalarT]]) -> Generator[ScalarT]: ...  # type: ignore[override]
 
     #

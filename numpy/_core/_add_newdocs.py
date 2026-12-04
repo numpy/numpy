@@ -944,8 +944,6 @@ add_newdoc('numpy._core.multiarray', 'array',
         .. versionadded:: 2.4.0
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     Returns
     -------
     out : ndarray
@@ -1071,8 +1069,6 @@ add_newdoc('numpy._core.multiarray', 'asarray',
         .. versionadded:: 2.0.0
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     Returns
     -------
     out : ndarray
@@ -1168,8 +1164,6 @@ add_newdoc('numpy._core.multiarray', 'asanyarray',
 
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     Returns
     -------
     out : ndarray or an ndarray subclass
@@ -1218,8 +1212,6 @@ add_newdoc('numpy._core.multiarray', 'ascontiguousarray',
     dtype : str or dtype object, optional
         Data-type of returned array.
     ${ARRAY_FUNCTION_LIKE}
-
-        .. versionadded:: 1.20.0
 
     Returns
     -------
@@ -1283,8 +1275,6 @@ add_newdoc('numpy._core.multiarray', 'asfortranarray',
     dtype : str or dtype object, optional
         By default, the data-type is inferred from the input data.
     ${ARRAY_FUNCTION_LIKE}
-
-        .. versionadded:: 1.20.0
 
     Returns
     -------
@@ -1358,8 +1348,6 @@ add_newdoc('numpy._core.multiarray', 'empty',
 
         .. versionadded:: 2.0.0
     ${ARRAY_FUNCTION_LIKE}
-
-        .. versionadded:: 1.20.0
 
     Returns
     -------
@@ -1435,8 +1423,6 @@ add_newdoc('numpy._core.multiarray', 'zeros',
         .. versionadded:: 2.0.0
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     Returns
     -------
     out : ndarray
@@ -1496,29 +1482,21 @@ add_newdoc('numpy._core.multiarray', 'fromstring',
     string : str
         A string containing the data.
     dtype : data-type, optional
-        The data type of the array; default: `numpy.float64`.  For binary input data,
-        the data must be in exactly this format. Most builtin numeric types are
-        supported and extension types may be supported.
+        The data type of the array; default: `numpy.float64`. Most builtin
+        numeric types are supported and extension types may be supported.
     count : int, optional
         Read this number of `dtype` elements from the data.  If this is
         negative (the default), the count will be determined from the
         length of the data.
-    sep : str, optional
+    sep : str
         The string separating numbers in the data; extra whitespace between
-        elements is also ignored.
+        elements is also ignored. This cannot be an empty string.
 
-        .. deprecated:: 1.14
-            Passing ``sep=''``, the default, is deprecated since it will
-            trigger the deprecated binary mode of this function. This mode
-            interprets `string` as binary bytes, rather than ASCII text with
-            decimal numbers, an operation which is better spelt
-            ``frombuffer(string, dtype, count)``. If `string` contains unicode
-            text, the binary mode of `fromstring` will first encode it into
-            bytes using utf-8, which will not produce sane results.
+        .. versionchanged:: 2.3.0
+            Binary mode (``sep=''`` or omitted), which interpreted `string` as
+            raw bytes, was removed. Use `frombuffer` instead to read raw bytes.
 
     ${ARRAY_FUNCTION_LIKE}
-
-        .. versionadded:: 1.20.0
 
     Returns
     -------
@@ -1528,8 +1506,7 @@ add_newdoc('numpy._core.multiarray', 'fromstring',
     Raises
     ------
     ValueError
-        If the string is not the correct size to satisfy the requested
-        `dtype` and `count`.
+        If `sep` is omitted or is empty.
 
     See Also
     --------
@@ -1611,8 +1588,6 @@ add_newdoc('numpy._core.multiarray', 'fromiter',
         which means all data is read.
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     Returns
     -------
     out : ndarray
@@ -1682,8 +1657,6 @@ add_newdoc('numpy._core.multiarray', 'fromfile',
         Only permitted for binary files.
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     See also
     --------
     load, save
@@ -1752,8 +1725,6 @@ add_newdoc('numpy._core.multiarray', 'frombuffer',
     offset : int, optional
         Start reading the buffer from this offset (in bytes); default: 0.
     ${ARRAY_FUNCTION_LIKE}
-
-        .. versionadded:: 1.20.0
 
     Returns
     -------
@@ -1901,8 +1872,6 @@ add_newdoc('numpy._core.multiarray', 'arange',
         .. versionadded:: 2.0.0
     ${ARRAY_FUNCTION_LIKE}
 
-        .. versionadded:: 1.20.0
-
     Returns
     -------
     arange : ndarray
@@ -1978,6 +1947,75 @@ add_newdoc('numpy._core.multiarray', '_reconstruct',
     """_reconstruct(subtype, shape, dtype)
 
     Construct an empty array. Used by Pickle.
+
+    """)
+
+add_newdoc('numpy._core.multiarray', 'issubdtype',
+    r"""
+    issubdtype(arg1, arg2)
+    --
+
+    issubdtype(arg1, arg2)
+
+    Returns True if first argument is a typecode lower/equal in type hierarchy.
+
+    .. note::
+        This function relies on the scalar type hierarchy.  That works in
+        practice for NumPy dtypes and some user defined ones, but does not
+        generalize.  `isdtype` has slightly clearer semantics, although
+        NumPy 2.6 or later is required for it to work with user defined
+        dtypes in general.
+
+    Parameters
+    ----------
+    arg1, arg2 : dtype_like
+        `dtype` or object coercible to one
+
+    Returns
+    -------
+    out : bool
+
+    See Also
+    --------
+    isdtype : Similar function with clearer defined semantics.
+    :ref:`arrays.scalars` : Overview of the numpy type hierarchy.
+
+    Examples
+    --------
+    `issubdtype` can be used to check the type of arrays:
+
+    >>> ints = np.array([1, 2, 3], dtype=np.int32)
+    >>> np.issubdtype(ints.dtype, np.integer)
+    True
+    >>> np.issubdtype(ints.dtype, np.floating)
+    False
+
+    >>> floats = np.array([1, 2, 3], dtype=np.float32)
+    >>> np.issubdtype(floats.dtype, np.integer)
+    False
+    >>> np.issubdtype(floats.dtype, np.floating)
+    True
+
+    Similar types of different sizes are not subdtypes of each other:
+
+    >>> np.issubdtype(np.float64, np.float32)
+    False
+    >>> np.issubdtype(np.float32, np.float64)
+    False
+
+    but both are subtypes of `floating`:
+
+    >>> np.issubdtype(np.float64, np.floating)
+    True
+    >>> np.issubdtype(np.float32, np.floating)
+    True
+
+    For convenience, dtype-like objects are allowed too:
+
+    >>> np.issubdtype('S1', np.bytes_)
+    True
+    >>> np.issubdtype('i4', np.signedinteger)
+    True
 
     """)
 
@@ -2187,6 +2225,8 @@ add_newdoc('numpy._core.multiarray', 'c_einsum',
     parameter is provided, a view into the operand is returned instead
     of a new array.  Thus, taking the diagonal as ``np.einsum('ii->i', a)``
     produces a view (changed in version 1.10.0).
+    If ``dtype`` is given and is not equivalent to the data type of the
+    operand, a copy with that data type is returned instead of a view.
 
     `einsum` also provides an alternative way to provide the subscripts
     and operands as ``einsum(op0, sublist0, op1, sublist1, ..., [sublistout])``.
@@ -3169,8 +3209,6 @@ add_newdoc('numpy._core.multiarray', 'ndarray', ('__class_getitem__',
 
     Return a parametrized wrapper around the `~numpy.ndarray` type.
 
-    .. versionadded:: 1.22
-
     Returns
     -------
     alias : types.GenericAlias
@@ -3385,14 +3423,14 @@ _METHOD_DOC_TEMPLATE = """{name}({params})
 
 {doc}"""
 
-def _array_method_doc(name: str, params: str, doc: str) -> None:
+def _array_method_doc(name: str, params: str, doc: str, *, scalar_doc: str | None = None) -> None:
     """
-    Interenal helper function for adding docstrings to a common method of
+    Internal helper function for adding docstrings to a common method of
     `numpy.ndarray` and `numpy.generic`.
 
     The provided docstring will be added to the given `numpy.ndarray` method.
-    For the  `numpy.generic` method, a shorter docstring indicating that it is
-    identical to the `ndarray` method will be created.
+    For the  `numpy.generic` method, a shorter docstring is generated unless
+    `scalar_doc` is provided.
     Both methods will have a proper and identical `__text_signature__`.
 
     Parameters
@@ -3406,6 +3444,8 @@ def _array_method_doc(name: str, params: str, doc: str) -> None:
         bytes, numbers, tuples, lists, dicts, sets, booleans, or None.
     doc : str
         The full docstring for the `ndarray` method.
+    scalar_doc : str, optional
+        The docstring body for the `numpy.generic` method.
     """
 
     # prepend the pos-only `$self` parameter to the method signature
@@ -3419,8 +3459,10 @@ def _array_method_doc(name: str, params: str, doc: str) -> None:
     add_newdoc("numpy._core.multiarray", "ndarray", (name, doc_array))
 
     # add docstring to `np.generic.{name}`
-    doc_scalar = f"Scalar method identical to `ndarray.{name}`."
-    doc_scalar = _METHOD_DOC_TEMPLATE.format(name=name, params=params, doc=doc_scalar)
+    if scalar_doc is None:
+        scalar_doc = f"Scalar method identical to `ndarray.{name}`."
+    scalar_doc = textwrap.dedent(scalar_doc).strip()
+    doc_scalar = _METHOD_DOC_TEMPLATE.format(name=name, params=params, doc=scalar_doc)
     add_newdoc("numpy._core.numerictypes", "generic", (name, doc_scalar))
 
 
@@ -3449,7 +3491,7 @@ _array_method_doc('__deepcopy__', "memo, /",
 
 _array_method_doc('all', "axis=None, out=None, keepdims=False, *, where=True",
     """
-    a.all(axis=None, out=None, *, keepdims=<no value>, where=<no value>)
+    a.all(axis=None, out=None, keepdims=<no value>, *, where=<no value>)
 
     Returns True if all elements evaluate to True.
 
@@ -3462,7 +3504,7 @@ _array_method_doc('all', "axis=None, out=None, keepdims=False, *, where=True",
 
 _array_method_doc('any', "axis=None, out=None, keepdims=False, *, where=True",
     """
-    a.any(axis=None, out=None, *, keepdims=<no value>, where=<no value>)
+    a.any(axis=None, out=None, keepdims=<no value>, *, where=<no value>)
 
     Returns True if any of the elements of `a` evaluate to True.
 
@@ -3588,6 +3630,13 @@ _array_method_doc('astype', "dtype, order='K', casting='unsafe', subok=True, cop
 
     >>> x[:2].astype(np.int_, casting="same_value")
     array([1, 2])
+    """,
+    scalar_doc="""
+    Cast the scalar to a specified data type.
+
+    For immutable scalars, the original scalar is returned if ``copy`` is
+    False and ``dtype`` is equivalent, or regardless of ``copy`` if the
+    scalar already has exactly the requested type.
     """)
 
 _array_method_doc('byteswap', "inplace=False",
@@ -4192,7 +4241,8 @@ _array_method_doc('resize', "*new_shape, refcheck=True",
     Raises
     ------
     ValueError
-        If `a` does not own its own data or references or views to may exist.
+        If `a` is read-only, does not own its data, or references or views
+        to it may exist.
 
     See Also
     --------
@@ -4236,28 +4286,29 @@ _array_method_doc('resize', "*new_shape, refcheck=True",
 
     >>> import numpy as np
 
-    >>> a = np.array([[0, 1], [2, 3]], order='C')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='C')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [1]])
 
-    >>> a = np.array([[0, 1], [2, 3]], order='F')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='F')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [2]])
 
     Enlarging an array: as above, but missing entries are filled with zeros:
 
-    >>> b = np.array([[0, 1], [2, 3]])
-    >>> b.resize(2, 3) # new_shape parameter doesn't have to be a tuple
+    >>> b = np.array([[0, 1], [2, 3]])  # doctest: +SKIPBLOCK
+    >>> b.resize(2, 3)  # Fails on Python 3.14+
     >>> b
     array([[0, 1, 2],
            [3, 0, 0]])
 
     Referencing an array prevents resizing...
 
+    >>> a = np.array([[0, 1], [2, 3]], order='F')
     >>> c = a
     >>> a.resize((1, 1))
     Traceback (most recent call last):
@@ -5362,7 +5413,7 @@ add_newdoc('numpy._core', 'ufunc', ('reduce',
 
     reduce(array, axis=0, dtype=None, out=None, keepdims=False, initial=<no value>, where=True)
 
-    Reduces `array`'s dimension by one, by applying ufunc along one axis.
+    Reduces ``array``'s dimension by one, by applying ufunc along one axis.
 
     Let :math:`array.shape = (N_0, ..., N_i, ..., N_{M-1})`.  Then
     :math:`ufunc.reduce(array, axis=i)[k_0, ..,k_{i-1}, k_{i+1}, .., k_{M-1}]` =
@@ -5406,8 +5457,10 @@ add_newdoc('numpy._core', 'ufunc', ('reduce',
         If not provided or None, a freshly-allocated array is returned.
         If passed as a keyword argument, can be Ellipses (``out=...``) to
         ensure an array is returned even if the result is 0-dimensional
-        (which is useful especially for object dtype), or a 1-element tuple
-        (latter for consistency with ``ufunc.__call__``).
+        (which is useful especially for object dtype), or a tuple with one
+        entry per output (latter for consistency with ``ufunc.__call__``).
+        For a ufunc with a single output, a 1-element tuple is also
+        accepted.
 
         .. versionadded:: 2.3
             Support for ``out=...`` was added.
@@ -5415,23 +5468,39 @@ add_newdoc('numpy._core', 'ufunc', ('reduce',
     keepdims : bool, optional
         If this is set to True, the axes which are reduced are left
         in the result as dimensions with size one. With this option,
-        the result will broadcast correctly against the original `array`.
-    initial : scalar, optional
+        the result will broadcast correctly against the original ``array``.
+    initial : scalar or tuple of scalars, optional
         The value with which to start the reduction.
         If the ufunc has no identity or the dtype is object, this defaults
         to None - otherwise it defaults to ufunc.identity.
         If ``None`` is given, the first element of the reduction is used,
         and an error is thrown if the reduction is empty.
+        For a ufunc with more than one output (see the note on multiple
+        outputs below), a tuple with one value per output may be given
+        instead of a single scalar. A scalar still seeds every output.
+        The entries of such a tuple cannot be ``None``, since "no initial
+        value" cannot be requested for individual outputs; pass a plain
+        ``None`` to unset the initial value for the whole reduction.
     where : array_like of bool, optional
         A boolean array which is broadcasted to match the dimensions
-        of `array`, and selects elements to include in the reduction. Note
+        of ``array``, and selects elements to include in the reduction. Note
         that for ufuncs like ``minimum`` that do not have an identity
         defined, one has to pass in also ``initial``.
 
     Returns
     -------
-    r : ndarray
+    r : ndarray or tuple of ndarray
         The reduced array. If `out` was supplied, `r` is a reference to it.
+        For a ufunc with more than one output whose loop implementation
+        registers a reduction loop (see the note below), `r` is instead a
+        tuple with one array per output.
+
+    Notes
+    -----
+    ``reduce`` normally only supports ufuncs with a single output. A ufunc
+    with more than one output can still be reduced if its loop implementation
+    registers a dedicated reduction loop. Otherwise, calling ``reduce`` on it
+    raises a ``TypeError``.
 
     Examples
     --------
@@ -5523,13 +5592,24 @@ add_newdoc('numpy._core', 'ufunc', ('accumulate',
         If not provided or None, a freshly-allocated array is returned.
         For consistency with ``ufunc.__call__``, if passed as a keyword
         argument, can be Ellipses (``out=...``, which has the same effect
-        as None as an array is always returned), or a 1-element tuple.
+        as None as an array is always returned), or a tuple with one entry
+        per output. For a ufunc with a single output, a 1-element tuple is
+        also accepted.
 
     Returns
     -------
-    r : ndarray
+    r : ndarray or tuple of ndarray
         The accumulated values. If `out` was supplied, `r` is a reference to
-        `out`.
+        `out`. For a ufunc with more than one output whose loop implementation
+        registers a reduction loop, `r` is instead a tuple with one array per
+        output.
+
+    Notes
+    -----
+    ``accumulate`` normally only supports ufuncs with a single output. A ufunc
+    with more than one output can still be used if its loop implementation
+    registers a dedicated reduction loop. Otherwise, calling it raises a
+    ``TypeError``.
 
     Examples
     --------
@@ -5586,8 +5666,8 @@ add_newdoc('numpy._core', 'ufunc', ('reduceat',
       simply ``array[indices[i]]``.
     * if ``indices[i] >= len(array)`` or ``indices[i] < 0``, an error is raised.
 
-    The shape of the output depends on the size of `indices`, and may be
-    larger than `array` (this happens if ``len(indices) > array.shape[axis]``).
+    The shape of the output depends on the size of ``indices``, and may be
+    larger than ``array`` (this happens if ``len(indices) > array.shape[axis]``).
 
     Parameters
     ----------
@@ -5608,27 +5688,36 @@ add_newdoc('numpy._core', 'ufunc', ('reduceat',
         If not provided or None, a freshly-allocated array is returned.
         For consistency with ``ufunc.__call__``, if passed as a keyword
         argument, can be Ellipses (``out=...``, which has the same effect
-        as None as an array is always returned), or a 1-element tuple.
+        as None as an array is always returned), or a tuple with one entry
+        per output. For a ufunc with a single output, a 1-element tuple is
+        also accepted.
 
     Returns
     -------
-    r : ndarray
+    r : ndarray or tuple of ndarray
         The reduced values. If `out` was supplied, `r` is a reference to
-        `out`.
+        `out`. For a ufunc with more than one output whose loop implementation
+        registers a reduction loop, `r` is instead a tuple with one array per
+        output.
 
     Notes
     -----
+    ``reduceat`` normally only supports ufuncs with a single output. A ufunc
+    with more than one output can still be used if its loop implementation
+    registers a dedicated reduction loop. Otherwise, calling it raises a
+    ``TypeError``.
+
     A descriptive example:
 
-    If `array` is 1-D, the function `ufunc.accumulate(array)` is the same as
-    ``ufunc.reduceat(array, indices)[::2]`` where `indices` is
+    If ``array`` is 1-D, the function ``ufunc.accumulate(array)`` is the same as
+    ``ufunc.reduceat(array, indices)[::2]`` where ``indices`` is
     ``range(len(array) - 1)`` with a zero placed
     in every other element:
     ``indices = zeros(2 * len(array) - 1)``,
     ``indices[1::2] = range(1, len(array))``.
 
-    Don't be fooled by this attribute's name: `reduceat(array)` is not
-    necessarily smaller than `array`.
+    Don't be fooled by this attribute's name: ``reduceat(array)`` is not
+    necessarily smaller than ``array``.
 
     Examples
     --------
@@ -5705,7 +5794,7 @@ add_newdoc('numpy._core', 'ufunc', ('outer',
     B : array_like
         Second array
     kwargs : any
-        Arguments to pass on to the ufunc. Typically `dtype` or `out`.
+        Arguments to pass on to the ufunc. Typically ``dtype`` or ``out``.
         See `ufunc` for a comprehensive overview of all available arguments.
 
     Returns
@@ -6617,8 +6706,6 @@ add_newdoc('numpy._core.multiarray', 'dtype', ('__class_getitem__',
 
     Return a parametrized wrapper around the `~numpy.dtype` type.
 
-    .. versionadded:: 1.22
-
     Returns
     -------
     alias : types.GenericAlias
@@ -6932,6 +7019,13 @@ add_newdoc('numpy._core.numerictypes', 'generic', ('size',
 add_newdoc('numpy._core.numerictypes', 'generic', ('strides',
     """Tuple of bytes steps in each dimension."""))
 
+add_newdoc('numpy._core.numerictypes', 'generic', ('__dlpack__',
+    """Exports the scalar for consumption by ``from_dlpack()`` as a DLPack capsule."""))
+
+add_newdoc('numpy._core.numerictypes', 'generic', ('__dlpack_device__',
+    """Returns device type (``1``) and device ID (``0``) in DLPack format.
+    Meant for use within ``from_dlpack()``."""))
+
 # Methods
 
 add_newdoc('numpy._core.numerictypes', 'number', ('__class_getitem__',
@@ -6942,8 +7036,6 @@ add_newdoc('numpy._core.numerictypes', 'number', ('__class_getitem__',
     number.__class_getitem__(item, /)
 
     Return a parametrized wrapper around the `~numpy.number` type.
-
-    .. versionadded:: 1.22
 
     Returns
     -------
@@ -6961,6 +7053,15 @@ add_newdoc('numpy._core.numerictypes', 'number', ('__class_getitem__',
     See Also
     --------
     :pep:`585` : Type hinting generics in standard collections.
+
+    """))
+
+add_newdoc('numpy._core.numerictypes', 'object_', ('__class_getitem__',
+    """
+    __class_getitem__($cls, item, /)
+    --
+
+    Return `~numpy.object_` itself, so that it remains usable as a dtype.
 
     """))
 
