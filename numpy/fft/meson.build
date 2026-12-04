@@ -44,12 +44,16 @@ admiral_lib = custom_target('libadmiral_static',
   ],
 )
 
+# Admiral compiles with default visibility (its own shared library exports through a version
+# script). Linked into this module, every Admiral symbol is exported and each internal call
+# goes through the PLT. --exclude-libs hides the archive's symbols: calls bind directly.
 py.extension_module('_admiral_umath',
   ['_admiral_umath.cpp'],
   c_args: largefile_define,
   include_directories: 'admiral/include',
   dependencies: [np_core_dep, dependency('threads')],
   link_with: admiral_lib,
+  link_args: cpp.get_supported_link_arguments('-Wl,--exclude-libs,ALL'),
   install: true,
   subdir: 'numpy/fft',
   limited_api: py_limited_api,
