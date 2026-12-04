@@ -3629,7 +3629,7 @@ def test_no_loop_error_notes():
     notes = (
         "-> None\n"
         "Input dtypes of np.multiply(x1, x2):\n"
-        "    x1: dtype('<U3')\n"
+        f"    x1: {strs.dtype!r}\n"
         "    x2: Python float\n"
         "NumPy does not automatically convert between strings and numbers. "
         "If the strings hold values that can be converted to numbers, convert "

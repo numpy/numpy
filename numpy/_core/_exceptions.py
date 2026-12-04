@@ -156,13 +156,11 @@ class _NoLoopNotes:
             np.add(x1, x2.astype(x1.dtype))
     """
     def __init__(self, ufunc, call_inputs):
-        from itertools import batched
-
         self.ufunc = ufunc
         self.call, names, self.nrequired = _call_signature(ufunc)
         self.inputs = [
-            _NoLoopHintInput(name, *items) for name, items
-            in zip(names, batched(call_inputs, 4, strict=True))]
+            _NoLoopHintInput(name, *call_inputs[4 * i:4 * i + 4])
+            for i, name in enumerate(names)]
         self.arrays = [x for x in self.inputs if x.is_array]
         self.strings = [x for x in self.arrays if x.kind in "SUT"]
 
