@@ -18,8 +18,10 @@
 #include <admiral/admiral.hpp>
 
 // nthreads = 0 lets Admiral pick the worker count from its cost model.
+// effort::fast adds the plan build to the route choice: each call builds
+// its plan and runs it once.
 static const admiral::options adm_options{
-    /*nthreads=*/0, admiral::effort::estimate};
+    /*nthreads=*/0, admiral::effort::fast};
 
 /*
  * C++ exceptions must become Python errors before they reach the C
