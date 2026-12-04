@@ -52,8 +52,8 @@ raw_array_assign_scalar(int ndim, npy_intp const *shape,
                                    npy_uint_alignment(dst_dtype->elsize)) &&
               raw_array_is_aligned(ndim, shape, dst_data, dst_strides,
                                    dst_dtype->alignment) &&
-              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize) &&
-              npy_is_aligned(src_data, src_dtype->alignment));
+              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
+              npy_is_aligned(src_data, src_dtype->alignment);
 
     /* Use raw iteration with no heap allocation */
     if (PyArray_PrepareOneRawArrayIter(
@@ -148,8 +148,8 @@ raw_array_wheremasked_assign_scalar(int ndim, npy_intp const *shape,
                                    npy_uint_alignment(dst_dtype->elsize)) &&
               raw_array_is_aligned(ndim, shape, dst_data, dst_strides,
                                    dst_dtype->alignment) &&
-              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize) &&
-              npy_is_aligned(src_data, src_dtype->alignment));
+              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
+              npy_is_aligned(src_data, src_dtype->alignment);
 
     /* Use raw iteration with no heap allocation */
     if (PyArray_PrepareTwoRawArrayIter(
@@ -246,8 +246,8 @@ PyArray_AssignRawScalar(PyArrayObject *dst,
                         PyArrayObject *wheremask,
                         NPY_CASTING casting)
 {
-    int allocated_src_data = 0;
-    npy_longlong scalarbuffer[4];
+    PyArrayObject *tmp_src = NULL;
+    npy_intp view_offset = NPY_MIN_INTP;
 
     if (PyArray_FailUnlessWriteable(dst, "assignment destination") < 0) {
         return -1;
@@ -261,47 +261,29 @@ PyArray_AssignRawScalar(PyArrayObject *dst,
     }
 
     /*
-     * Make a copy of the src data if it's a different dtype than 'dst'
+     * Make a copy of the src data if it isn't a view of the 'dst' dtype
      * or isn't aligned, and the destination we're copying to has
-     * more than one element. To avoid having to manage object lifetimes,
-     * we also skip this if 'dst' has an object dtype.
+     * more than one element.
      */
-    if ((!PyArray_EquivTypes(PyArray_DESCR(dst), src_dtype) ||
-            !(npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
-              npy_is_aligned(src_data, src_dtype->alignment))) &&
-                    PyArray_SIZE(dst) > 1 &&
-                    !PyDataType_REFCHK(PyArray_DESCR(dst))) {
-        char *tmp_src_data;
-
-        /*
-         * Use a static buffer to store the aligned/cast version,
-         * or allocate some memory if more space is needed.
-         */
-        if ((int)sizeof(scalarbuffer) >= PyArray_ITEMSIZE(dst)) {
-            tmp_src_data = (char *)&scalarbuffer[0];
+    int src_is_view = PyArray_SafeCast(src_dtype, PyArray_DESCR(dst), &view_offset,
+                                       NPY_NO_CASTING, 1) && view_offset == 0;
+    int src_is_aligned = (npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
+                          npy_is_aligned(src_data, src_dtype->alignment));
+    if (!(src_is_view && src_is_aligned) && PyArray_SIZE(dst) > 1) {
+        Py_INCREF(PyArray_DESCR(dst));
+        tmp_src = (PyArrayObject *)PyArray_NewFromDescr(
+                &PyArray_Type, PyArray_DESCR(dst), 0, NULL, NULL, NULL, 0, NULL);
+        if (tmp_src == NULL) {
+            return -1;
         }
-        else {
-            tmp_src_data = PyMem_RawMalloc(PyArray_ITEMSIZE(dst));
-            if (tmp_src_data == NULL) {
-                PyErr_NoMemory();
-                goto fail;
-            }
-            allocated_src_data = 1;
-        }
-
-        if (PyDataType_FLAGCHK(PyArray_DESCR(dst), NPY_NEEDS_INIT)) {
-            memset(tmp_src_data, 0, PyArray_ITEMSIZE(dst));
-        }
-
-        if (PyArray_CastRawArrays(1, src_data, tmp_src_data, 0, 0,
-                            src_dtype, PyArray_DESCR(dst), 0) != NPY_SUCCEED) {
-            src_data = tmp_src_data;
+        if (raw_array_assign_scalar(0, NULL, PyArray_DESCR(tmp_src),
+                PyArray_DATA(tmp_src), NULL, src_dtype, src_data, casting) < 0) {
             goto fail;
         }
 
         /* Replace src_data/src_dtype */
-        src_data = tmp_src_data;
-        src_dtype = PyArray_DESCR(dst);
+        src_data = PyArray_DATA(tmp_src);
+        src_dtype = PyArray_DESCR(tmp_src);
     }
 
     if (wheremask == NULL) {
@@ -335,16 +317,12 @@ PyArray_AssignRawScalar(PyArrayObject *dst,
         }
     }
 
-    if (allocated_src_data) {
-        PyMem_RawFree(src_data);
-    }
+    Py_XDECREF(tmp_src);
 
     return 0;
 
 fail:
-    if (allocated_src_data) {
-        PyMem_RawFree(src_data);
-    }
+    Py_XDECREF(tmp_src);
 
     return -1;
 }
