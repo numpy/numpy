@@ -102,16 +102,19 @@ fft_loop(char **args, npy_intp const *dimensions, npy_intp const *steps,
      * Full-length lines at positive whole-element strides with one scale
      * factor (sf == 0): one strides_plan transforms every line, and strided
      * columns run as batched SIMD passes. strides_plan takes float and double.
+     * One line (n_outer == 1) reads no outer step, and numpy passes 0 there.
      */
     if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
         const npy_intp cs = (npy_intp)sizeof(std::complex<T>);
-        if (nin == nout && n_outer > 0 && sf == 0 &&
-                si > 0 && so > 0 && step_in > 0 && step_out > 0 &&
-                si % cs == 0 && so % cs == 0 &&
+        const bool one = n_outer == 1;
+        if (nin == nout && n_outer > 0 &&
+                (one || (sf == 0 && si > 0 && so > 0 &&
+                         si % cs == 0 && so % cs == 0)) &&
+                step_in > 0 && step_out > 0 &&
                 step_in % cs == 0 && step_out % cs == 0) {
             admiral::strides_plan<T> lines(
-                    nout, n_outer, (size_t)(step_in / cs), (size_t)(si / cs),
-                    (size_t)(step_out / cs), (size_t)(so / cs), adm_options);
+                    nout, n_outer, (size_t)(step_in / cs), one ? 0 : (size_t)(si / cs),
+                    (size_t)(step_out / cs), one ? 0 : (size_t)(so / cs), adm_options);
             if (direction) {
                 lines.forward((std::complex<T> *)ip, (std::complex<T> *)op, *(T *)fp);
             }
