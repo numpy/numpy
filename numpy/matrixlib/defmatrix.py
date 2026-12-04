@@ -793,14 +793,11 @@ class matrix(N.ndarray):
                 [3]])
 
         """
-        result = N.subtract(
+        return N.subtract(
             N.ndarray.max(self, axis, None, keepdims=True),
             N.ndarray.min(self, axis, None, keepdims=True),
             out=out,
-        )
-        if isinstance(result, N.ndarray):
-            return result._collapse(axis)
-        return result
+        )._collapse(axis)
 
     @property
     def I(self):  # noqa: E743

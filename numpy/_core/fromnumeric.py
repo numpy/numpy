@@ -3169,11 +3169,12 @@ def ptp(a, axis=None, out=None, keepdims=np._NoValue):
         kwargs['keepdims'] = keepdims
 
     if type(a) is not mu.ndarray:
-        return um.subtract(
-            max(a, axis=axis, **kwargs),
-            min(a, axis=axis, **kwargs),
-            out=out,
-        )
+        try:
+            ptp = a.ptp
+        except AttributeError:
+            pass
+        else:
+            return ptp(axis=axis, out=out, **kwargs)
 
     return _methods._ptp(a, axis=axis, out=out, **kwargs)
 
