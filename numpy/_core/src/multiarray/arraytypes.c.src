@@ -4554,7 +4554,7 @@ PyArray_DescrFromType(int type)
         ret->type = NPY_CHARLTR;
         return ret;
     }
-    else if (PyTypeNum_ISUSERDEF(type)) {
+    else if (type >= NPY_USERDEF && type < NPY_USERDEF + npy_num_usertypes()) {
         ret = (PyArray_Descr *)userdescrs[type - NPY_USERDEF];
     }
     else {
