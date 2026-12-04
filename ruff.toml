@@ -78,8 +78,6 @@ ignore = [
     "UP035",   # deprecated-import
     "UP040",   # non-pep695-type-alias
     "UP046",   # non-pep695-generic-class
-    # ruff
-    "RUF100",  # unused-noqa (keep existing noqa directives until pep695 cleanup)
 ]
 
 [lint.per-file-ignores]

@@ -10835,7 +10835,7 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
 #
 # Only the i64/i32/i8/u8 int promotion rules are implemented, building upon `_ufunc_21_bio`.
 @type_check_only
-class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # type: ignore[misc]
     @override
     @overload  # 0d +i8, 0d +i8
     def __call__(
@@ -12734,7 +12734,7 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
 # This builds upon `_ufunc_21_mod`, and only covers the i64/i32/i8/u8 int promotions,
 # the closed f32/f64 float promotions, and the closed c64/c128 complex promotions.
 @type_check_only
-class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ignore[misc]
     @override
     @overload  # 0d +i8, 0d +i8
     def __call__(
@@ -17206,7 +17206,7 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
 # also supports `datetime64 * datetime64`, does not support `object_ * complex`, and for
 # `T` (`StringDType`) it only supports `T * T`.
 @type_check_only
-class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type: ignore[misc]
     @override
     @overload  # 0d bool, 0d bool
     def __call__(
@@ -23432,7 +23432,7 @@ class _gufunc_21_matvec_vecmat(_gufunc_21):  # type: ignore[misc]
 #
 # The `_ShapeT_co` param is the output shape for 2d x 2d.
 @type_check_only
-class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore[misc]  # noqa: UP046
+class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore[misc]
     @overload  # ?d ?, ?d|1d ?  (workaround)
     def __call__(
         self,
