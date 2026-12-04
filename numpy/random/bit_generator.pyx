@@ -45,7 +45,6 @@ from cpython.pycapsule cimport PyCapsule_New
 import numpy as np
 cimport numpy as np
 
-import operator
 from cython cimport critical_section
 
 from ._common cimport (random_raw, benchmark, prepare_ctypes, prepare_cffi)
@@ -486,17 +485,14 @@ cdef class SeedSequence:
             Equivalent method on the generator and bit generator.
 
         """
-        cdef uint32_t i, count, start
+        cdef uint32_t i, start
         cdef uint64_t stop
 
-        # Resolve Python level integer conversion before reserving spawn indices.
-        n_children = operator.index(n_children)
+        # Python to C conversion before reserving spawn indices.
+        cdef Py_ssize_t count = n_children
 
         if n_children < 0:
             raise ValueError("n_children must be non-negative")
-
-        # converting to C integer
-        count = n_children
 
         with critical_section(self):
             start = self.n_children_spawned
