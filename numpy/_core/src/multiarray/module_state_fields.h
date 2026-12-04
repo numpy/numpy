@@ -136,6 +136,7 @@ extern "C" {
     F(_UFuncBinaryResolutionError)                                              \
     F(_UFuncInputCastingError)                                                  \
     F(_UFuncNoLoopError)                                                        \
+    F(_UFuncNoReductionLoopError)                                               \
     F(_UFuncOutputCastingError)                                                 \
     F(math_floor_func)                                                          \
     F(math_ceil_func)                                                           \
