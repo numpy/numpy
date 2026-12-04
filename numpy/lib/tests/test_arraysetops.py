@@ -87,6 +87,10 @@ class TestSetOps:
         assert_array_equal(ea, a[ui1])
         assert_array_equal(ea, b[ui2])
 
+        a = np.array([2**64 - 1, 2**53 + 1], dtype=np.uint64)
+        b = np.array([-1, 2**53, 2**53 + 1], dtype=np.int64)
+        assert_equal(intersect1d(a, b, return_indices=True), (b[2:], [1], [2]))
+
     def test_setxor1d(self):
         a = np.array([5, 7, 1, 2])
         b = np.array([2, 4, 3, 1, 5])
@@ -811,6 +815,8 @@ class TestUnique:
         assert_equal(np.unique(a, return_index=True), (ua, ua_idx))
         assert_equal(np.unique(a, return_inverse=True), (ua, ua_inv))
         assert_equal(np.unique(a, return_counts=True), (ua, ua_cnt))
+        assert_equal(np.unique(a, equal_nan=False), ua + [nat])
+        assert_equal(np.sort(np.unique_values(a)), ua + [nat])
 
         # test for ticket 2111 - timedelta
         nat = np.timedelta64('nat', 's')
@@ -1290,3 +1296,15 @@ class TestUnique:
         z = np.array(values, dtype=dt)
         u = np.unique(z)
         assert len(u) == len(values) - 1
+
+    @pytest.mark.parametrize('dt', np.typecodes['Complex'])
+    @pytest.mark.parametrize('equal_nan', [True, False])
+    def test_unique_complex_byteswapped(self, dt, equal_nan):
+        parts = [0.0, -0.0, 1.5, np.nan]
+        native = np.array([complex(re, im) for re in parts for im in parts], dtype=dt)
+        swapped = native.astype(native.dtype.newbyteorder())
+        expected = np.unique(native, equal_nan=equal_nan)
+        result = np.unique(swapped, equal_nan=equal_nan)
+        assert result.dtype == swapped.dtype
+        assert_array_equal(result.real, expected.real)
+        assert_array_equal(result.imag, expected.imag)

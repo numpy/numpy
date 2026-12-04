@@ -18,13 +18,15 @@ from typing import (
     SupportsFloat,
     SupportsIndex,
     SupportsInt,
+    TypeIs,
+    TypeVar,
     Unpack,
     final,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeIs, TypeVar, deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy import (
@@ -1214,7 +1216,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
 
     @property
     def shape(self) -> _ShapeT_co: ...
-    @shape.setter  # type: ignore[override]
+    @shape.setter
     def shape[ShapeT: _Shape](self: MaskedArray[ShapeT, Any], shape: ShapeT, /) -> None: ...
 
     def __setmask__(self, mask: _ArrayLikeInt_co, copy: bool = False) -> None: ...

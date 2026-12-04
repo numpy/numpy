@@ -8,10 +8,11 @@ from typing import (
     Never,
     SupportsAbs,
     SupportsIndex,
+    TypeIs,
     TypeVar,
     overload,
 )
-from typing_extensions import TypeIs, deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy import (

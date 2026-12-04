@@ -33,7 +33,7 @@ jobs:
           # stdlib bytecode compilation step. Disable or parallelize
           # byte compilation once rattler-build has support.
           # See https://github.com/prefix-dev/pixi/pull/5737
-          # - tsan-freethreading
+          # - tsan_freethreading
         include:
           # Keep one macOS packaging check; Linux covers all package variants.
           - runs-on: macos-latest

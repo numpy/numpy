@@ -1,7 +1,8 @@
 import datetime as dt
-from typing import Any, Literal, assert_type
+from typing import Any, Literal, assert_type, type_check_only
 
 import numpy as np
+import numpy.typing as npt
 
 b: np.bool
 u8: np.uint64
@@ -15,9 +16,8 @@ S: np.bytes_
 V: np.void
 O: np.object_  # cannot exists at runtime
 
-array_nd: np.ndarray[Any, Any]
-array_0d: np.ndarray[tuple[()], Any]
-array_2d_2x2: np.ndarray[tuple[Literal[2], Literal[2]], Any]
+_array_0d: npt.Array0D[np.int8]
+_array_3d: npt.Array3D[np.int32]
 
 assert_type(c8.real, np.float32)
 assert_type(c8.imag, np.float32)
@@ -289,20 +289,61 @@ assert_type(np.datetime64(np.datetime64("now", "ns"), "Y"), np.datetime64[dt.dat
 assert_type(np.datetime64(np.datetime64("now", "s"), "Y"), np.datetime64[dt.date])
 assert_type(np.datetime64(np.datetime64("now", "Y"), "Y"), np.datetime64[dt.date])
 
-# These fail fail because of a mypy __new__ bug:
-# https://github.com/python/mypy/issues/15182
-# According to the typing spec, the following statements are valid, see
-# https://typing.readthedocs.io/en/latest/spec/constructors.html#new-method
+###
+# object_
 
-# assert_type(np.object_(), None)
-# assert_type(np.object_(None), None)
-# assert_type(np.object_(array_nd), np.ndarray[Any, np.dtype[np.object_]])
-# assert_type(np.object_([]), npt.NDArray[np.object_])
-# assert_type(np.object_(()), npt.NDArray[np.object_])
-# assert_type(np.object_(range(4)), npt.NDArray[np.object_])
-# assert_type(np.object_(+42), int)
-# assert_type(np.object_(1 / 137), float)
-# assert_type(np.object_('Developers! ' * (1 << 6)), str)
-# assert_type(np.object_(object()), object)
-# assert_type(np.object_({False, True, NotADirectoryError}), set[Any])
-# assert_type(np.object_({'spam': 'food', 'ham': 'food'}), dict[str, str])
+assert_type(np.object_(), None)
+assert_type(np.object_(None), None)
+assert_type(np.object_(42), int)
+assert_type(np.object_(1 / 137), float)
+assert_type(np.object_("Developers! " * 0x1337), str)
+assert_type(np.object_(object()), object)
+assert_type(np.object_({1, 2, 4, 8, 16, 31}), set[int])  # oeis.org/A000127
+assert_type(np.object_({"spam": "food", "ham": "food"}), dict[str, str])
+
+###
+# void
+
+@type_check_only
+class subvoid(np.void): ...  # type:ignore[misc]
+
+assert_type(subvoid(0), subvoid)
+assert_type(np.record(0), np.record)
+
+# the following only fail in mypy; pyright/pyrefly/ty correctly infer `np.void`:
+assert_type(subvoid(0, dtype=[("x", np.int8)]), np.void)  # type:ignore[assert-type]
+assert_type(subvoid(b""), np.void)  # type:ignore[assert-type]
+assert_type(subvoid(np.bytes_(b"")), np.void)  # type:ignore[assert-type]
+
+# np.record has a workaround for this mypy bug:
+assert_type(np.record(0, dtype=[("x", np.int8)]), np.void)
+assert_type(np.record(b""), np.void)
+assert_type(np.record(np.bytes_(b"")), np.void)
+
+###
+# scalar -> ndarray construction
+
+assert_type(np.int8(_array_3d), npt.Array3D[np.int8])
+assert_type(np.int8(b"1"), np.int8)
+assert_type(np.int8([b"1", b"2"]), npt.Array1D[np.int8])
+assert_type(np.int8([[1, 2]]), npt.Array2D[np.int8])
+assert_type(np.int8([[[1]]]), npt.NDArray[np.int8])
+
+assert_type(np.uint16(_array_3d), npt.Array3D[np.uint16])
+assert_type(np.uint16("12"), np.uint16)
+assert_type(np.uint16((1, 2)), npt.Array1D[np.uint16])
+assert_type(np.uint16(((1, 2),)), npt.Array2D[np.uint16])
+assert_type(np.uint16([[[1]]]), npt.NDArray[np.uint16])
+
+assert_type(np.float32(_array_3d), npt.Array3D[np.float32])
+assert_type(np.float32(_array_0d), np.float32)
+assert_type(np.float32(["1.5"]), npt.Array1D[np.float32])
+assert_type(np.float32([[1.0]]), npt.Array2D[np.float32])
+assert_type(np.float32([[[1.0]]]), npt.NDArray[np.float32])
+
+assert_type(np.complex64(_array_3d), npt.Array3D[np.complex64])
+assert_type(np.complex64(1, 2), np.complex64)
+assert_type(np.complex64("1j"), np.complex64)
+assert_type(np.complex64([]), npt.Array1D[np.complex64])
+assert_type(np.complex64([[1j]]), npt.Array2D[np.complex64])
+assert_type(np.complex64([[[1j]]]), npt.NDArray[np.complex64])

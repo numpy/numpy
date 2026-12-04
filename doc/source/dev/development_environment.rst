@@ -80,7 +80,7 @@ Testing builds
 
 Before running the tests, first install the test dependencies::
 
-    $ python -m pip install --group test-extending
+    $ python -m pip install --group test-c-extending
     $ python -m pip install asv # only for running benchmarks
 
 To build the development version of NumPy and run tests, spawn

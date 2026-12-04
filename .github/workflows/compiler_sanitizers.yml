@@ -70,7 +70,7 @@ jobs:
     - name: Install dependencies
       run: |
         pip install --group dev-cli
-        pip install --group test-extending
+        pip install --group test-c-extending
         # xdist captures stdout/stderr, but we want the ASAN output
         pip uninstall -y pytest-xdist
     - name: Build
@@ -131,7 +131,7 @@ jobs:
           echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
 
       - name: Set up ccache
-        uses: ./.github/ccache
+        uses: $/.github/ccache
         with:
           workflow_name: ${{ github.workflow }}
           job_name: ${{ github.job }}
@@ -202,8 +202,8 @@ jobs:
           export LD_LIBRARY_PATH=$GITHUB_WORKSPACE/openblas-tsan/lib
           python -m spin run python -P -c "import numpy; numpy.show_config()"
           python -m spin test \
-          `find numpy -name "test*.py" | xargs grep -E -l "import threading|ThreadPoolExecutor" | tr '\n' ' '` \
-           -- -v -s --timeout=600 --durations=10
+          `find numpy -name "test*.py" | xargs grep -E -l "import threading|ThreadPoolExecutor|run_threaded" | tr '\n' ' '` \
+           -- -v -s --timeout=600 --durations=10 --available-memory=1GB
 
   clang_ASAN:
     # To enable this workflow on a fork, comment out:
@@ -224,7 +224,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install --group dev-cli --group test-extending
+          pip install --group dev-cli --group test-c-extending
           # xdist captures stdout/stderr, but we want the ASAN output
           pip uninstall -y pytest-xdist
 
