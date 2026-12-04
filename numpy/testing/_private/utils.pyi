@@ -19,11 +19,12 @@ from typing import (
     NoReturn,
     Self,
     SupportsIndex,
+    TypeVar,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeVar, deprecated
 from unittest.case import SkipTest
+from warnings import deprecated
 
 import numpy as np
 from numpy._typing import (

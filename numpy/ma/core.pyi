@@ -18,13 +18,15 @@ from typing import (
     SupportsFloat,
     SupportsIndex,
     SupportsInt,
+    TypeIs,
+    TypeVar,
     Unpack,
     final,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeIs, TypeVar, deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy import (

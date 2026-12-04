@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from typing import Any, overload
-from typing_extensions import deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy._typing import (
