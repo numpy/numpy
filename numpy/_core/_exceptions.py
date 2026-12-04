@@ -5,6 +5,8 @@ in python where it's easier.
 By putting the formatting in `__str__`, we also avoid paying the cost for
 users who silence the exceptions.
 """
+import functools
+
 
 def _unpack_tuple(tup):
     if len(tup) == 1:
@@ -34,245 +36,344 @@ class UFuncTypeError(TypeError):
         self.ufunc = ufunc
 
 
-# The helpers below build the hint of `_UFuncNoLoopError`, which suggests
-# converting one input of the call to the dtype of another input.  `dtypes`
-# has the dtype of each input, or the type of a Python scalar.
-
-def _has_loop(ufunc, dtypes, known):
-    # `known` caches the answer for the duration of one hint
-    dtypes = tuple(dtypes)
-    if dtypes not in known:
-        try:
-            ufunc.resolve_dtypes(dtypes + (None,) * ufunc.nout)
-        except (TypeError, ValueError):
-            # no loop, or its resolver rejects the dtypes
-            known[dtypes] = False
-        else:
-            known[dtypes] = True
-    return known[dtypes]
+def _has_loop(ufunc, dtypes):
+    try:
+        ufunc.resolve_dtypes(tuple(dtypes) + (None,) * ufunc.nout)
+    except (TypeError, ValueError):
+        # no loop, or its resolver rejects the dtypes
+        return False
+    return True
 
 
-def _may_convert(ufunc, dtypes, are_outputs, i, known):
+def _call_signature(ufunc):
     """
-    Whether the hint may suggest converting `dtypes[i]` of a call of `ufunc`.
+    Returns a tuple ``(name, input_names, nrequired)`` that describes how a
+    user writes a call of the ufunc.
 
-    `are_outputs[i]` is True if the call writes to input `i`.
+    ``name`` is the name the user calls, e.g. ``"np.add"`` or
+    ``"np.strings.find"``.  It is None if the ufunc has no public name.
+
+    ``input_names`` has one name for each input, e.g. ``["x1", "x2"]``.  For
+    a ufunc that an `np.strings` function wraps, these are the parameter
+    names of that function, e.g. ``["a", "sub", "start", "end"]``.
+
+    ``nrequired`` is the number of inputs that a call must pass.  A call of
+    the ufunc itself must pass all ``ufunc.nin`` inputs.  A function that
+    wraps the ufunc can have defaults for its last parameters, and then
+    ``nrequired`` is smaller.
     """
-    from numpy._core._multiarray_umath import dtype
+    import inspect
 
-    if not isinstance(dtypes[i], dtype):
-        return False  # a Python scalar
-    if are_outputs[i]:
-        return False  # the call writes to this input
-    if dtypes[i].kind == "O":
-        return True  # object arrays often hold values of another dtype
-    # Converting from a dtype is unlikely to be what the caller wants if the
-    # ufunc has no loop even when all arrays have that dtype.
-    return _has_loop(
-        ufunc, [dtypes[i] if isinstance(dt, dtype) else dt for dt in dtypes],
-        known)
-
-
-def _formats_as_string(from_, to):
-    # Never say that a loop exists if numbers are converted to strings.  The
-    # hint cannot know whether the caller wants to work with numbers or with
-    # text, and the wrong conversion gives a wrong result without an error:
-    # as text '10' < '9', and '12' + '3' is '123'.  A call that mixes numbers
-    # and strings gets the hint of `_numbers_and_strings_hint`.
-    #
-    # A cast from a number to a string is a safe cast, so the check below
-    # is needed to exclude it.  A cast from a string to a number is not a
-    # safe cast and needs no check here.
-    return to.kind in "SUT" and from_.kind not in "SUTO"
-
-
-def _working_conversions(ufunc, dtypes, are_outputs):
-    # each (i, dtype) so that converting input i to dtype finds a loop
-    from numpy._core._multiarray_umath import can_cast, dtype
-
-    found = set()
-    known = {}
-    for i in range(len(dtypes)):
-        if not _may_convert(ufunc, dtypes, are_outputs, i, known):
-            continue
-        # Only a cast that cannot lose information.  Converting an object
-        # array is the exception: what it holds decides whether the cast
-        # is lossy.
-        casting = "unsafe" if dtypes[i].kind == "O" else "safe"
-        for target in [dt for dt in dtypes if isinstance(dt, dtype)]:
-            converted = dtypes[:i] + [target] + dtypes[i + 1:]
-            if (type(target) is not type(dtypes[i])
-                    and not _formats_as_string(dtypes[i], target)
-                    and can_cast(dtypes[i], target, casting)
-                    and _has_loop(ufunc, converted, known)):
-                found.add((i, target))
-    return found
-
-
-def _pick_conversion(conversions, dtypes):
-    """Returns the one conversion to suggest, or None if none stands out."""
-    from numpy._core._multiarray_umath import dtype, result_type
-
-    if len(conversions) > 1:
-        # Several work, e.g. converting either input of `bytes < str`.  Pick
-        # the dtype that the arrays promote to.  Object arrays do not count:
-        # with them everything promotes to object.
-        non_object_dtypes = [
-            dt for dt in dtypes if isinstance(dt, dtype) and dt.kind != "O"]
-        try:
-            promoted = result_type(*non_object_dtypes)
-        except TypeError:
-            return None  # they have no common dtype
-        conversions = {(i, target) for i, target in conversions
-                       if type(target) is type(promoted)}
-    return conversions.pop() if len(conversions) == 1 else None
-
-
-def _format_call(ufunc):
-    """
-    Returns how to write a call of the ufunc: the name to call, the name of
-    each input and how many of the inputs the call has to pass.  The name to
-    call is None for a private ufunc.
-    """
     import numpy as np
     from numpy._core import strings, umath
 
     name = ufunc.__name__
-    inputs = [f"x{j + 1}" for j in range(ufunc.nin)]
     module = getattr(ufunc, "__module__", None)
+    func = ufunc
     if module is not None:
         if module.partition(".")[0] == "numpy":
             module = "np" + module[len("numpy"):]
-        return f"{module}.{name}", inputs, ufunc.nin
-    if ufunc in strings.WRAPPED_UFUNCS:
+        name = f"{module}.{name}"
+    elif ufunc in strings.WRAPPED_UFUNCS:
         # the caller called the function, so use its parameters
-        code = getattr(strings, name).__code__
-        defaults = getattr(strings, name).__defaults__ or ()
-        if code.co_argcount == ufunc.nin:
-            inputs = list(code.co_varnames[:ufunc.nin])
-            return f"np.strings.{name}", inputs, ufunc.nin - len(defaults)
-    if getattr(umath, name, None) is ufunc:
+        func = getattr(strings, name)
+        name = f"np.strings.{name}"
+    elif getattr(umath, name, None) is ufunc:
         # e.g. `clip`, which `np.clip` wraps; otherwise the ufunc is private
-        return f"np.{name}" if hasattr(np, name) else None, inputs, ufunc.nin
-    # e.g. the name of a `np.frompyfunc` ufunc may not be usable in code
-    if not name.isidentifier() or name.startswith("_"):
+        name = f"np.{name}" if hasattr(np, name) else None
+    elif not name.isidentifier() or name.startswith("_"):
+        # e.g. the name of a `np.frompyfunc` ufunc may not be usable in code
         name = None
-    return name, inputs, ufunc.nin
+    params = list(inspect.signature(func).parameters.values())[:ufunc.nin]
+    return (name, [param.name for param in params],
+            sum(param.default is param.empty for param in params))
 
 
-def _converted(name, dtype_code, has_astype):
-    # the code that converts the input called `name`
-    if has_astype:
-        return f"{name}.astype({dtype_code})"
-    return f"np.array({name}, dtype={dtype_code})"
-
-
-def _numbers_and_strings_hint(ufunc, dtypes, have_astype, are_outputs):
+# A dataclass might be clearer, but `import dataclasses` would add overhead to
+# `import numpy`.
+class _NoLoopHintInput:
     """
-    Returns the hint for a call of `ufunc` that mixes strings and numbers, or
-    None if the call does not mix them or the hint would not help.
-
-    The usual cause is strings that hold numbers, e.g. read from a file.  The
-    hint says which inputs are strings and how to parse them.  It does not
-    say that a loop exists if they are parsed: the hint cannot know that the
-    strings hold numbers.
+    One input of a ufunc call with no matching loop: its parameter name and
+    the four items that `call_inputs` has for it.
     """
-    from numpy._core._multiarray_umath import dtype
+    def __init__(self, name, dtype, has_astype, is_output, first_type):
+        from numpy._core import _multiarray_umath as multiarray
 
-    kinds = [dt.kind if isinstance(dt, dtype) else dtype(dt).kind
-             for dt in dtypes]
-    strings = [j for j, kind in enumerate(kinds) if kind in "SUT"]
-    numbers = [j for j, kind in enumerate(kinds) if kind in "iufc"]
-    if not strings or not numbers or len(strings + numbers) < len(dtypes):
+        self.name = name
+        # the dtype of an array, or the type of a Python scalar
+        self.dtype = dtype
+        self.has_astype = has_astype
+        # whether the call writes to the input
+        self.is_output = is_output
+        # the type of the first element of an object array, None otherwise
+        self.first_type = first_type
+        self.is_array = isinstance(dtype, multiarray.dtype)
+        self.kind = multiarray.dtype(dtype).kind
+
+
+def _names(inputs):
+    return " and ".join(x.name for x in inputs)
+
+
+class _NoLoopNotes:
+    """
+    Builds the notes of the error for a ufunc call with no matching loop,
+    from the `call_inputs` attribute that the ufunc set on the error.
+
+    The first note lists the inputs.  The second note is a hint.  It is
+    present if the ufunc has a registered loop that the user could use by
+    explicitly casting inputs.  These are the notes for
+    ``np.array(["1.5", "2.5"]) * 2.5``, with the method that builds each
+    part on the left:
+
+        listing             Input dtypes of np.multiply(x1, x2):
+                                x1: dtype('<U3')
+                                x2: Python float
+        parse_strings_hint  NumPy does not automatically convert between
+                            strings and numbers. If the strings hold values
+                            that can be converted to numbers, convert them
+                            explicitly, for example:
+
+        example                 np.multiply(x1.astype(float), x2)
+
+    The hint is wrapped here.  `_call_signature` gives the name
+    ``np.multiply`` and the input names.
+
+    The hint is from the first of `bytes_and_str_hint`, `cast_hint` and
+    `parse_strings_hint` that has one.  `bytes_and_str_hint` is for bytes
+    mixed with str, e.g. ``np.array([b"abc"]) + np.array(["def"])``:
+
+        NumPy does not automatically convert between bytes and str. Decode
+        x1 with np.strings.decode or encode x2 with np.strings.encode, using
+        the encoding of the data.
+
+    `cast_hint` is for an input that converts to the dtype of another input
+    without losing information, e.g. a StringDType array plus an object
+    array of str:
+
+        A loop exists if x2 is converted to StringDType(), for example:
+
+            np.add(x1, x2.astype(x1.dtype))
+    """
+    def __init__(self, ufunc, call_inputs):
+        from itertools import batched
+
+        self.ufunc = ufunc
+        self.call, names, self.nrequired = _call_signature(ufunc)
+        self.inputs = [
+            _NoLoopHintInput(name, *items) for name, items
+            in zip(names, batched(call_inputs, 4, strict=True))]
+        self.arrays = [x for x in self.inputs if x.is_array]
+        self.strings = [x for x in self.arrays if x.kind in "SUT"]
+
+    def notes(self):
+        hint = (self.bytes_and_str_hint() or self.cast_hint()
+                or self.parse_strings_hint())
+        return [self.listing()] + ([hint] if hint else [])
+
+    def listing(self):
+        header = "Input dtype" if len(self.inputs) == 1 else "Input dtypes"
+        if self.call is not None:
+            header += f" of {self.call}({', '.join(x.name for x in self.inputs)})"
+        lines = [f"{header}:"]
+        for x in self.inputs:
+            lines.append(f"    {x.name}: {x.dtype!r}" if x.is_array
+                         else f"    {x.name}: Python {x.dtype.__name__}")
+            if x.first_type is not None:
+                lines[-1] += f", first element of type {x.first_type.__name__}"
+        return "\n".join(lines)
+
+    def has_loop_if_converted(self, inputs, target):
+        return (len(inputs) > 0
+                and not any(x.is_output for x in inputs)
+                and _has_loop(self.ufunc, [target if x in inputs else x.dtype
+                                           for x in self.inputs]))
+
+    def example(self, inputs, dtype_code):
+        if self.call is None or dtype_code is None:
+            return "."
+        nargs = max(self.nrequired, 1 + max(map(self.inputs.index, inputs)))
+        args = [x.name if x not in inputs
+                else f"{x.name}.astype({dtype_code})" if x.has_astype
+                else f"np.array({x.name}, dtype={dtype_code})"
+                for x in self.inputs[:nargs]]
+        return f", for example:\n\n    {self.call}({', '.join(args)})"
+
+    def bytes_and_str_hint(self):
+        # This hint has no example call and does not suggest `astype`.  The
+        # caller has to know the encoding, and NumPy must not choose one.
+        from numpy._core._multiarray_umath import dtype
+
+        hint = "NumPy does not automatically convert between bytes and str"
+        bytes_ = [x for x in self.strings if x.kind == "S"]
+        text = [x for x in self.strings if x.kind != "S"]
+        advice = []
+        if bytes_:
+            # no str input, e.g. for a ufunc that only has loops for str
+            decoded = text[0].dtype if text else dtype(str)
+            if self.has_loop_if_converted(bytes_, decoded):
+                advice.append(f"decode {_names(bytes_)} with np.strings.decode")
+            if self.has_loop_if_converted(text, bytes_[0].dtype):
+                advice.append(f"encode {_names(text)} with np.strings.encode")
+        if advice:
+            advice = " or ".join(advice)
+            return (f"{hint}. {advice[0].upper()}{advice[1:]}, "
+                    "using the encoding of the data.")
+        # An object array counts as bytes or str if its first element is
+        # one.  The hint then has no advice, because an object array cannot
+        # be decoded or encoded directly.
+        bytes_ += [x for x in self.arrays if x.first_type is bytes]
+        text += [x for x in self.arrays if x.first_type is str]
+        if bytes_ and text and any(
+                self.has_loop_if_converted(bytes_ + text, dtype(target))
+                for target in [str, bytes]):
+            return f"{hint}."
         return None
-    if any(are_outputs[j] for j in strings):
-        return None  # the call writes to the strings
-    parsed = [dtype(float) if j in strings else dt
-              for j, dt in enumerate(dtypes)]
-    if not _has_loop(ufunc, parsed, {}):
+
+    def cast_targets(self):
+        # Returns the dtypes to try to convert inputs to, each paired with
+        # the input that has it.  The dtype that the inputs promote to comes
+        # first.  Object arrays are left out of the promotion, because
+        # everything promotes to object.  str and bytes come last, with no
+        # input, for a call where no other input has a dtype to convert to.
+        from numpy._core._multiarray_umath import dtype, result_type
+
+        inputs = [x for x in self.arrays if x.kind != "O"]
+        try:
+            promoted = type(result_type(*[x.dtype for x in inputs]))
+        except (TypeError, ValueError):
+            promoted = None  # no common dtype, or only object arrays
+        inputs.sort(key=lambda x: type(x.dtype) is not promoted)
+        return [(x.dtype, x) for x in inputs] + [
+            (dtype(str), None), (dtype(bytes), None)]
+
+    def is_safe_to_suggest(self, x, target):
+        from numpy._core._multiarray_umath import can_cast
+
+        if target.kind not in "SUT":
+            # A cast from an object array is allowed.  Whether it loses
+            # information depends on what the array holds.
+            return x.kind == "O" or can_cast(x.dtype, target, "safe")
+        if x.kind == "O":
+            # An object array is only converted to strings if its first
+            # element is a string.  `astype` turns any other object into
+            # text without an error, e.g. bytes into "b'a'" and None into
+            # 'None'.
+            return x.first_type is (bytes if target.kind == "S" else str)
+        # Numbers are never converted to strings, although that is a safe
+        # cast.  The hint cannot know whether the caller wants numbers or
+        # text, and text gives different results without an error.  For
+        # example '10' < '9', and '12' + '3' is '123'.
+        return x.kind in "SUT" and can_cast(x.dtype, target, "safe")
+
+    def cast_hint(self):
+        for target, like in self.cast_targets():
+            inputs = [x for x in self.arrays
+                      if type(x.dtype) is not type(target)]
+            if not (all(self.is_safe_to_suggest(x, target) for x in inputs)
+                    and self.has_loop_if_converted(inputs, target)):
+                continue
+            if target.kind in "SU":
+                # the length in the dtype of the other input could truncate
+                name = code = "str" if target.kind == "U" else "bytes"
+            else:
+                name = repr(target)
+                # a list or tuple has no dtype attribute
+                code = f"{like.name}.dtype" if like.has_astype else None
+            return (f"A loop exists if {_names(inputs)} "
+                    f"{'is' if len(inputs) == 1 else 'are'} converted to "
+                    f"{name}" + self.example(inputs, code))
         return None
 
-    call, inputs, nrequired = _format_call(ufunc)
-    string_names = " and ".join(inputs[j] for j in strings)
-    number_names = " and ".join(inputs[j] for j in numbers)
-    hint = (
-        f". {string_names} {'has' if len(strings) == 1 else 'have'} a string "
-        f"dtype and {number_names} "
-        f"{'has' if len(numbers) == 1 else 'have'} a numeric dtype, and "
-        "NumPy does not automatically convert between strings and numbers")
-    if call is None:
-        return f"{hint}."
+    def parse_strings_hint(self):
+        # This hint is for strings that hold values of another dtype, e.g.
+        # numbers or dates read from a file.  The `astype` call it suggests
+        # raises an error for a string that cannot be parsed, so the hint
+        # starts with "If the strings hold values that can be converted".
+        from numpy._core._multiarray_umath import can_cast, dtype
 
-    args = inputs[:max(nrequired, strings[-1] + 1)]
-    for j in strings:
-        args[j] = _converted(inputs[j], "float", have_astype[j])
-    return (f"{hint}. If the strings hold values that can be converted to "
-            "numbers, convert them explicitly, for example:\n\n"
-            f"    {call}({', '.join(args)})")
+        others = [x for x in self.inputs if x not in self.strings]
+        if all(x.kind in "iufc" for x in others):
+            if not others and (
+                    len({type(x.dtype) for x in self.strings}) > 1
+                    or _has_loop(self.ufunc, [dtype("T")] * len(self.inputs))):
+                # The error is not about numbers.  The call mixes string
+                # dtypes, or the ufunc has a loop for another string dtype.
+                return None
+            # float also parses strings that hold integers
+            target, code, like, values = dtype(float), "float", None, "numbers"
+        else:
+            target = dtype(others[0].dtype)
+            # No hint for object, because strings convert to object
+            # without loss.  No hint for bool, because every string that is
+            # not empty converts to True.
+            if (target.kind in "Ob"
+                    or any(x.dtype != target for x in others)
+                    or not all(can_cast(x.dtype, target, "unsafe")
+                               for x in self.strings)):
+                return None
+            like = next((x for x in others if x.has_astype), None)
+            code = None if like is None else f"{like.name}.dtype"
+            values = str(target)
+        if not self.has_loop_if_converted(self.strings, target):
+            return None
+        hint = f"NumPy does not automatically convert between strings and {values}"
+        if self.call is None or code is None:
+            return f"{hint}."
+        return (f"{hint}. If the strings hold values that can be converted to "
+                f"{values}, convert them explicitly"
+                + self.example(self.strings, code))
 
 
 @_display_as_base
-class _UFuncNoLoopError(UFuncTypeError):
-    """ Thrown when a ufunc loop cannot be found """
+class _UFuncCallError(UFuncTypeError):
+    """
+    Base class for errors about the inputs of a ufunc call.  The notes of the
+    error describe the inputs if `call_inputs` is set.
+    """
     call_inputs = None
-    _hint = None
 
+    @functools.cached_property
+    def __notes__(self):
+        # Built when the notes are first read.  Many of these errors are
+        # caught, and building the notes takes far longer than raising.
+        if self.call_inputs is None:
+            # not a plain call `ufunc(x1, x2, ...)`
+            raise AttributeError("__notes__")
+        return _NoLoopNotes(self.ufunc, self.call_inputs).notes()
+
+
+@_display_as_base
+class _UFuncNoLoopError(_UFuncCallError):
+    """ Thrown when a ufunc loop cannot be found """
     def __init__(self, ufunc, dtypes):
         super().__init__(ufunc)
         self.dtypes = tuple(dtypes)
 
     def __str__(self):
-        msg = (
+        return (
             f"ufunc {self.ufunc.__name__!r} did not contain a loop with signature "
             f"matching types {_unpack_tuple(self.dtypes[:self.ufunc.nin])!r} "
             f"-> {_unpack_tuple(self.dtypes[self.ufunc.nin:])!r}"
         )
-        if self.call_inputs is None:
-            return msg  # not a plain call `ufunc(x1, x2, ...)`
-        if self._hint is None or self._hint[0] is not self.call_inputs:
-            self._hint = (self.call_inputs, self._astype_hint())
-        return msg + self._hint[1]
 
-    def _astype_hint(self):
-        from numpy._core._multiarray_umath import dtype
 
-        # three items for each input
-        dtypes = list(self.call_inputs[0::3])
-        have_astype = self.call_inputs[1::3]
-        are_outputs = self.call_inputs[2::3]
-        hint = _numbers_and_strings_hint(
-            self.ufunc, dtypes, have_astype, are_outputs)
-        if hint is not None:
-            return hint
-        if isinstance(self.dtypes[0], dtype):
-            # Legacy type resolution failed (it reports dtype instances, not
-            # DTypes).  Its other errors are left as they are.
-            return ""
+@_display_as_base
+class _UFuncLegacyNoLoopError(_UFuncCallError):
+    """
+    Thrown when the legacy type resolver finds no loop that the inputs can
+    be cast to.  Not a `_UFuncNoLoopError`, which some callers catch.
+    """
+    def __init__(self, ufunc, casting):
+        super().__init__(ufunc)
+        self.casting = casting
 
-        conversion = _pick_conversion(
-            _working_conversions(self.ufunc, dtypes, are_outputs), dtypes)
-        if conversion is None:
-            return ""
-
-        i, target = conversion
-        call, inputs, nrequired = _format_call(self.ufunc)
-        if target.kind in "SU":
-            # not the dtype of the other input: its length could truncate
-            name = code = "str" if target.kind == "U" else "bytes"
-            source = i
-        else:
-            name = repr(target)
-            # an input with that dtype; a list or tuple has no dtype attribute
-            source = next((j for j, dt in enumerate(dtypes)
-                           if dt is target and have_astype[j]), None)
-            code = None if source is None else f"{inputs[source]}.dtype"
-        hint = f". A loop exists if {inputs[i]} is converted to {name}"
-        if code is None or call is None:
-            return f"{hint}."
-
-        args = inputs[:max(nrequired, i + 1, source + 1)]
-        args[i] = _converted(inputs[i], code, have_astype[i])
-        return f"{hint}, for example:\n\n    {call}({', '.join(args)})"
+    def __str__(self):
+        return (
+            f"ufunc '{self.ufunc.__name__}' not supported for the input types, "
+            "and the inputs could not be safely coerced to any supported "
+            f"types according to the casting rule '{self.casting}'"
+        )
 
 
 @_display_as_base

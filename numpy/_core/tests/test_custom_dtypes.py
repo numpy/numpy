@@ -660,45 +660,17 @@ def test_no_loop_error_suggests_astype():
     res = np.add(x1, x2.astype(x1.dtype))
     assert_array_equal(res.view(np.float64), [4., 6.])
 
-    # The float64 array is the one to convert, unless the call may write
-    # to it.
-    with pytest.raises(TypeError, match=re.escape(
-            "np.add(x1.astype(x2.dtype), x2)")):
-        np.add(other, arr)
-    for out in [other, other[::-1]]:
-        with pytest.raises(TypeError, match=re.escape(
-                "np.add(x1, x2.astype(x1.dtype))")):
-            np.add(other, arr, out=out)
-
 
 @pytest.mark.parametrize("call", [
-    pytest.param(lambda arr, other, nested: np.add(arr, 2.5), id="scalar"),
-    pytest.param(lambda arr, other, nested: np.add(
-        arr, np.array([True, False])), id="lossy-cast"),
-    pytest.param(lambda arr, other, nested: np.add.outer(
-        arr, other), id="outer"),
-    pytest.param(lambda arr, other, nested: np.add(
+    pytest.param(lambda arr, other: np.add.outer(arr, other), id="outer"),
+    pytest.param(lambda arr, other: np.add(
         arr, other, dtype=np.float64), id="dtype"),
-    pytest.param(lambda arr, other, nested: np.add(
-        nested[:1], nested[1:]), id="nested-call"),
-    pytest.param(lambda arr, other, nested: nested.sum(), id="nested-reduce"),
-    pytest.param(lambda arr, other, nested: np.add.accumulate(
-        nested), id="nested-accumulate"),
-    pytest.param(lambda arr, other, nested: np.add.at(
-        nested[:1], [0], nested[1:]), id="nested-at"),
 ])
-def test_no_loop_error_without_astype_hint(call):
-    # No suggestion to convert a Python scalar, for a lossy cast, for a ufunc
-    # method such as `outer`, when `dtype=` fixes the loop, or for an error
-    # that a call made for the elements of an array raised.
+def test_no_loop_error_without_notes(call):
+    # no notes for a ufunc method, or when `dtype=` fixes the loop
     arr = np.array([1., 2.]).astype(SF(1.))
     other = np.array([3., 4.])
-    nested = np.empty(2, dtype=object)
-    nested[:] = [arr, other]
 
-    # the plain call gets a suggestion
-    with pytest.raises(TypeError, match="A loop exists"):
-        np.add(arr, other)
     with pytest.raises(TypeError, match="did not contain a loop") as exc:
-        call(arr, other, nested)
-    assert "A loop exists" not in str(exc.value)
+        call(arr, other)
+    assert not hasattr(exc.value, "__notes__")

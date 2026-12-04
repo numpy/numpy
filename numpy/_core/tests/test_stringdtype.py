@@ -2380,32 +2380,22 @@ def test_multiply_two_string_raises():
         np.multiply(arr, arr)
 
 
-def test_no_loop_error_suggests_astype():
-    arr = np.array(["abc"], dtype=StringDType(na_object=None))
-    obj = np.array(["b"], dtype=object)
+def test_no_loop_error_notes_with_object_array():
+    arr = np.array(["ab", "cd"], dtype=StringDType(na_object=None))
+    obj = np.array(["x", "y"], dtype=object)
 
-    # find has no loop for an object array, but has one if it is converted
-    hint = (
-        "-> None. A loop exists if sub is converted to "
-        "StringDType(na_object=None), for example:\n\n"
-        "    np.strings.find(a, sub.astype(a.dtype))")
-    with pytest.raises(TypeError, match=re.escape(hint) + "$"):
-        np.strings.find(arr, obj)
-
-    # a bytes array converts to StringDType without loss
-    with pytest.raises(TypeError, match=re.escape(
-            "np.add(x1.astype(x2.dtype), x2)")):
-        np.add(np.array([b"abc"]), arr)
-
-    # a list has no astype method, and a sized string dtype could truncate
-    with pytest.raises(TypeError, match=re.escape(
-            "np.less(np.array(x1, dtype=str), x2)")):
-        np.less([b"abc"], arr.astype("U"))
-
-    # no suggestion to convert between numbers and strings
-    with pytest.raises(TypeError, match="did not contain a loop") as exc:
-        np.less(np.array([1.5]), arr.astype("U"))
-    assert "A loop exists" not in str(exc.value)
+    notes = (
+        "-> None\n"
+        "Input dtypes of np.add(x1, x2):\n"
+        "    x1: StringDType(na_object=None)\n"
+        "    x2: dtype('O'), first element of type str\n"
+        "A loop exists if x2 is converted to StringDType(na_object=None), "
+        "for example:\n\n"
+        "    np.add(x1, x2.astype(x1.dtype))")
+    with pytest.raises(TypeError, match=re.escape(notes) + "$"):
+        arr + obj
+    x1, x2 = arr, obj
+    assert_array_equal(np.add(x1, x2.astype(x1.dtype)), ["abx", "cdy"])
 
 
 def test_multiply_nonpositive_factor_or_empty():

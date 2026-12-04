@@ -4049,7 +4049,6 @@ _parse_axis(PyObject *axes_obj, int ndim, int *axes)
 
 /* forward declaration */
 static PyArray_DTypeMeta * _get_dtype(PyObject *dtype_obj);
-static void forget_call_inputs_on_no_loop_error(void);
 
 /*
  * This code handles reduce, reduceat, and accumulate
@@ -4364,7 +4363,6 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
     return wrapped_result;
 
 fail:
-    forget_call_inputs_on_no_loop_error();
     for (int i = 0; i < ufunc->nout; i++) {
         Py_XDECREF(out[i]);
     }
@@ -5036,36 +5034,43 @@ try_trivial_scalar_call(
     return ret;
 }
 
+static npy_bool
+no_loop_error_occurred(void)
+{
+    return PyErr_ExceptionMatches(
+                _npy_module_state->static_pydata._UFuncNoLoopError)
+            || PyErr_ExceptionMatches(
+                _npy_module_state->static_pydata._UFuncLegacyNoLoopError);
+}
+
+
 /*
- * Record the inputs of a ufunc call on its no loop error, which uses them to
- * suggest converting an input.  `inputs` are the `nin` objects passed to the
- * call, `operands` are the arrays made from them followed by the outputs
- * (`nop` in all, NULL for an output that was not passed) and
- * `operand_DTypes` are the DTypes the call was dispatched on.  The record is
- * a tuple with three items for each input: its dtype (the type for a Python
- * scalar), whether it has an `astype` method and whether it may share memory
- * with an output.
+ * Set the `call_inputs` attribute of the no loop error that a ufunc call
+ * raised.  The error uses the attribute to list the input dtypes and to
+ * suggest converting an input.
+ *
+ * `inputs` are the `nin` objects passed to the call.  `operands` has `nop`
+ * arrays.  The first `nin` are the arrays made from `inputs` and the rest are
+ * the outputs.  An output that was not passed is NULL.  `operand_DTypes` are
+ * the DTypes the call was dispatched on.
+ *
+ * `call_inputs` is a tuple with four items for each input:
+ *   - its dtype, or the type of a Python scalar
+ *   - whether it has an `astype` method
+ *   - whether it may share memory with an output
+ *   - the type of its first element if it is an object array that is not
+ *     empty, None otherwise
  */
 static void
 note_call_inputs_on_no_loop_error(
         PyObject *const *inputs, PyArrayObject *const *operands,
         PyArray_DTypeMeta *const *operand_DTypes, int nin, int nop)
 {
-    /* not a subclass: those are legacy errors, which get no suggestion */
-    if ((PyObject *)PyErr_Occurred()
-            != _npy_module_state->static_pydata._UFuncNoLoopError) {
-        return;
-    }
-    /* a suggestion converts an input to the DType of another input */
-    npy_bool same_DTypes = NPY_TRUE;
-    for (int i = 1; i < nin; i++) {
-        same_DTypes &= (operand_DTypes[i] == operand_DTypes[0]);
-    }
-    if (same_DTypes) {
+    if (!no_loop_error_occurred()) {
         return;
     }
 
-    PyObject *items[3 * NPY_MAXARGS];
+    PyObject *items[4 * NPY_MAXARGS];
     for (int i = 0; i < nin; i++) {
         npy_bool is_scalar = (
                 NPY_DTYPE(PyArray_DESCR(operands[i])) != operand_DTypes[i]);
@@ -5076,40 +5081,25 @@ note_call_inputs_on_no_loop_error(
             is_output |= (operands[j] != NULL && solve_may_share_memory(
                     operands[j], operands[i], 1) != 0);
         }
-        items[3 * i] = (is_scalar ? (PyObject *)operand_DTypes[i]->scalar_type
+        PyObject *first = NULL;
+        if (PyArray_DESCR(operands[i])->type_num == NPY_OBJECT
+                && PyArray_SIZE(operands[i]) > 0) {
+            memcpy(&first, PyArray_DATA(operands[i]), sizeof(first));
+        }
+        items[4 * i] = (is_scalar ? (PyObject *)operand_DTypes[i]->scalar_type
                         : (PyObject *)PyArray_DESCR(operands[i]));
-        items[3 * i + 1] = has_astype ? Py_True : Py_False;
-        items[3 * i + 2] = is_output ? Py_True : Py_False;
+        items[4 * i + 1] = has_astype ? Py_True : Py_False;
+        items[4 * i + 2] = is_output ? Py_True : Py_False;
+        items[4 * i + 3] = first == NULL ? Py_None : (PyObject *)Py_TYPE(first);
     }
 
     PyObject *exc = PyErr_GetRaisedException();
-    PyObject *call_inputs = PyArray_TupleFromItems(3 * nin, items, 0);
+    PyObject *call_inputs = PyArray_TupleFromItems(4 * nin, items, 0);
     if (call_inputs == NULL || PyObject_SetAttr(
             exc, _npy_module_state->interned_str.call_inputs, call_inputs) < 0) {
         PyErr_Clear();
     }
     Py_XDECREF(call_inputs);
-    PyErr_SetRaisedException(exc);
-}
-
-
-/*
- * A no loop error that an inner loop raised is about a call made for an
- * element, so it must not suggest converting inputs.  The same holds for any
- * such error that `reduce`, `accumulate`, `reduceat` or `at` propagates.
- */
-static void
-forget_call_inputs_on_no_loop_error(void)
-{
-    if ((PyObject *)PyErr_Occurred()
-            != _npy_module_state->static_pydata._UFuncNoLoopError) {
-        return;
-    }
-    PyObject *exc = PyErr_GetRaisedException();
-    if (PyObject_SetAttr(
-            exc, _npy_module_state->interned_str.call_inputs, Py_None) < 0) {
-        PyErr_Clear();
-    }
     PyErr_SetRaisedException(exc);
 }
 
@@ -5442,7 +5432,6 @@ ufunc_generic_fastcall(PyUFuncObject *ufunc,
                 axis_obj, axes_obj, keepdims);
     }
     if (errval < 0) {
-        forget_call_inputs_on_no_loop_error();
         goto fail;
     }
 
@@ -7014,7 +7003,6 @@ fail:
      * (e.g. `power` released the GIL but manually set an Exception).
      */
     if (res != 0 || PyErr_Occurred()) {
-        forget_call_inputs_on_no_loop_error();
         /* iter_buffer has already been deallocated, don't use NpyIter_Dealloc */
         if (PyArray_FLAGS(op1_array) & NPY_ARRAY_WRITEBACKIFCOPY) {
             PyArray_DiscardWritebackIfCopy(op1_array);

@@ -192,6 +192,9 @@ initialize_static_globals(void)
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncInputCastingError",
                   static_pydata->_UFuncInputCastingError);
 
+    IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncLegacyNoLoopError",
+                  static_pydata->_UFuncLegacyNoLoopError);
+
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncNoLoopError",
                   static_pydata->_UFuncNoLoopError);
 

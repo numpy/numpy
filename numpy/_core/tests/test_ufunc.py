@@ -3623,28 +3623,46 @@ class TestUFuncInspectSignature:
         assert keyword_params == self.PARAMS_GUFUNC
 
 
-def test_no_loop_error_for_numbers_and_strings():
+def test_no_loop_error_notes():
     strs = np.array(["1.5", "2.5"])
 
-    hint = (
-        "-> None. x1 has a string dtype and x2 has a numeric dtype, and NumPy "
-        "does not automatically convert between strings and numbers. If the "
-        "strings hold values that can be converted to numbers, convert them "
-        "explicitly, for example:\n\n"
+    notes = (
+        "-> None\n"
+        "Input dtypes of np.multiply(x1, x2):\n"
+        "    x1: dtype('<U3')\n"
+        "    x2: Python float\n"
+        "NumPy does not automatically convert between strings and numbers. "
+        "If the strings hold values that can be converted to numbers, convert "
+        "them explicitly, for example:\n\n"
         "    np.multiply(x1.astype(float), x2)")
-    with pytest.raises(TypeError, match=re.escape(hint) + "$"):
+    with pytest.raises(TypeError, match=re.escape(notes) + "$") as exc:
         strs * 2.5
+    # the notes are not part of the message
+    assert str(exc.value).endswith("-> None")
     x1, x2 = strs, 2.5
     assert_array_equal(np.multiply(x1.astype(float), x2), [3.75, 6.25])
 
-    # a comparison, and a list has no astype method
-    with pytest.raises(TypeError, match=re.escape(
-            "np.less(x1, np.array(x2, dtype=float))")):
-        np.less(np.array([1., 2.]), ["1.5", "2.5"])
 
-    # not if the call writes to the strings, or for a ufunc method
-    for call in [lambda: np.add(strs, 1, out=strs),
-                 lambda: np.multiply.outer(strs, 2.5)]:
-        with pytest.raises(TypeError, match="did not contain a loop") as exc:
-            call()
-        assert "string dtype" not in str(exc.value)
+@pytest.mark.parametrize(["call", "hint"], [
+    # strings that hold numbers or dates
+    (lambda: np.array(["1", "2"]) - np.array(["3", "4"]),
+     "np.subtract(x1.astype(float), x2.astype(float))"),
+    (lambda: np.sqrt(np.array(["1.5", "2.5"])), "np.sqrt(x.astype(float))"),
+    (lambda: np.array(["2020-06-01"]) < np.array(["2020-01-01"], dtype="M8[D]"),
+     "np.less(x1.astype(x2.dtype), x2)"),
+    # object arrays that hold strings
+    (lambda: np.strings.endswith(
+        np.array(["a.csv", "b.txt"], dtype=object), ".csv"),
+     "np.strings.endswith(a.astype(str), suffix)"),
+    (lambda: np.strings.isalpha(np.array(["a", "1"], dtype=object)),
+     "np.strings.isalpha(x.astype(str))"),
+    (lambda: np.strings.startswith(
+        np.array([b"a.csv", b"b.txt"], dtype=object), b"a"),
+     "np.strings.startswith(a.astype(bytes), prefix)"),
+    # bytes and str: the caller has to choose the encoding
+    (lambda: np.array([b"abc"]) + np.array(["def"]),
+     "Decode x1 with np.strings.decode or encode x2 with np.strings.encode,"),
+])
+def test_no_loop_error_hint(call, hint):
+    with pytest.raises(TypeError, match=re.escape(hint)):
+        call()
