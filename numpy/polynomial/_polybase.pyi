@@ -1,8 +1,17 @@
 import abc
 from _typeshed import Incomplete
 from collections.abc import Iterator, Sequence
-from typing import Any, ClassVar, Generic, Literal, Self, SupportsIndex, overload
-from typing_extensions import TypeIs, TypeVar
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    Self,
+    SupportsIndex,
+    TypeIs,
+    TypeVar,
+    overload,
+)
 
 import numpy as np
 import numpy.typing as npt

@@ -1,6 +1,5 @@
 from collections.abc import Iterable
-from typing import ClassVar, Generic, Self
-from typing_extensions import TypeVar
+from typing import ClassVar, Generic, Self, TypeVar
 
 import numpy as np
 

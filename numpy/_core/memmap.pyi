@@ -6,11 +6,11 @@ from typing import (
     Literal,
     Protocol,
     Self,
+    TypeVar,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy import _OrderKACF, _SupportsFileMethods

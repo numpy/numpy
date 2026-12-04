@@ -1,7 +1,7 @@
 import contextvars
 from _typeshed import Incomplete, SupportsWrite
 from collections.abc import Callable, Sequence
-from types import EllipsisType
+from types import CapsuleType, EllipsisType
 from typing import (
     Any,
     Final,
@@ -12,13 +12,13 @@ from typing import (
     Protocol,
     Self,
     TypedDict,
+    TypeVar,
     Unpack,
     final,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import CapsuleType, TypeVar
 
 import numpy as np
 import numpy.typing as npt

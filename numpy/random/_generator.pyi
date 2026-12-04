@@ -1,8 +1,17 @@
 # Alias for builtin shadowed by classes to avoid annotations resolving to class members by ty
 from builtins import bytes as py_bytes
 from collections.abc import Callable, MutableSequence, Sequence
-from typing import Any, Literal, Never, Self, SupportsIndex, TypeAlias, overload
-from typing_extensions import TypeVar, disjoint_base
+from typing import (
+    Any,
+    Literal,
+    Never,
+    Self,
+    SupportsIndex,
+    TypeAlias,
+    TypeVar,
+    overload,
+)
+from typing_extensions import disjoint_base
 
 import numpy as np
 from numpy._typing import (

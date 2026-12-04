@@ -1,8 +1,7 @@
 import types
 from _typeshed import SupportsLenAndGetItem
 from collections.abc import Callable, Mapping
-from typing import Any, Final, overload
-from typing_extensions import TypeIs
+from typing import Any, Final, TypeIs, overload
 
 __all__ = ["formatargspec", "getargspec"]
 

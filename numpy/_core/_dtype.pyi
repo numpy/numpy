@@ -1,5 +1,4 @@
-from typing import Final, Literal as L, TypedDict, overload, type_check_only
-from typing_extensions import ReadOnly
+from typing import Final, Literal as L, ReadOnly, TypedDict, overload, type_check_only
 
 import numpy as np
 
