@@ -6259,6 +6259,15 @@ class TestTake:
         y = np.take(x, [1, 2, 3], out=x[2:5], mode='wrap')
         assert_equal(y, np.array([1, 2, 3]))
 
+    @pytest.mark.parametrize('mode', ['raise', 'clip', 'wrap'])
+    def test_out_overlaps_indices(self, mode):
+        x = np.arange(20, dtype=np.intp)[::-1].reshape(2, 10).copy()
+        out = np.zeros((2, 3), dtype=np.intp)
+        out[0] = [1, 2, 3]
+        expected = np.take(x, out[0].copy(), axis=1)
+        np.take(x, out[0], axis=1, out=out, mode=mode)
+        assert_equal(out, expected)
+
     @pytest.mark.parametrize('shape', [(1, 2), (1,), ()])
     def test_ret_is_out(self, shape):
         # 0d arrays should not be an exception to this rule

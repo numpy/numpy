@@ -299,7 +299,7 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
             goto fail;
         }
 
-        if (arrays_overlap(out, self)) {
+        if (arrays_overlap(out, self) || arrays_overlap(out, indices)) {
             flags |= NPY_ARRAY_ENSURECOPY;
         }
         dtype = PyArray_DESCR(self);
