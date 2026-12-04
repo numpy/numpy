@@ -4,6 +4,7 @@ import itertools
 import operator
 import os
 import pickle
+import re
 import string
 import sys
 import tempfile
@@ -2377,6 +2378,24 @@ def test_multiply_two_string_raises():
     arr = np.array(["hello", "world"], dtype="T")
     with pytest.raises(np._core._exceptions._UFuncNoLoopError):
         np.multiply(arr, arr)
+
+
+def test_no_loop_error_notes_with_object_array():
+    arr = np.array(["ab", "cd"], dtype=StringDType(na_object=None))
+    obj = np.array(["x", "y"], dtype=object)
+
+    notes = (
+        "-> None\n"
+        "Input dtypes of np.add(x1, x2):\n"
+        "    x1: StringDType(na_object=None)\n"
+        "    x2: dtype('O'), first element of type str\n"
+        "A loop exists if x2 is converted to StringDType(na_object=None), "
+        "for example:\n\n"
+        "    np.add(x1, x2.astype(x1.dtype))")
+    with pytest.raises(TypeError, match=re.escape(notes) + "$"):
+        arr + obj
+    x1, x2 = arr, obj
+    assert_array_equal(np.add(x1, x2.astype(x1.dtype)), ["abx", "cdy"])
 
 
 def test_multiply_nonpositive_factor_or_empty():

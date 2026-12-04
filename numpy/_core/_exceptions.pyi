@@ -10,9 +10,16 @@ class UFuncTypeError(TypeError):
     ufunc: Final[np.ufunc]
     def __init__(self, /, ufunc: np.ufunc) -> None: ...
 
-class _UFuncNoLoopError(UFuncTypeError):
+class _UFuncCallError(UFuncTypeError):
+    call_inputs: tuple[np.dtype | type | bool | None, ...] | None
+
+class _UFuncNoLoopError(_UFuncCallError):
     dtypes: tuple[np.dtype, ...]
     def __init__(self, /, ufunc: np.ufunc, dtypes: Iterable[np.dtype]) -> None: ...
+
+class _UFuncLegacyNoLoopError(_UFuncCallError):
+    casting: Final[str]
+    def __init__(self, /, ufunc: np.ufunc, casting: str) -> None: ...
 
 class _UFuncBinaryResolutionError(_UFuncNoLoopError):
     dtypes: tuple[np.dtype, np.dtype]  # pyrefly: ignore[bad-override]

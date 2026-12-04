@@ -5034,6 +5034,76 @@ try_trivial_scalar_call(
     return ret;
 }
 
+static npy_bool
+no_loop_error_occurred(void)
+{
+    return PyErr_ExceptionMatches(
+                _npy_module_state->static_pydata._UFuncNoLoopError)
+            || PyErr_ExceptionMatches(
+                _npy_module_state->static_pydata._UFuncLegacyNoLoopError);
+}
+
+
+/*
+ * Set the `call_inputs` attribute of the no loop error that a ufunc call
+ * raised.  The error uses the attribute to list the input dtypes and to
+ * suggest converting an input.
+ *
+ * `inputs` are the `nin` objects passed to the call.  `operands` has `nop`
+ * arrays.  The first `nin` are the arrays made from `inputs` and the rest are
+ * the outputs.  An output that was not passed is NULL.  `operand_DTypes` are
+ * the DTypes the call was dispatched on.
+ *
+ * `call_inputs` is a tuple with four items for each input:
+ *   - its dtype, or the type of a Python scalar
+ *   - whether it has an `astype` method
+ *   - whether it may share memory with an output
+ *   - the type of its first element if it is an object array that is not
+ *     empty, None otherwise
+ */
+static void
+note_call_inputs_on_no_loop_error(
+        PyObject *const *inputs, PyArrayObject *const *operands,
+        PyArray_DTypeMeta *const *operand_DTypes, int nin, int nop)
+{
+    if (!no_loop_error_occurred()) {
+        return;
+    }
+
+    PyObject *items[4 * NPY_MAXARGS];
+    for (int i = 0; i < nin; i++) {
+        npy_bool is_scalar = (
+                NPY_DTYPE(PyArray_DESCR(operands[i])) != operand_DTypes[i]);
+        npy_bool has_astype = (PyArray_Check(inputs[i])
+                               || PyArray_IsScalar(inputs[i], Generic));
+        npy_bool is_output = NPY_FALSE;
+        for (int j = nin; j < nop; j++) {
+            is_output |= (operands[j] != NULL && solve_may_share_memory(
+                    operands[j], operands[i], 1) != 0);
+        }
+        PyObject *first = NULL;
+        if (PyArray_DESCR(operands[i])->type_num == NPY_OBJECT
+                && PyArray_SIZE(operands[i]) > 0) {
+            memcpy(&first, PyArray_DATA(operands[i]), sizeof(first));
+        }
+        items[4 * i] = (is_scalar ? (PyObject *)operand_DTypes[i]->scalar_type
+                        : (PyObject *)PyArray_DESCR(operands[i]));
+        items[4 * i + 1] = has_astype ? Py_True : Py_False;
+        items[4 * i + 2] = is_output ? Py_True : Py_False;
+        items[4 * i + 3] = first == NULL ? Py_None : (PyObject *)Py_TYPE(first);
+    }
+
+    PyObject *exc = PyErr_GetRaisedException();
+    PyObject *call_inputs = PyArray_TupleFromItems(4 * nin, items, 0);
+    if (call_inputs == NULL || PyObject_SetAttr(
+            exc, _npy_module_state->interned_str.call_inputs, call_inputs) < 0) {
+        PyErr_Clear();
+    }
+    Py_XDECREF(call_inputs);
+    PyErr_SetRaisedException(exc);
+}
+
+
 /*
  * Main ufunc call implementation.
  *
@@ -5330,6 +5400,14 @@ ufunc_generic_fastcall(PyUFuncObject *ufunc,
             operand_DTypes, force_legacy_promotion,
             promoting_pyscalars, NPY_FALSE);
     if (ufuncimpl == NULL) {
+        npy_bool has_signature = NPY_FALSE;
+        for (int i = 0; i < nop; i++) {
+            has_signature |= (signature[i] != NULL);
+        }
+        if (!outer && !has_signature) {
+            note_call_inputs_on_no_loop_error(
+                    ufunc_input, operands, operand_DTypes, nin, nop);
+        }
         goto fail;
     }
 

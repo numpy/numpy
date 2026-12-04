@@ -1,0 +1,27 @@
+Calling ufuncs with unsupported dtypes now often gives clearer errors
+---------------------------------------------------------------------
+Errors raised when NumPy cannot find a loop matching the arguments passed to a
+ufunc now have notes (see :pep:`678`), which tracebacks show below the
+message. The notes are added for a direct call such as
+``np.multiply(x1, x2)``, including when an arithmetic operator calls the
+ufunc, as in ``x1 * x2``. They are not added for ufunc methods such as
+``np.add.outer``, or when ``dtype`` or ``signature`` is passed.
+
+The first note lists the dtype of each input. For some combinations of inputs,
+the ufunc has a registered loop that the call could use after explicitly
+casting one or more inputs. The error then has a second note that says so, and
+it usually ends with a code example of the cast::
+
+    >>> np.multiply(np.array(["1.5", "2.5"]), 2.5)
+    Traceback (most recent call last):
+      ...
+    numpy._core._exceptions._UFuncNoLoopError: ufunc 'multiply' did not contain a loop with signature matching types (dtype('<U3'), dtype('float64')) -> None
+    Input dtypes of np.multiply(x1, x2):
+        x1: dtype('<U3')
+        x2: Python float
+    NumPy does not automatically convert between strings and numbers. If the strings hold values that can be converted to numbers, convert them explicitly, for example:
+
+        np.multiply(x1.astype(float), x2)
+
+The notes are not included when the error is converted to a Python string, so
+that string is the same as before.

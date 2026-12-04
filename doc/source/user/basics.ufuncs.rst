@@ -319,6 +319,33 @@ types, are interpreted accordingly in ufuncs) without worrying about
 whether the precision of the scalar constant will cause upcasting on
 your large (small precision) array.
 
+.. _ufuncs.no-loop:
+
+When no loop is found
+---------------------
+
+If a ufunc has no loop for the input types, and the inputs cannot be cast
+safely to the types of any of its loops, the call raises a `TypeError`.
+NumPy does not guess a conversion. For example, strings are not parsed as
+numbers:
+
+>>> np.multiply(np.array(["1.5", "2.5"]), 2.5)
+Traceback (most recent call last):
+  ...
+numpy._core._exceptions._UFuncNoLoopError: ufunc 'multiply' did not contain a loop with signature matching types (dtype('<U3'), dtype('float64')) -> None
+Input dtypes of np.multiply(x1, x2):
+    x1: dtype('<U3')
+    x2: Python float
+NumPy does not automatically convert between strings and numbers. If the strings hold values that can be converted to numbers, convert them explicitly, for example:
+<BLANKLINE>
+    np.multiply(x1.astype(float), x2)
+
+For some combinations of inputs, the ufunc has a registered loop that the call
+could use after explicitly casting one or more inputs. The error then has a
+second note that says so, and it usually ends with a code example of the cast.
+There is no code example for a cast between bytes and str, because the
+encoding is for you to choose.
+
 .. _use-of-internal-buffers:
 
 Use of internal buffers

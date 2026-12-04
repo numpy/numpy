@@ -36,3 +36,5 @@ numpy\.(\w+\.)*integer\.bit_count
 numpy\.(\w+\.)*complexfloating\.__complex__
 # https://github.com/numpy/numpy/issues/30445#issuecomment-3665484402
 numpy\.(\w+\.)*generic\.__hash__
+# a `cached_property` at runtime
+numpy\._core\._exceptions\._UFuncCallError\.__notes__
