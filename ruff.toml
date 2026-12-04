@@ -75,7 +75,6 @@ ignore = [
     "F841",    # Local variable is assigned to but never used
     # pyupgrade
     "UP015",   # Unnecessary mode argument
-    "UP040",   # non-pep695-type-alias
     "UP046",   # non-pep695-generic-class
 ]
 

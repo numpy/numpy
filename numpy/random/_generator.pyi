@@ -1,16 +1,7 @@
 # Alias for builtin shadowed by classes to avoid annotations resolving to class members by ty
 from builtins import bytes as py_bytes
 from collections.abc import Callable, MutableSequence, Sequence
-from typing import (
-    Any,
-    Literal,
-    Never,
-    Self,
-    SupportsIndex,
-    TypeAlias,
-    TypeVar,
-    overload,
-)
+from typing import Any, Literal, Never, Self, SupportsIndex, overload
 from typing_extensions import disjoint_base
 
 import numpy as np
@@ -42,8 +33,6 @@ from .mtrand import RandomState
 
 ###
 
-_ShapeT = TypeVar("_ShapeT", bound=_Shape, default=_AnyShape)
-
 type _0D = tuple[()]
 type _1D = tuple[int]
 type _2D = tuple[int, int]
@@ -58,7 +47,7 @@ type _ToArray1D[ScalarT: np.generic] = Array1D[ScalarT] | Sequence[ScalarT]
 type _NestedList[T] = _NestedSequence[list[T]] | list[T]
 
 type _ArrayF32 = NDArray[np.float32]
-_ArrayF64: TypeAlias = np.ndarray[_ShapeT, np.dtype[np.float64]]
+type _ArrayF64[ShapeT: _Shape = _AnyShape] = np.ndarray[ShapeT, np.dtype[np.float64]]
 
 type _DTypeLikeI64 = _DTypeLike[np.int64] | _Int64Codes
 type _DTypeLikeF32 = _DTypeLike[np.float32] | _Float32Codes
