@@ -1,11 +1,13 @@
 import concurrent.futures
 import inspect
+import os
 import pickle
 import random
 import subprocess
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -250,6 +252,75 @@ def test_printoptions_thread_safety():
         (legacy_113, legacy_125)[i](b)
 
     run_threaded(closure, 2, pass_count=True, pass_barrier=True)
+
+
+@pytest.mark.leaks_references(reason="registers legacy user dtypes")
+@pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
+def test_parallel_legacy_user_dtype_registration():
+    from numpy._core._multiarray_tests import create_custom_field_dtype
+
+    blueprint = np.dtype([("field", object)])
+    nums = []
+    in_flight = []
+    finished = []
+    done = threading.Event()
+
+    def closure(i, b):
+        b.wait()
+        if i % 2:
+            # Uses the dtypes while other threads register them.
+            while not done.is_set():
+                np.dtype(np.float64)
+                if in_flight:
+                    np.dtype(in_flight[-1])
+            return
+        try:
+            for k in range(10):
+                scalar_type = type(f"scalar{i}_{k}", (np.void,), {})
+                in_flight.append(scalar_type)
+                dt = create_custom_field_dtype(blueprint, scalar_type, 0)
+                assert dt.type is scalar_type
+                nums.append(dt.num)
+                for _ in range(20):
+                    # Fails after picking a type number.
+                    with pytest.raises(RuntimeError,
+                                       match="was not of PyArrayDescr_Type"):
+                        create_custom_field_dtype(
+                            blueprint, type("bad", (np.void,), {}), 2)
+        finally:
+            finished.append(i)
+            if len(finished) == 4:
+                done.set()
+
+    run_threaded(closure, 8, pass_count=True, pass_barrier=True)
+    assert len(set(nums)) == len(nums) == 40
+
+
+@pytest.mark.leaks_references(reason="registers legacy user dtypes")
+@pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
+def test_parallel_scalar_type_mapping():
+    from numpy._core._multiarray_tests import create_custom_field_dtype
+
+    class SlowHash(type):
+        def __hash__(cls):
+            # Lets other threads run between looking up and inserting.
+            time.sleep(0.001)
+            return type.__hash__(cls)
+
+    blueprint = np.dtype([("field", object)])
+    scalar_type = SlowHash("scalar", (np.void,), {})
+    registered = []
+
+    def closure(b):
+        b.wait()
+        try:
+            registered.append(
+                create_custom_field_dtype(blueprint, scalar_type, 0))
+        except RuntimeError as e:
+            assert "Can only map one python type" in str(e)
+
+    run_threaded(closure, 8, pass_barrier=True)
+    assert len(registered) == 1
 
 
 def test_parallel_reduction():
