@@ -759,3 +759,37 @@ def test_concurrent_unique_no_deadlock():
         helpers=(threaded_deadlock_reproducer,),
         reason="unique allocator lock vs GIL",
     )
+
+
+def test_concurrent_unique_axis_hash_results():
+    rng = np.random.default_rng(123)
+    irows = rng.integers(0, 50, size=(4000, 3), dtype=np.int64)
+    frows = rng.normal(size=(4000, 2))
+    frows[2000:] = frows[:2000]
+    frows[::500, 0] = np.nan
+
+    # Reference results via byteswapped structured-dtype fallback
+    exp_i = np.unique(
+        irows.astype(irows.dtype.newbyteorder()),
+        axis=0, return_index=True, return_inverse=True, return_counts=True,
+    )
+    exp_f = np.unique(
+        frows.astype(frows.dtype.newbyteorder()),
+        axis=0, return_index=True, return_inverse=True, return_counts=True,
+    )
+
+    def worker(b):
+        b.wait()
+        for arr, (eu, eidx, einv, ecnt) in ((irows, exp_i), (frows, exp_f)):
+            u, idx, inv, cnt = np.unique(
+                arr, axis=0, return_index=True,
+                return_inverse=True, return_counts=True,
+            )
+            np.testing.assert_array_equal(u, eu.astype(arr.dtype))
+            np.testing.assert_array_equal(idx, eidx)
+            np.testing.assert_array_equal(inv, einv)
+            np.testing.assert_array_equal(cnt, ecnt)
+            u_unsorted = np.unique(arr, axis=0, sorted=False)
+            assert len(u_unsorted) == len(eu)
+
+    run_threaded(worker, max_workers=8, pass_barrier=True)
