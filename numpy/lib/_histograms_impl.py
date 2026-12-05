@@ -364,6 +364,13 @@ def _unsigned_subtract(a, b):
                            casting='unsafe', dtype=unsigned_dt)
 
 
+def _bin_widths(edges):
+    if edges.dtype.kind == "i":
+        # The difference of two ordered signed edges fits in the unsigned dtype.
+        return _unsigned_subtract(edges[1:], edges[:-1])
+    return np.diff(edges)
+
+
 def _get_bin_edges(a, bins, range, weights):
     """
     Computes the bins used internally by `histogram`.
@@ -904,7 +911,7 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
         n = np.diff(cum_n)
 
     if density:
-        db = np.array(np.diff(bin_edges), float)
+        db = np.array(_bin_widths(bin_edges), float)
         return n / db / n.sum(), bin_edges
 
     return n, bin_edges
@@ -1044,7 +1051,7 @@ def histogramdd(sample, bins=10, range=None, density=None, weights=None):
                 f'`bins[{i}]` must be a scalar or 1d array')
 
         nbin[i] = len(edges[i]) + 1  # includes an outlier on each end
-        dedges[i] = np.diff(edges[i])
+        dedges[i] = _bin_widths(edges[i])
 
     # Compute the bin number each sample falls into.
     Ncount = tuple(

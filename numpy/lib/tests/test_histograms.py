@@ -46,6 +46,18 @@ class TestHistogram:
         assert_equal(h, np.array([2]))
         assert_allclose(e, np.array([1., 2.]))
 
+    @pytest.mark.parametrize("edges, sample, expected", [
+        (np.array([-128, 127], dtype=np.int8), 0, 1 / 255),
+        (np.array([-2**63, 2**63 - 1], dtype=np.int64), 0, 1 / (2**64 - 1)),
+        (np.array([2**63 - 2, 2**63 - 1], dtype=np.int64), 2**63 - 2, 1.0),
+    ])
+    def test_density_signed_integer_bin_widths(self, edges, sample, expected):
+        hist, _ = histogram(np.array([sample], dtype=edges.dtype), edges,
+                            density=True)
+        hist_dd, _ = histogramdd(np.array([[sample]], dtype=edges.dtype),
+                                 bins=[edges], density=True)
+        assert_allclose([hist, hist_dd], [[expected], [expected]], atol=0)
+
     def test_density(self):
         # Check that the integral of the density equals 1.
         n = 100
