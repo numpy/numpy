@@ -9,6 +9,7 @@
 #include "numpy/halffloat.h"
 
 #include <cmath>
+#include <complex>
 #include <iterator>
 
 namespace hn = hwy::HWY_NAMESPACE;
@@ -53,8 +54,10 @@ static inline T
 scalar_sinc(T x)
 {
     using D = sinc_data<T>;
-    const T ax = std::isgreater(std::fabs(x), D::int_min) ?
-                 D::int_min : std::fabs(x);
+    if (std::isnan(x)) {
+        return x;
+    }
+    const T ax = std::isgreater(std::fabs(x), D::int_min) ? D::int_min : std::fabs(x);
     const T n = std::rint(ax);
     const T half_n = T(0.5) * n;
     const T sgn = 1 - 4 * (half_n - std::floor(half_n));
@@ -99,8 +102,7 @@ simd_sinc(const T *src, npy_intp ssrc, T *dst, npy_intp sdst, npy_intp len)
         }
         // Eliminate NaN to avoid FP invalid exception
         const auto nan_mask = hn::IsNaN(x);
-        const vec_t ax = hn::Min(hn::Abs(hn::IfThenZeroElse(nan_mask, x)),
-                                 int_min);
+        const vec_t ax = hn::Min(hn::Abs(hn::IfThenZeroElse(nan_mask, x)), int_min);
         const vec_t n = hn::Round(ax);
         const vec_t half_n = hn::Mul(n, halfs);
         const vec_t sgn = hn::NegMulAdd(
@@ -114,8 +116,7 @@ simd_sinc(const T *src, npy_intp ssrc, T *dst, npy_intp sdst, npy_intp len)
         const vec_t tq = hn::Mul(t, q);
         // n == 0 includes x == 0 and the unused lanes of the tail
         const auto n_zero = hn::Eq(n, zeros);
-        vec_t out = hn::Div(hn::MulAdd(r, tq, r),
-                            hn::IfThenElse(n_zero, ones, ax));
+        vec_t out = hn::Div(hn::MulAdd(r, tq, r), hn::IfThenElse(n_zero, ones, ax));
         out = hn::IfThenElse(n_zero, hn::Add(ones, tq), out);
         out = hn::IfThenElse(nan_mask, x, out);
 
@@ -165,12 +166,6 @@ struct sinc_complex_data<npy_float> {
         -2.50521084e-8f, 2.75573192e-6f, -1.98412698e-4f, 8.33333333e-3f,
         -1.66666667e-1f, 1.0f,
     };
-    static void csin(npy_float re, npy_float im, npy_float *s)
-    {
-        const npy_cfloat z = npy_csinf(npy_cpackf(re, im));
-        s[0] = npy_crealf(z);
-        s[1] = npy_cimagf(z);
-    }
 };
 
 template <>
@@ -183,12 +178,6 @@ struct sinc_complex_data<npy_double> {
         -1.9841269841269841e-4, 8.3333333333333333e-3, -1.6666666666666667e-1,
         1.0,
     };
-    static void csin(npy_double re, npy_double im, npy_double *s)
-    {
-        const npy_cdouble z = npy_csin(npy_cpack(re, im));
-        s[0] = npy_creal(z);
-        s[1] = npy_cimag(z);
-    }
 };
 
 template <>
@@ -213,12 +202,6 @@ struct sinc_complex_data<long double> {
         -1.66666666666666666666666666666666667e-1L,
         1.0L,
     };
-    static void csin(long double re, long double im, long double *s)
-    {
-        const npy_clongdouble z = npy_csinl(npy_cpackl(re, im));
-        s[0] = npy_creall(z);
-        s[1] = npy_cimagl(z);
-    }
 };
 
 /*
@@ -258,11 +241,10 @@ complex_sinc(const T *x, T *r)
     const T n = std::rint(xr);
     const T half_n = T(0.5) * n;
     const T sgn = 1 - 4 * (half_n - std::floor(half_n));
-    T s[2];
-    D::csin(D::pi * (xr - n), D::pi * xi, s);
+    const std::complex<T> s = std::sin(std::complex<T>(D::pi * (xr - n), D::pi * xi));
     /* (s / pi) / z, using the same algorithm as complex division */
-    const T ar = sgn * D::inv_pi * s[0];
-    const T ai = sgn * D::inv_pi * s[1];
+    const T ar = sgn * D::inv_pi * s.real();
+    const T ai = sgn * D::inv_pi * s.imag();
     if (std::fabs(xr) >= std::fabs(xi)) {
         const T rat = xi / xr;
         const T scl = T(1) / (xr + xi * rat);
@@ -279,8 +261,7 @@ complex_sinc(const T *x, T *r)
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(HALF_sinc)(char **args, npy_intp const *dimensions,
-                                  npy_intp const *steps,
-                                  void *NPY_UNUSED(data))
+                                  npy_intp const *steps, void *NPY_UNUSED(data))
 {
     UNARY_LOOP
     {
@@ -291,15 +272,13 @@ NPY_CPU_DISPATCH_CURFX(HALF_sinc)(char **args, npy_intp const *dimensions,
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(FLOAT_sinc)(char **args, npy_intp const *dimensions,
-                                   npy_intp const *steps,
-                                   void *NPY_UNUSED(data))
+                                   npy_intp const *steps, void *NPY_UNUSED(data))
 {
 #if NPY_SIMD_FMA3
     npy_intp len = dimensions[0];
 
     if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_f32(steps[0]) ||
-        !npyv_storable_stride_f32(steps[1])) {
+        !npyv_loadable_stride_f32(steps[0]) || !npyv_storable_stride_f32(steps[1])) {
         UNARY_LOOP
         {
             simd_sinc((npy_float *)ip1, 1, (npy_float *)op1, 1, 1);
@@ -323,15 +302,13 @@ NPY_CPU_DISPATCH_CURFX(FLOAT_sinc)(char **args, npy_intp const *dimensions,
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(DOUBLE_sinc)(char **args, npy_intp const *dimensions,
-                                    npy_intp const *steps,
-                                    void *NPY_UNUSED(data))
+                                    npy_intp const *steps, void *NPY_UNUSED(data))
 {
 #if NPY_SIMD_FMA3 && NPY_SIMD_F64
     npy_intp len = dimensions[0];
 
     if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_f64(steps[0]) ||
-        !npyv_storable_stride_f64(steps[1])) {
+        !npyv_loadable_stride_f64(steps[0]) || !npyv_storable_stride_f64(steps[1])) {
         UNARY_LOOP
         {
             simd_sinc((npy_double *)ip1, 1, (npy_double *)op1, 1, 1);
@@ -355,8 +332,7 @@ NPY_CPU_DISPATCH_CURFX(DOUBLE_sinc)(char **args, npy_intp const *dimensions,
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(LONGDOUBLE_sinc)(char **args, npy_intp const *dimensions,
-                                        npy_intp const *steps,
-                                        void *NPY_UNUSED(data))
+                                        npy_intp const *steps, void *NPY_UNUSED(data))
 {
     UNARY_LOOP
     {
@@ -366,8 +342,7 @@ NPY_CPU_DISPATCH_CURFX(LONGDOUBLE_sinc)(char **args, npy_intp const *dimensions,
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(CFLOAT_sinc)(char **args, npy_intp const *dimensions,
-                                    npy_intp const *steps,
-                                    void *NPY_UNUSED(data))
+                                    npy_intp const *steps, void *NPY_UNUSED(data))
 {
     UNARY_LOOP
     {
@@ -377,8 +352,7 @@ NPY_CPU_DISPATCH_CURFX(CFLOAT_sinc)(char **args, npy_intp const *dimensions,
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(CDOUBLE_sinc)(char **args, npy_intp const *dimensions,
-                                     npy_intp const *steps,
-                                     void *NPY_UNUSED(data))
+                                     npy_intp const *steps, void *NPY_UNUSED(data))
 {
     UNARY_LOOP
     {
@@ -388,8 +362,7 @@ NPY_CPU_DISPATCH_CURFX(CDOUBLE_sinc)(char **args, npy_intp const *dimensions,
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(CLONGDOUBLE_sinc)(char **args, npy_intp const *dimensions,
-                                         npy_intp const *steps,
-                                         void *NPY_UNUSED(data))
+                                         npy_intp const *steps, void *NPY_UNUSED(data))
 {
     UNARY_LOOP
     {
