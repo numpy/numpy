@@ -1135,6 +1135,17 @@ foreach gen_mtargets : [
     ]
   ],
   [
+    'loops_sinc.dispatch.h',
+    'src/umath/loops_sinc.dispatch.cpp',
+    [
+      X86_V4, X86_V3,
+      VSX4, VSX3, VSX2,
+      NEON_VFPV4,
+      VXE2, VXE,
+      LSX,
+    ]
+  ],
+  [
     'loops_umath_fp.dispatch.h',
     src_file.process('src/umath/loops_umath_fp.dispatch.c.src'),
     [X86_V4]
