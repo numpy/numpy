@@ -24,6 +24,7 @@
 #include "arraytypes.h" /* For TYPE_dot functions */
 
 #include <assert.h>
+#include <string.h>
 
 /*
  *****************************************************************************
@@ -763,12 +764,104 @@ OBJECT_dotc(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp
     return;
 }
 
+#if defined(HAVE_CBLAS)
+/**begin repeat
+ * #TYPE = FLOAT, DOUBLE#
+ * #type = npy_float, npy_double#
+ * #uint = npy_uint32, npy_uint64#
+ * #min_safe = 0x1p-63f, 0x1p-511#
+ * #max_safe = 0x1p62f, 0x1p510#
+ * #prefix = s, d#
+ */
+static inline void
+@TYPE@_vecdot_squares(char *x, char *out, npy_intp rows, npy_intp sx, npy_intp so,
+                      npy_intp ix, CBLAS_INT inc, int length)
+{
+    /*
+     * In this range every nonzero square is normal and four squares cannot
+     * overflow. Inspect the bits without raising on a signaling NaN. Extreme
+     * rows use the original reduction and its floating-point exceptions.
+     */
+    const @type@ lower = @min_safe@, upper = @max_safe@;
+    @uint@ low, high;
+    memcpy(&low, &lower, sizeof(low));
+    memcpy(&high, &upper, sizeof(high));
+    for (npy_intp i = 0; i < rows; i++, x += sx, out += so) {
+        npy_bool regular = 1;
+        for (int k = 0; k < length; k++) {
+            @uint@ bits;
+            memcpy(&bits, x + k * ix, sizeof(bits));
+            bits &= (~(@uint@)0) >> 1;
+            regular &= bits == 0 || (bits - low <= high - low);
+        }
+        npy_double sum = 0.0;
+        if (regular) {
+            for (int k = 0; k < length; k++) {
+                @type@ value = *(@type@ *)(x + k * ix);
+                sum += value * value;
+            }
+        }
+        else {
+            sum += CBLAS_FUNC(cblas_@prefix@dot)(length, (@type@ *)x, inc,
+                                                 (@type@ *)x, inc);
+        }
+        *(@type@ *)out = (@type@)sum;
+    }
+}
+
+/* Keep the specialized loops out of the general-purpose vecdot loop. */
+NPY_NOINLINE npy_bool
+@TYPE@_vecdot_short(char **args, const npy_intp *dimensions, const npy_intp *steps)
+{
+    const npy_intp n_outer = dimensions[0], n_inner = dimensions[1];
+    const npy_intp is1 = steps[3], is2 = steps[4];
+    if (n_outer <= 1 || (n_inner != 3 && n_inner != 4) ||
+            (NPY_@TYPE@ == NPY_DOUBLE && is1 == sizeof(@type@) && is2 == sizeof(@type@))) {
+        return NPY_FALSE;
+    }
+    const CBLAS_INT inc1 = blas_stride(is1, sizeof(@type@));
+    const CBLAS_INT inc2 = blas_stride(is2, sizeof(@type@));
+    if (!inc1 || !inc2) {
+        return NPY_FALSE;
+    }
+    const npy_intp s0 = steps[0], s1 = steps[1], s2 = steps[2];
+    char *x = args[0], *y = args[1], *out = args[2];
+    if (x == y && s0 == s1 && is1 == is2) {
+        /**begin repeat1
+         * #length = 3, 4#
+         */
+        if (n_inner == @length@) {
+            if (is1 == sizeof(@type@) && s0 == @length@ * sizeof(@type@) &&
+                    s2 == sizeof(@type@)) {
+                @TYPE@_vecdot_squares(x, out, n_outer, @length@ * sizeof(@type@),
+                                      sizeof(@type@), sizeof(@type@), 1, @length@);
+            }
+            else {
+                @TYPE@_vecdot_squares(x, out, n_outer, s0, s2, is1, inc1, @length@);
+            }
+        }
+        /**end repeat1**/
+    }
+    else {
+        /* Reuse the two BLAS increments for every independent pair of vectors. */
+        for (npy_intp i = 0; i < n_outer; ++i, x += s0, y += s1, out += s2) {
+            const npy_double sum = 0.0 + CBLAS_FUNC(cblas_@prefix@dot)(
+                    (CBLAS_INT)n_inner, (@type@ *)x, inc1, (@type@ *)y, inc2);
+            *(@type@ *)out = (@type@)sum;
+        }
+    }
+    return NPY_TRUE;
+}
+/**end repeat**/
+#endif
+
 /**begin repeat
  *  #TYPE = FLOAT, DOUBLE, LONGDOUBLE, HALF,
  *          UBYTE, USHORT, UINT, ULONG, ULONGLONG,
  *          BYTE, SHORT, INT, LONG, LONGLONG, BOOL,
  *          CFLOAT, CDOUBLE, CLONGDOUBLE, OBJECT#
  *  #DOT = dot*15, dotc*4#
+ *  #SHORT_REAL = 1*2, 0*17#
  *  #CHECK_PYERR = 0*18, 1#
  *  #CHECK_BLAS = 1*2, 0*13, 1*2, 0*2#
  */
@@ -776,6 +869,11 @@ NPY_NO_EXPORT void
 @TYPE@_vecdot(char **args, npy_intp const *dimensions, npy_intp const *steps,
               void *NPY_UNUSED(func))
 {
+#if @SHORT_REAL@ && defined(HAVE_CBLAS)
+    if (@TYPE@_vecdot_short(args, dimensions, steps)) {
+        goto finish;
+    }
+#endif
     npy_intp n_outer = dimensions[0];
     npy_intp s0=steps[0], s1=steps[1], s2=steps[2];
     npy_intp n_inner = dimensions[1];
@@ -794,11 +892,15 @@ NPY_NO_EXPORT void
         }
 #endif
     }
+#if @SHORT_REAL@ && defined(HAVE_CBLAS)
+  finish:
+#endif
 #if @CHECK_BLAS@ && NPY_BLAS_CHECK_FPE_SUPPORT
     if (!npy_blas_supports_fpe()) {
         npy_clear_floatstatus_barrier((char*)args);
     }
 #endif
+    return;
 }
 /**end repeat**/
 
