@@ -26,7 +26,7 @@ class AddReduceSeparate(Benchmark):
 
 
 class Accumulate(Benchmark):
-    params = [['add', 'subtract', 'multiply'],
+    params = [['add', 'subtract', 'multiply', 'divide'],
               ['int32', 'int64', 'float32', 'float64']]
     param_names = ['ufunc', 'dtype']
 

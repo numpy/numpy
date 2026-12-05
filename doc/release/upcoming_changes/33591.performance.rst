@@ -1,7 +1,8 @@
 Improved performance of ``ufunc.accumulate``
 --------------------------------------------
-The C inner loops used by ``ufunc.accumulate`` now have a better performance
-for ``add``, ``subtract`` and ``multiply`` on integer and floating point types.
-The new implementation keeps the accumulated value in a register instead of
-reloading it from memory on every step. Benchmarks show ``numpy.cumsum`` and
+The C inner loops used by ``ufunc.accumulate`` now have a better performance.
+For integer types, that includes ``add``, ``subtract`` and ``multiply``, and for
+floating point types, ``add``, ``subtract``, ``multiply`` and ``divide``. The new
+implementation keeps the accumulated value in a register instead of reloading
+it from memory on every step. Benchmarks show ``numpy.cumsum`` and
 ``numpy.cumprod`` can be up to 5x faster on a million elements.
