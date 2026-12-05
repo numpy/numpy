@@ -324,6 +324,18 @@ vsx4_simd_divide_contig_@sfx@(char **args, npy_intp len)
 /********************************************************************************
  ** Defining ufunc inner functions
  ********************************************************************************/
+#if NPY_SIMD
+/*
+ * Floor division of contiguous integer blocks with Highway, see
+ * loops_arithmetic_floor_divide.dispatch.cpp. Returns non-zero when the block
+ * was processed, which needs a dispatch target supported by the CPU and a
+ * supported element size.
+ */
+NPY_VISIBILITY_HIDDEN int npy_hwy_floor_divide_contig(
+        int elem_size, int scalar_divisor, char **args, npy_intp len);
+NPY_VISIBILITY_HIDDEN int npy_hwy_floor_divide_unsigned_contig(
+        int elem_size, int scalar_divisor, char **args, npy_intp len);
+#endif
 
 /**begin repeat
  * Signed types
@@ -379,6 +391,14 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_divide)
         }
         *((@type@ *)iop1) = io1;
     }
+#if NPY_SIMD
+    else if ((IS_BLOCKABLE_BINARY(sizeof(@type@), NPY_SIMD_WIDTH) ||
+              IS_BLOCKABLE_BINARY_SCALAR2(sizeof(@type@), NPY_SIMD_WIDTH)) &&
+             npy_hwy_floor_divide_contig(sizeof(@type@), steps[1] == 0,
+                                         args, dimensions[0])) {
+        // handled by the Highway kernel
+    }
+#endif
 #if NPY_SIMD && defined(TO_SIMD_SFX)
 #if defined(NPY_HAVE_VSX4)
     // both arguments are arrays of the same size
@@ -463,6 +483,14 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_divide)
         }
         *((@type@ *)iop1) = io1;
     }
+#if NPY_SIMD
+    else if ((IS_BLOCKABLE_BINARY(sizeof(@type@), NPY_SIMD_WIDTH) ||
+              IS_BLOCKABLE_BINARY_SCALAR2(sizeof(@type@), NPY_SIMD_WIDTH)) &&
+             npy_hwy_floor_divide_unsigned_contig(sizeof(@type@), steps[1] == 0,
+                                                  args, dimensions[0])) {
+        // handled by the Highway kernel
+    }
+#endif
 #if NPY_SIMD && defined(TO_SIMD_SFX)
 #if defined(NPY_HAVE_VSX4)
     // both arguments are arrays of the same size
