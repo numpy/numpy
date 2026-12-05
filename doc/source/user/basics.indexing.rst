@@ -139,11 +139,10 @@ concepts to remember include:
 
 - The basic slice syntax is ``i:j:k`` where *i* is the starting index,
   *j* is the stopping index, and *k* is the step (:math:`k\neq0`).
-  This selects the *m* elements (in the corresponding dimension) with
-  index values *i*, *i + k*, ..., *i + (m - 1) k* where
-  :math:`m = q + (r\neq0)` and *q* and *r* are the quotient and remainder
-  obtained by dividing *j - i* by *k*: *j - i = q k + r*, so that
-  *i + (m - 1) k < j*. 
+  Starting at *i*, successive indices are obtained by adding *k*.
+  The stopping index *j* is excluded: selected indices are less than
+  *j* for positive *k*, and greater than *j* for negative *k*.
+  If the starting index does not satisfy this condition, the slice is empty.
   For example::
 
      >>> x = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
@@ -195,7 +194,7 @@ concepts to remember include:
   *p*-th entry which is a slice object ``i:j:k``,
   then the returned array has dimension *N* formed by
   stacking, along the *p*-th axis, the sub-arrays returned by integer
-  indexing of elements *i*, *i+k*, ..., *i + (m - 1) k < j*.
+  indexing at each index selected by the slice.
 
 - Basic slicing with more than one non-``:`` entry in the slicing
   tuple, acts like repeated application of slicing using a single
