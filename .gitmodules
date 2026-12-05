@@ -16,9 +16,18 @@
 [submodule "numpy/_core/src/highway"]
 	path = numpy/_core/src/highway
 	url = https://github.com/google/highway.git
-[submodule "numpy/fft/pocketfft"]
-	path = numpy/fft/pocketfft
-	url = https://github.com/mreineck/pocketfft
 [submodule "numpy/_core/src/common/pythoncapi-compat"]
 	path = numpy/_core/src/common/pythoncapi-compat
 	url = https://github.com/python/pythoncapi-compat
+[submodule "numpy/fft/admiral"]
+	path = numpy/fft/admiral
+	url = https://github.com/DiamonDinoia/admiral.git
+[submodule "numpy/fft/xsimd"]
+	path = numpy/fft/xsimd
+	url = https://github.com/xtensor-stack/xsimd.git
+[submodule "numpy/fft/poet"]
+	path = numpy/fft/poet
+	url = https://github.com/DiamonDinoia/poet.git
+[submodule "numpy/fft/snmalloc"]
+	path = numpy/fft/snmalloc
+	url = https://github.com/microsoft/snmalloc.git
