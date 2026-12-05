@@ -1028,10 +1028,9 @@ OBJECT_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
     memcpy(&obj, ov, sizeof(obj));
 
     Py_INCREF(op);
+    memcpy(ov, &op, sizeof(op));
     /* A newly created array/buffer may only be NULLed, so XDECREF */
     Py_XDECREF(obj);
-
-    memcpy(ov, &op, sizeof(op));
 
     return PyErr_Occurred() ? -1 : 0;
 }
@@ -2392,9 +2391,7 @@ OBJECT_copyswapn(PyObject **dst, npy_intp dstride, PyObject **src,
             dstride /= sizeof(PyObject **);
             sstride /= sizeof(PyObject **);
             for (i = 0; i < n; i++) {
-                Py_XINCREF(*src);
-                Py_XDECREF(*dst);
-                *dst = *src;
+                Py_XSETREF(*dst, Py_XNewRef(*src));
                 dst += dstride;
                 src += sstride;
             }
@@ -2408,8 +2405,8 @@ OBJECT_copyswapn(PyObject **dst, npy_intp dstride, PyObject **src,
                 memcpy(&tmp, srcp, sizeof(tmp));
                 Py_XINCREF(tmp);
                 memcpy(&tmp, dstp, sizeof(tmp));
-                Py_XDECREF(tmp);
                 memcpy(dstp, srcp, sizeof(tmp));
+                Py_XDECREF(tmp);
                 dstp += dstride;
                 srcp += sstride;
             }
@@ -2427,17 +2424,15 @@ OBJECT_copyswap(PyObject **dst, PyObject **src, int NPY_UNUSED(swap),
     if (src != NULL) {
         if (NPY__ALIGNED(dst,sizeof(PyObject **)) &&
                 NPY__ALIGNED(src,sizeof(PyObject **))) {
-            Py_XINCREF(*src);
-            Py_XDECREF(*dst);
-            *dst = *src;
+            Py_XSETREF(*dst, Py_XNewRef(*src));
         }
         else {
             PyObject *tmp;
             memcpy(&tmp, (char *)src, sizeof(tmp));
             Py_XINCREF(tmp);
             memcpy(&tmp, (char *)dst, sizeof(tmp));
-            Py_XDECREF(tmp);
             memcpy((char *)dst, (char *)src, sizeof(tmp));
+            Py_XDECREF(tmp);
         }
     }
 }
