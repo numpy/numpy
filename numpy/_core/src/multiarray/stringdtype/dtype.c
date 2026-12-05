@@ -991,12 +991,14 @@ stringdtype__reduce__(PyArray_StringDTypeObject *self, PyObject *NPY_UNUSED(args
 
     if (self->na_object != NULL) {
         return Py_BuildValue(
-                "O(iO)", state->runtime_imports._convert_to_stringdtype_kwargs,
+                "O(iO)", (PyObject *)NPY_ATOMIC_LOAD_PTR_RELAXED(
+                        state->runtime_imports._convert_to_stringdtype_kwargs),
                 self->coerce, self->na_object);
     }
 
     return Py_BuildValue(
-            "O(i)", state->runtime_imports._convert_to_stringdtype_kwargs,
+            "O(i)", (PyObject *)NPY_ATOMIC_LOAD_PTR_RELAXED(
+                    state->runtime_imports._convert_to_stringdtype_kwargs),
             self->coerce);
 }
 
