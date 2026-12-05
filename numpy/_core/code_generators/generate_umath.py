@@ -889,9 +889,7 @@ defdict = {
     Ufunc(1, 1, None,
           docstrings.get('numpy._core.umath.sinc'),
           None,
-          TD('e', f='sinc', astype={'e': 'f'}),
-          TD('fd', dispatch=[('loops_trigonometric', 'fd')]),
-          TD('g' + cmplx, f='sinc'),
+          TD(inexact, dispatch=[('loops_sinc', inexact)]),
           TD(P, f='sinc'),
           ),
 'tan':

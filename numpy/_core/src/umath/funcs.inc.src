@@ -244,78 +244,10 @@ npy_ObjectClip(PyObject *arr, PyObject *min, PyObject *max) {
 
 /*
  *****************************************************************************
- **                            FLOAT FUNCTIONS                              **
- *****************************************************************************
- */
-
-/**begin repeat
- *
- * #type = npy_float, npy_longdouble#
- * #c = f, l#
- * #int_min = 16777216.0f, 1.329227995784915872903807060280344576e36L#
- */
-
-/*
- * Normalized sinc, sin(pi*x) / (pi*x), evaluated as sin(pi*r) / (pi*|x|)
- * with the exact reduction r = (-1)**n * (|x| - n), n = rint(|x|). See
- * loops_trigonometric.dispatch.cpp for the float and double loops.
- */
-static @type@
-npy_sinc@c@(@type@ x)
-{
-    if (x == 0) {
-        return 1;
-    }
-    const @type@ ax = isgreater(npy_fabs@c@(x), @int_min@) ?
-                      @int_min@ : npy_fabs@c@(x);
-    const @type@ n = npy_rint@c@(ax);
-    const @type@ half_n = 0.5@c@ * n;
-    const @type@ sgn = 1 - 4 * (half_n - npy_floor@c@(half_n));
-    const @type@ r = sgn * ax - sgn * n;
-    return npy_sin@c@(NPY_PI@c@ * r) / (NPY_PI@c@ * ax);
-}
-
-/**end repeat**/
-
-/*
- *****************************************************************************
  **                           COMPLEX FUNCTIONS                             **
  *****************************************************************************
  */
 
-
-/*
- * Taylor coefficients (-1)**k / (2k+1)! of sin(u) / u in u**2 up to the first
- * one below machine epsilon (IEEE quad for longdouble), highest degree first.
- */
-static const npy_float sinc_taylorf[] = {
-    -2.50521084e-8f, 2.75573192e-6f, -1.98412698e-4f, 8.33333333e-3f,
-    -1.66666667e-1f, 1.0f,
-};
-static const npy_double sinc_taylor[] = {
-    -8.2206352466243297e-18, 2.8114572543455208e-15, -7.6471637318198165e-13,
-    1.6059043836821615e-10, -2.5052108385441719e-8, 2.7557319223985891e-6,
-    -1.9841269841269841e-4, 8.3333333333333333e-3, -1.6666666666666667e-1,
-    1.0,
-};
-static const npy_longdouble sinc_taylorl[] = {
-    -1.21612504155351794962997468569229215e-34L,
-    1.13099628864477169315587645769383170e-31L,
-    -9.18368986379554614842571683647391340e-29L,
-    6.44695028438447339619485321920468721e-26L,
-    -3.86817017063068403771691193152281232e-23L,
-    1.95729410633912612308475743735054304e-20L,
-    -8.22063524662432971695598123687228075e-18L,
-    2.81145725434552076319894558301032002e-15L,
-    -7.64716373181981647590113198578807044e-13L,
-    1.60590438368216145993923771701549479e-10L,
-    -2.50521083854417187750521083854417188e-8L,
-    2.75573192239858906525573192239858907e-6L,
-    -1.98412698412698412698412698412698413e-4L,
-    8.33333333333333333333333333333333333e-3L,
-    -1.66666666666666666666666666666666667e-1L,
-    1.0L,
-};
 
 /*
  * Don't pass structures between functions (only pointers) because how
@@ -498,56 +430,6 @@ nc_sinh@c@(@ctype@ *x, @ctype@ *r)
 {
     *r = npy_csinh@c@(*x);
     return;
-}
-
-/*
- * Normalized sinc, sin(pi*z) / (pi*z), using the exact reduction
- * sin(pi*z) = (-1)**n * sin(pi*(z - n)) with n = rint(Re(z)), and the
- * Taylor series in (pi*z)**2 for |pi*z| < 1.
- */
-static void
-nc_sinc@c@(@ctype@ *x, @ctype@ *r)
-{
-    const @ftype@ xr = npy_creal@c@(*x);
-    const @ftype@ xi = npy_cimag@c@(*x);
-    if (npy_hypot@c@(xr, xi) < NPY_1_PI@c@) {
-        const @ftype@ ur = NPY_PI@c@ * xr;
-        const @ftype@ ui = NPY_PI@c@ * xi;
-        const @ftype@ wr = ur * ur - ui * ui;
-        const @ftype@ wi = 2 * ur * ui;
-        const size_t n = sizeof(sinc_taylor@c@) / sizeof(sinc_taylor@c@[0]);
-        @ftype@ sr = sinc_taylor@c@[0], si = 0;
-        for (size_t k = 1; k < n; k++) {
-            const @ftype@ tr = sr * wr - si * wi + sinc_taylor@c@[k];
-            si = sr * wi + si * wr;
-            sr = tr;
-        }
-        /* +0 for real z */
-        *r = npy_cpack@c@(sr, si + 0);
-        return;
-    }
-    if (npy_isinf(xr) && npy_isfinite(xi)) {
-        *r = npy_cpack@c@(0, 0);
-        return;
-    }
-    const @ftype@ n = npy_rint@c@(xr);
-    const @ftype@ half_n = 0.5@c@ * n;
-    const @ftype@ sgn = 1 - 4 * (half_n - npy_floor@c@(half_n));
-    const @ctype@ s = npy_csin@c@(
-            npy_cpack@c@(NPY_PI@c@ * (xr - n), NPY_PI@c@ * xi));
-    /* (s / pi) / z, using the same algorithm as complex division */
-    const @ftype@ ar = sgn * NPY_1_PI@c@ * npy_creal@c@(s);
-    const @ftype@ ai = sgn * NPY_1_PI@c@ * npy_cimag@c@(s);
-    if (npy_fabs@c@(xr) >= npy_fabs@c@(xi)) {
-        const @ftype@ rat = xi / xr;
-        const @ftype@ scl = 1.0@c@ / (xr + xi * rat);
-        *r = npy_cpack@c@((ar + ai * rat) * scl, (ai - ar * rat) * scl);
-    }
-    else {
-        const @ftype@ rat = xr / xi;
-        const @ftype@ scl = 1.0@c@ / (xi + xr * rat);
-        *r = npy_cpack@c@((ar * rat + ai) * scl, (ai * rat - ar) * scl);
-    }
 }
 
 static void
