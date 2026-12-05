@@ -1717,6 +1717,14 @@ def test_rational_dtype(rat_cls):
     swapped = dt.newbyteorder()
     assert np.dtype(swapped, copy=True) is swapped
 
+def test_parse_user_dtype_string():
+    rational2 = np.dtype("rational2")
+    assert type(rational2) is type(np.dtype(rational2))
+
+    with pytest.raises(
+        TypeError, match="data type 'rational' not understood"
+    ):
+        np.dtype("rational")
 
 def test_dtypes_are_true():
     # test for gh-6294
