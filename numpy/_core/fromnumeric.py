@@ -2794,6 +2794,19 @@ def all(a, axis=None, out=None, keepdims=np._NoValue, *, where=np._NoValue):
                                   keepdims, where)
 
 
+def _cumulative_initial(func, arr, axis):
+    item = [slice(None)] * arr.ndim
+    item[axis] = slice(0, 0)
+    try:
+        return func.reduce(arr[tuple(item)], axis=axis,
+                           dtype=type(arr.dtype), keepdims=True)
+    except ValueError:
+        # the loop defines no initial value, use the ufunc's default identity
+        shape = list(arr.shape)
+        shape[axis] = 1
+        return np.full_like(arr, func.identity, shape=shape)
+
+
 def _cumulative_func(x, func, axis, dtype, out, include_initial):
     x = np.atleast_1d(x)
     x_ndim = x.ndim
@@ -2807,18 +2820,13 @@ def _cumulative_func(x, func, axis, dtype, out, include_initial):
         item = [slice(None)] * x_ndim
         item[axis] = slice(1, None)
         func.accumulate(x, axis=axis, dtype=dtype, out=out[tuple(item)])
-        item[axis] = 0
-        out[tuple(item)] = func.identity
+        item[axis] = slice(0, 1)
+        out[tuple(item)] = _cumulative_initial(func, out, axis)
         return out
 
     res = func.accumulate(x, axis=axis, dtype=dtype, out=out)
     if include_initial:
-        initial_shape = list(x.shape)
-        initial_shape[axis] = 1
-        res = np.concat(
-            [np.full_like(res, func.identity, shape=initial_shape), res],
-            axis=axis,
-        )
+        res = np.concat([_cumulative_initial(func, res, axis), res], axis=axis)
 
     return res
 

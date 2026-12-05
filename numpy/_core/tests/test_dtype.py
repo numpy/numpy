@@ -75,6 +75,14 @@ class TestBuiltin:
         assert_(left == right)
         assert_(hash(left) == hash(right))
 
+    def test_time_dtype_hashing(self):
+        assert_dtype_not_equal(np.dtype("m8[s]"), np.dtype("m8[ns]"))
+        assert_dtype_not_equal(np.dtype("m8[Y]"), np.dtype("m8[s]"))
+        assert_dtype_not_equal(np.dtype("M8[s]"), np.dtype("M8[2s]"))
+        assert_dtype_equal(np.dtype("m8[ns]"), np.dtype("m8[1000ps]"))
+        assert_dtype_equal(np.dtype("M8[s]"), np.dtype("M8[1000000us]"))
+        assert_dtype_not_equal(np.dtype("M8[m]"), np.dtype("M8[60s]"))
+
     def test_invalid_types(self):
         # Make sure invalid type strings raise an error
 
@@ -1549,16 +1557,16 @@ class TestPromotion:
         assert res == expected
 
     def test_complex_pyscalar_promote_rational(self):
-        with pytest.raises(TypeError,
-                match=r".* no common DType exists for the given inputs"):
+        with pytest.raises(np.exceptions.DTypePromotionError,
+                match=r"do not have a common DType"):
             np.result_type(1j, rational)
 
-        with pytest.raises(TypeError,
-                match=r".* no common DType exists for the given inputs"):
+        with pytest.raises(np.exceptions.DTypePromotionError,
+                match=r"do not have a common DType"):
             np.result_type(rational, 1j)
 
-        with pytest.raises(TypeError,
-                match=r".* no common DType exists for the given inputs"):
+        with pytest.raises(np.exceptions.DTypePromotionError,
+                match=r"do not have a common DType"):
             np.result_type(1j, rational(1, 2))
 
     def test_complex_pyscalar_promote_rational2(self):
@@ -1598,16 +1606,16 @@ class TestPromotion:
     def test_float_int_pyscalar_promote_rational2(self, other):
         # Currently rational2 does not handle this explicitly so it fails
         # (If CommonDType is implemented, it must handle these promotions).
-        with pytest.raises(TypeError,
-                match=r".* no common DType exists for the given inputs"):
+        with pytest.raises(np.exceptions.DTypePromotionError,
+                match=r"do not have a common DType"):
             np.result_type(other, rational2)
 
-        with pytest.raises(TypeError,
-                match=r".* no common DType exists for the given inputs"):
+        with pytest.raises(np.exceptions.DTypePromotionError,
+                match=r"do not have a common DType"):
             np.result_type(rational2, other)
 
-        with pytest.raises(TypeError,
-                match=r".* no common DType exists for the given inputs"):
+        with pytest.raises(np.exceptions.DTypePromotionError,
+                match=r"do not have a common DType"):
             np.result_type(other, rational2(1, 2))
 
     @pytest.mark.parametrize("shape",
@@ -1641,6 +1649,9 @@ class TestPromotion:
              ([np.uint16, np.int16, np.float16], np.float32),
              ([np.uint16, np.int8, np.float16], np.float32),
              ([np.uint8, np.int16, np.float16], np.float32),
+             ([np.uint8, np.int8, np.bool, np.float16], np.float16),
+             ([np.uint16, np.int16, np.float16, np.float32], np.float32),
+             ([np.uint64, np.int8, np.float32, np.bool], np.float64),
              # The following promotions are not ambiguous, but cover code
              # paths of abstract promotion (no particular logic being tested)
              ([1, 1, np.float64], np.float64),
@@ -1657,6 +1668,36 @@ class TestPromotion:
         # type, which would then promote to a larger than necessary float.
         for perm in permutations(dtypes):
             assert np.result_type(*perm) == expected
+
+    @pytest.mark.parametrize("dtype1", list("?bhilqBHILQefdgFDGSU"))
+    @pytest.mark.parametrize("dtype2", ["V3", "M8[ns]", "m8[ns]"])
+    @pytest.mark.parametrize("arrays", [False, True])
+    def test_object_promotion_with_incompatible_inputs(self, dtype1, dtype2,
+                                                     arrays):
+        # Object must lead the reduction even when the other inputs cannot
+        # promote each other (e.g. bool and datetime).
+        operands = [np.dtype(dtype1), np.dtype(dtype2), np.dtype(object)]
+        if arrays:
+            operands = [np.ones(1, dtype=dtype) for dtype in operands]
+        for order in permutations(operands):
+            assert np.result_type(*order) == np.dtype(object)
+            if arrays:
+                assert np.concatenate(order).dtype == np.dtype(object)
+
+    @pytest.mark.parametrize("float_dtype", [np.float16, np.float32])
+    @pytest.mark.parametrize("arrays", [False, True])
+    def test_many_input_promotions_with_absorption(self, float_dtype, arrays):
+        # Exercise repeated selection, compaction, and the allocated workspace.
+        operands = [np.dtype(t) for t in [np.int8, np.uint8, np.bool] * 7]
+        floating = np.dtype(float_dtype)
+        if arrays:
+            operands = [np.ones(1, dtype=dtype) for dtype in operands]
+            floating = np.ones(1, dtype=floating)
+        for i in range(len(operands) + 1):
+            args = operands[:i] + [floating] + operands[i:]
+            assert np.result_type(*args) == np.dtype(float_dtype)
+            if arrays:
+                assert np.concatenate(args).dtype == np.dtype(float_dtype)
 
 
 @pytest.mark.parametrize("rat_cls", [rational, rational2])
@@ -2137,6 +2178,20 @@ class TestFromCTypes:
         self.check(ctypes.c_uint8.__ctype_le__, np.dtype('u1'))
         self.check(ctypes.c_uint8.__ctype_be__, np.dtype('u1'))
 
+    @pytest.mark.parametrize(("name", "dtype"), [
+        ("c_float_complex", np.complex64),
+        ("c_double_complex", np.complex128),
+        ("c_longdouble_complex", np.clongdouble),
+    ])
+    def test_complex_types(self, name, dtype):
+        if (ctype := getattr(ctypes, name, None)) is None:
+            pytest.skip(f"ctypes does not provide {name}")
+
+        self.check(ctype, dtype)
+        for side, byteorder in [("le", "<"), ("be", ">")]:
+            if endian_ctype := getattr(ctype, f"__ctype_{side}__", None):
+                self.check(endian_ctype, np.dtype(dtype).newbyteorder(byteorder))
+
     all_types = set(np.typecodes['All'])
     all_pairs = list(permutations(all_types, 2))
 
@@ -2154,9 +2209,7 @@ class TestFromCTypes:
 
 class TestUserDType:
     @pytest.mark.leaks_references(reason="dynamically creates custom dtype.")
-    @pytest.mark.thread_unsafe(
-        reason="crashes when GIL disabled, dtype setup is thread-unsafe",
-    )
+    @pytest.mark.thread_unsafe(reason="dtype setup mutates global state")
     @pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
     def test_custom_structured_dtype(self):
         class mytype:
@@ -2178,9 +2231,7 @@ class TestUserDType:
             del a
             assert sys.getrefcount(o) == startcount
 
-    @pytest.mark.thread_unsafe(
-        reason="crashes when GIL disabled, dtype setup is thread-unsafe",
-    )
+    @pytest.mark.thread_unsafe(reason="dtype setup mutates global state")
     @pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
     def test_custom_structured_dtype_errors(self):
         class mytype:

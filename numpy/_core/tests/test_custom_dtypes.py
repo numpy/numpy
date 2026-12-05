@@ -1,3 +1,4 @@
+from itertools import permutations
 from tempfile import NamedTemporaryFile
 
 import pytest
@@ -209,6 +210,19 @@ class TestSFloat:
         with pytest.raises(TypeError):
             np.result_type(SF(1.), np.int64)
 
+    def test_sfloat_promotion_order(self):
+        # SF deliberately mimics int4 for these pairs: uint8 needs int16,
+        # while float16 can absorb SF and uint8 separately.  Selecting
+        # float16 before committing the int16 intermediate avoids float32.
+        sf = SF(1.)
+        for other, expected in [(np.uint8, np.int16), (np.float16, np.float16)]:
+            assert np.result_type(sf, other) == expected
+            assert np.result_type(other, sf) == expected
+
+        operands = [sf, np.dtype(np.uint8), np.dtype(np.float16)]
+        for order in permutations(operands):
+            assert np.result_type(*order) == np.float16
+
     def test_basic_multiply(self):
         a = self._get_array(2.)
         b = self._get_array(4.)
@@ -223,10 +237,10 @@ class TestSFloat:
         # For reductions to work, the first and last operand must have the
         # same dtype.  For this parametric DType that is not necessarily true.
         a = self._get_array(2.)
-        # Addition reduction works (as of writing requires to pass initial
-        # because setting a scaled-float from the default `0` fails).
+        # Addition reduction works, with or without passing initial.
         res = np.add.reduce(a, initial=0.)
         assert res == a.astype(np.float64).sum()
+        assert np.add.reduce(a[:0]) == 0.
 
         # But each multiplication changes the factor, so a reduction is not
         # possible (the relaxed version of the old refusal to handle any
@@ -234,6 +248,19 @@ class TestSFloat:
         with pytest.raises(TypeError,
                 match="the resolved dtypes are not compatible"):
             np.multiply.reduce(a)
+
+    def test_cumulative_include_initial(self):
+        # The initial value comes from the add loop, since the default `0`
+        # cannot be cast to a scaled-float.
+        a = self._get_array(2.)
+        expected = [0., 1., 3., 6.]
+        res = np.cumulative_sum(a, include_initial=True)
+        assert res.dtype == a.dtype
+        assert_array_equal(res.astype(np.float64), expected)
+
+        out = np.empty(4, dtype=a.dtype)
+        np.cumulative_sum(a, out=out, include_initial=True)
+        assert_array_equal(out.astype(np.float64), expected)
 
     def test_basic_ufunc_at(self):
         float_a = np.array([1., 2., 3.])

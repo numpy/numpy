@@ -1,5 +1,5 @@
 from typing import Final, TypedDict, type_check_only
-from typing_extensions import deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy._typing import NDArray

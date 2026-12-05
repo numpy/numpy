@@ -1,7 +1,15 @@
 from _typeshed import SupportsGetItem
 from collections.abc import Buffer
-from typing import Any, Literal as L, Self, SupportsIndex, SupportsInt, overload
-from typing_extensions import TypeVar, deprecated
+from typing import (
+    Any,
+    Literal as L,
+    Self,
+    SupportsIndex,
+    SupportsInt,
+    TypeVar,
+    overload,
+)
+from warnings import deprecated
 
 import numpy as np
 from numpy import _OrderKACF, add, bytes_, dtype, int_, ndarray, object_, str_

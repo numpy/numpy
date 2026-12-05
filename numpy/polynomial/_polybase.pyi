@@ -1,8 +1,17 @@
 import abc
 from _typeshed import Incomplete
 from collections.abc import Iterator, Sequence
-from typing import Any, ClassVar, Generic, Literal, Self, SupportsIndex, overload
-from typing_extensions import TypeIs, TypeVar
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    Self,
+    SupportsIndex,
+    TypeIs,
+    TypeVar,
+    overload,
+)
 
 import numpy as np
 import numpy.typing as npt
@@ -35,7 +44,7 @@ type _AnyOther = ABCPolyBase | _CoefLike_co | _SeriesLikeCoef_co
 
 ###
 
-class ABCPolyBase(Generic[_NameT_co], abc.ABC):  # noqa: UP046
+class ABCPolyBase(Generic[_NameT_co], abc.ABC):
     __hash__: ClassVar[None] = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleMethodOverride]
     __array_ufunc__: ClassVar[None] = None
     maxpower: ClassVar[Literal[100]] = 100

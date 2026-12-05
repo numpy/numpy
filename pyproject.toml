@@ -7,13 +7,13 @@ requires = [
 
 [project]
 name = "numpy"
-version = "2.6.0.dev0"
+version = "2.7.0.dev0"
 description = "Fundamental package for array computing in Python"
 authors = [{name = "Travis E. Oliphant et al."}]
 maintainers = [
     {name = "NumPy Developers", email="numpy-discussion@python.org"},
 ]
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 readme = "README.md"
 classifiers = [
     'Development Status :: 5 - Production/Stable',
@@ -22,9 +22,9 @@ classifiers = [
     'Programming Language :: C',
     'Programming Language :: Python',
     'Programming Language :: Python :: 3',
-    'Programming Language :: Python :: 3.12',
     'Programming Language :: Python :: 3.13',
     'Programming Language :: Python :: 3.14',
+    'Programming Language :: Python :: 3.15',
     'Programming Language :: Python :: 3 :: Only',
     'Programming Language :: Python :: Implementation :: CPython',
     'Topic :: Software Development',
@@ -117,12 +117,12 @@ dev-cli = [
 ]
 
 openblas32 = [
-    "scipy-openblas32==0.3.34.481.3",
+    "scipy-openblas32==0.3.34.481.5",
     'pkgconf==2.5.1.post1; sys_platform == "win32"',
 ]
 
 openblas64 = [
-    "scipy-openblas64==0.3.34.481.3",
+    "scipy-openblas64==0.3.34.481.5",
     'pkgconf==2.5.1.post1; sys_platform == "win32"',
 ]
 
@@ -132,14 +132,14 @@ test-core = [
     "pytest-timeout",
     "tzdata",
 ]
-test-extending = [            # includes tests that build extensions / f2py
+
+# Minimal deps to test the C and Cython APIs. Do not add more to this
+# group unless there's a good reason - this is used in the numpy-release repo.
+test-c-extending = [            # includes tests that build extensions / f2py
     { include-group = "test-core" },
     "Cython",
     "meson",
     'ninja; sys_platform != "emscripten"',
-    "charset-normalizer",
-    "pytest-cov==7.1.0",
-    'numpy_quaddtype; python_version < "3.15" and sys_platform == "darwin"',
 ]
 
 # hypothesis is an *optional* test dependency: it supplements the deterministic
@@ -150,7 +150,13 @@ test-extending = [            # includes tests that build extensions / f2py
 # skips the property-based tests when hypothesis is not installed.
 hypothesis = ["hypothesis==6.170.14"]
 
-test = [{ include-group = "test-extending" }, { include-group = "hypothesis" }]
+test = [
+    { include-group = "test-c-extending" },
+    { include-group = "hypothesis" },
+    "charset-normalizer",
+    "pytest-cov==7.1.0",
+    'numpy_quaddtype; python_version < "3.15" and sys_platform == "darwin"',
+]
 
 typing = [
     { include-group = "test" },
@@ -171,8 +177,7 @@ doc = [
     "numpydoc==1.11.0",
     "pydata-sphinx-theme",
     "sphinx-copybutton",
-    # TODO: see gh-33279
-    "sphinx-design<0.8",
+    "sphinx-design>=0.8.0",
     "scipy",
     "matplotlib",
     "pandas",
