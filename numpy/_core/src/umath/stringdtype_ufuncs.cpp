@@ -1152,7 +1152,7 @@ string_lrstrip_chars_strided_loop(
             }
         }
         {
-            char *new_buf = (char *)PyMem_RawCalloc(s1.size, 1);
+            char *new_buf = (char *)PyMem_RawMalloc(s1.size);
             if (new_buf == NULL) {
                 npy_gil_error(PyExc_MemoryError,
                               "Failed to allocate string in %s", ufunc_name);
@@ -1280,7 +1280,7 @@ string_lrstrip_whitespace_strided_loop(
             }
         }
         {
-            char *new_buf = (char *)PyMem_RawCalloc(s.size, 1);
+            char *new_buf = (char *)PyMem_RawMalloc(s.size);
             if (new_buf == NULL) {
                 npy_gil_error(PyExc_MemoryError,
                               "Failed to allocate string in %s", ufunc_name);
@@ -1386,11 +1386,8 @@ write_replacement(Buffer<enc> buf1, Buffer<enc> buf2, Buffer<enc> buf3,
     if (in_count < 0) {
         in_count = NPY_MAX_INT64;
     }
-    npy_int64 found_count = string_count<enc>(buf1, buf2, 0, NPY_MAX_INT64);
-    if (found_count < 0) {
-        return -1;
-    }
-    size_t count = (size_t)Py_MIN(in_count, found_count);
+    npy_intp max_count = (npy_intp)Py_MIN(in_count, PY_SSIZE_T_MAX);
+    size_t count = buffer_count(buf1, buf2, max_count);
 
     // matches don't overlap, so count * size2 <= size1
     size_t size1 = buf1.after - buf1.buf;

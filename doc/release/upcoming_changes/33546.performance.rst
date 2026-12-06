@@ -1,0 +1,10 @@
+Faster string searching operations
+----------------------------------
+`numpy.strings.startswith` and `numpy.strings.endswith` are now much faster
+for `numpy.dtypes.StringDType` arrays can skip scanning the whole string when
+the prefix or suffix is found quickly.
+
+The `numpy.strings` functions `~numpy.strings.find`, `~numpy.strings.rfind`,
+`~numpy.strings.index`, `~numpy.strings.rindex`, `~numpy.strings.count`,
+`~numpy.strings.strip`, `~numpy.strings.lstrip`, `~numpy.strings.rstrip`, and
+`~numpy.strings.replace` also skip unnecessary work for all dtypes.
