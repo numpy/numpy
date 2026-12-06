@@ -130,7 +130,7 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
     writes the final result cmp(arr[0], key) and the loop is skipped.
     */
 
-    const npy_intp BATCH_SIZE = 128;
+    const npy_intp BATCH_SIZE = 256;
 
     const npy_intp first_half = arr_len - (arr_len >> 1);
     const T median = *(const T *)(arr + (first_half - 1) * arr_str);
