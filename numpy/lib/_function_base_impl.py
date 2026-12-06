@@ -4898,21 +4898,23 @@ def _quantile(
         # returns 2 instead of 1 because 0.4 is not binary representable.
         if quantiles.dtype.kind == "f":
             cdf = cdf.astype(quantiles.dtype)
-        # Weights must be non-negative, so we might have zero weights at the
-        # beginning leading to some leading zeros in cdf. The call to
-        # np.searchsorted for quantiles=0 will then pick the first element,
-        # but should pick the first one larger than zero. We
-        # therefore simply set 0 values in cdf to -1.
-        if np.any(cdf[0, ...] == 0):
-            cdf[cdf == 0] = -1
+        at_minimum = quantiles == 0
+        at_maximum = quantiles == 1
+        has_minimum = np.any(at_minimum)
+        has_maximum = np.any(at_maximum)
 
-        def find_cdf_1d(arr, cdf):
+        def find_cdf_1d(arr, cdf, weights):
             indices = np.searchsorted(cdf, quantiles, side="left")
-            # We might have reached the maximum with i = len(arr), e.g. for
-            # quantiles = 1, and need to cut it to len(arr) - 1.
             indices = minimum(indices, values_count - 1)
-            result = take(arr, indices, axis=0)
-            return result
+            # Rounding the CDF can hide small positive weights at either end.
+            if has_minimum or has_maximum:
+                positive = weights > 0
+                if has_minimum:
+                    indices = np.where(at_minimum, positive.argmax(), indices)
+                if has_maximum:
+                    last = values_count - 1 - positive[::-1].argmax()
+                    indices = np.where(at_maximum, last, indices)
+            return take(arr, indices, axis=0)
 
         r_shape = arr.shape[1:]
         if quantiles.ndim > 0:
@@ -4930,8 +4932,9 @@ def _quantile(
         # always, so we remove it here.
         Nk = arr.shape[1:]
         for kk in np.ndindex(Nk):
+            key = np.s_[:, ] + kk
             result[(...,) + kk] = find_cdf_1d(
-                arr[np.s_[:, ] + kk], cdf[np.s_[:, ] + kk]
+                arr[key], cdf[key], weights[key]
             )
 
         # Make result the same as in unweighted inverted_cdf.

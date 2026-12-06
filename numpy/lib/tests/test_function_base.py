@@ -4738,6 +4738,16 @@ class TestQuantile:
         assert y_min == y[2]  # == 2
         assert y_max == y[4]  # == 4
 
+    @pytest.mark.parametrize("dtype, dominant_weight", [
+        (np.float16, 2**30), (np.float32, 2**30), (np.float64, 2**56),
+    ])
+    def test_quantile_weights_min_max_cdf_rounding(self, dtype, dominant_weight):
+        y = [[101, 100, 1, 0, 50], [101, 100, 1, 0, 50]]
+        w = [[0, 1, 1, 0, dominant_weight], [1, 0, 0, 1, dominant_weight]]
+        q = np.array([0, 0.5, 1], dtype=dtype)
+        result = np.quantile(y, q, weights=w, axis=1, method="inverted_cdf")
+        assert_array_equal(result, [[1, 0], [50, 50], [100, 101]])
+
     def test_quantile_weights_raises_negative_weights(self):
         y = [1, 2]
         w = [-0.5, 1]
