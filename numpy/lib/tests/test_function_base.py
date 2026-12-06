@@ -2046,6 +2046,14 @@ class TestVectorize:
         f = vectorize(lambda n: np.empty(0, dtype="U5"), signature="()->(k)")
         assert_equal(f([1, 3]).dtype, np.dtype("U5"))
 
+    @pytest.mark.filterwarnings(r"ignore:\w+ chararray \w+:DeprecationWarning")
+    def test_signature_string_output_chararray(self):
+        f = vectorize(lambda n: np.char.array(["x" * n, "z"]),
+                      signature="()->(k)")
+        r = f([1, 3])
+        assert_(isinstance(r, np.char.chararray))
+        assert_array_equal(r, [["x", "z"], ["xxx", "z"]])
+
     def test_signature_invalid_inputs(self):
         f = vectorize(operator.add, signature='(n),(n)->(n)')
         with assert_raises_regex(TypeError, 'wrong number of positional'):
