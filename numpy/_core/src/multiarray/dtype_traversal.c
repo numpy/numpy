@@ -145,8 +145,8 @@ clear_object_strided_loop(
     while (size > 0) {
         /* Release the reference in src and set it to NULL */
         memcpy(&aligned_copy, data, sizeof(PyObject *));
-        Py_XDECREF(aligned_copy);
         memset(data, 0, sizeof(PyObject *));
+        Py_XDECREF(aligned_copy);
 
         data += stride;
         --size;
