@@ -2700,7 +2700,9 @@ class vectorize:
                 outputs = _create_arrays(broadcast_shape, dim_sizes,
                                          output_core_dims, dtypes, results)
 
-            for output, result in zip(outputs, results):
+            for output, result, k in zip(outputs, results, kinds):
+                if k in 'SU' and isinstance(result, ndarray):
+                    result = result.copy()
                 output[index] = result
 
         if outputs is None:

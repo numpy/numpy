@@ -2018,6 +2018,16 @@ class TestVectorize:
         assert_equal(s.dtype, np.dtype("U6"))
         assert_array_equal(m, [20., 2.])
 
+    def test_signature_string_output_reused(self):
+        buf = np.empty((), dtype="U1")
+
+        def f(n):
+            buf[()] = str(n)
+            return buf
+
+        r = vectorize(f, signature="()->()")([1, 2, 3])
+        assert_array_equal(r, ["1", "2", "3"])
+
     def test_signature_invalid_inputs(self):
         f = vectorize(operator.add, signature='(n),(n)->(n)')
         with assert_raises_regex(TypeError, 'wrong number of positional'):
