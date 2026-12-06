@@ -2691,10 +2691,18 @@ class vectorize:
                 for result, core_dims in zip(results, output_core_dims):
                     _update_dim_sizes(dim_sizes, result, core_dims)
 
+                # Strings go into object arrays until their length is known.
+                dtypes = [None] * nout if otypes is None else list(otypes)
+                kinds = [asarray(r).dtype.kind if t is None else _nx.dtype(t).kind
+                         for t, r in zip(dtypes, results)]
+                dtypes = [object if k in 'SU' else t
+                          for t, k in zip(dtypes, kinds)]
                 outputs = _create_arrays(broadcast_shape, dim_sizes,
-                                         output_core_dims, otypes, results)
+                                         output_core_dims, dtypes, results)
 
-            for output, result in zip(outputs, results):
+            for output, result, k in zip(outputs, results, kinds):
+                if k in 'SU' and isinstance(result, ndarray):
+                    result = result.copy()
                 output[index] = result
 
         if outputs is None:
@@ -2710,6 +2718,9 @@ class vectorize:
                                  'inputs')
             outputs = _create_arrays(broadcast_shape, dim_sizes,
                                      output_core_dims, otypes)
+        else:
+            outputs = tuple(o.astype(k) if k in 'SU' else o
+                            for o, k in zip(outputs, kinds))
 
         return outputs[0] if nout == 1 else outputs
 
