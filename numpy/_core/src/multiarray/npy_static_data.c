@@ -98,6 +98,7 @@ intern_strings(void)
     INTERN_STRING(seconds, "seconds");
     INTERN_STRING(microseconds, "microseconds");
     INTERN_STRING(reduce, "reduce");
+    INTERN_STRING(call_inputs, "call_inputs");
     INTERN_STRING(accumulate, "accumulate");
 
     static const char *const method_name_strings[] = {
@@ -190,6 +191,9 @@ initialize_static_globals(void)
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncInputCastingError",
                   static_pydata->_UFuncInputCastingError);
+
+    IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncLegacyNoLoopError",
+                  static_pydata->_UFuncLegacyNoLoopError);
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncNoLoopError",
                   static_pydata->_UFuncNoLoopError);

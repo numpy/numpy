@@ -102,6 +102,14 @@ sfloat_common_instance(PyArray_Descr *descr1, PyArray_Descr *descr2)
 }
 
 
+static PyArray_Descr *
+sfloat_ensure_canonical(PyArray_Descr *descr)
+{
+    Py_INCREF(descr);
+    return descr;
+}
+
+
 /*
  * Implement minimal getitem and setitem to make this DType mostly(?) safe to
  * expose in Python.
@@ -144,6 +152,7 @@ NPY_DType_Slots sfloat_slots = {
     .default_descr = &sfloat_default_descr,
     .common_dtype = &sfloat_common_dtype,
     .common_instance = &sfloat_common_instance,
+    .ensure_canonical = &sfloat_ensure_canonical,
     .setitem = &sfloat_setitem,
     .f = {
         .getitem = (PyArray_GetItemFunc *)&sfloat_getitem,

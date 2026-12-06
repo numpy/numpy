@@ -69,6 +69,13 @@ def _override___module__():
 
 _override___module__()
 
+# The ufuncs that a function of the same name here wraps.  The error for a
+# missing loop spells them as `np.strings.<name>`.
+WRAPPED_UFUNCS = (
+    _count_ufunc, _endswith_ufunc, _find_ufunc, _index_ufunc, _rfind_ufunc,
+    _rindex_ufunc, _startswith_ufunc,
+)
+
 
 __all__ = [
     # UFuncs

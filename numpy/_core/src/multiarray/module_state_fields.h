@@ -77,6 +77,7 @@ extern "C" {
     F(seconds)              \
     F(microseconds)         \
     F(reduce)               \
+    F(call_inputs)          \
     F(accumulate)
 
 #define NPY_STATIC_PYDATA_FIELDS(F)                                             \
@@ -135,6 +136,7 @@ extern "C" {
     F(_ArrayMemoryError)                                                        \
     F(_UFuncBinaryResolutionError)                                              \
     F(_UFuncInputCastingError)                                                  \
+    F(_UFuncLegacyNoLoopError)                                                  \
     F(_UFuncNoLoopError)                                                        \
     F(_UFuncOutputCastingError)                                                 \
     F(math_floor_func)                                                          \
