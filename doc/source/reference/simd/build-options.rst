@@ -463,16 +463,33 @@ Runtime Dispatch
 ----------------
 
 Importing NumPy triggers a scan of the available CPU features from the set
-of dispatchable features. You can restrict this scan by setting the
-environment variable ``NPY_DISABLE_CPU_FEATURES`` to a comma-, tab-, or
-space-separated list of features to disable. 
+of dispatchable features. You can restrict the enabled dispatchable features
+with the ``NPY_DISABLE_CPU_FEATURES`` and ``NPY_ENABLE_CPU_FEATURES``
+environment variables. Set either variable to a comma-, tab-, or
+space-separated list of features.
 
-For instance, on ``x86_64`` this will disable ``X86_V4``::
+``NPY_DISABLE_CPU_FEATURES`` disables the listed features. For instance, on
+``x86_64`` this disables ``X86_V4``::
 
     NPY_DISABLE_CPU_FEATURES="X86_V4"
 
-This will raise an error if parsing fails or if the feature was not enabled through the ``cpu-dispatch`` build option.
-If the feature is supported by the build but not available on the current CPU, a warning will be emitted instead.
+``NPY_ENABLE_CPU_FEATURES`` enables only the listed dispatchable features;
+other dispatchable features are disabled. Baseline features remain enabled.
+For example::
+
+    NPY_ENABLE_CPU_FEATURES="AVX2"
+
+The variables handle unavailable or invalid features differently:
+
+* A feature that is not part of the build's dispatched optimizations produces
+  a ``UserWarning`` and is ignored, for either variable.
+* Disabling a dispatched feature that the current CPU does not support is
+  silently ignored. Enabling such a feature raises a ``RuntimeError`` because
+  NumPy cannot use an instruction set that the CPU does not support.
+* Attempting to disable a baseline feature raises a ``RuntimeError``. Baseline
+  features are always enabled and do not need to be listed in
+  ``NPY_ENABLE_CPU_FEATURES``.
+* If parsing the value fails, importing NumPy raises an error.
 
 Tracking Dispatched Functions
 -----------------------------
