@@ -4072,17 +4072,44 @@ def shape(obj: ArrayLike) -> _AnyShape: ...
 def size(obj: ArrayLike, axis: SupportsIndex | None = None) -> int: ...
 
 # keep in sync with `lib._function_base_impl.diff`
-@overload  # known array-type
-def diff[MArrayT: _MaskedArray[np.inexact | np.timedelta64 | np.object_]](
-    a: MArrayT,
+@overload  # n == 0; return input unchanged
+def diff[T](
+    a: T,
+    /,
+    n: Literal[0],
+    axis: SupportsIndex = -1,
+    prepend: ArrayLike | _NoValueType = ...,
+    append: ArrayLike | _NoValueType = ...,
+) -> T: ...
+@overload  # gradual rank, known scalar-type
+def diff[ScalarT: np.inexact | np.timedelta64 | np.object_](
+    a: MaskedArray[_JustND, np.dtype[ScalarT]],
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
     prepend: ArrayLike | _NoValueType = ...,
     append: ArrayLike | _NoValueType = ...,
-) -> MArrayT: ...
-@overload  # known shape, datetime64
-def diff[ShapeT: _Shape](
+) -> _MaskedArray[ScalarT]: ...
+@overload  # gradual rank, datetime64
+def diff(
+    a: MaskedArray[_JustND, np.dtype[np.datetime64]],
+    /,
+    n: int = 1,
+    axis: SupportsIndex = -1,
+    prepend: ArrayLike | _NoValueType = ...,
+    append: ArrayLike | _NoValueType = ...,
+) -> _MaskedArray[np.timedelta64]: ...
+@overload  # known rank and scalar-type
+def diff[ShapeT: (tuple[int], tuple[int, int], tuple[int, int, int], tuple[int, int, int, int]), ScalarT: np.inexact | np.timedelta64 | np.object_](
+    a: MaskedArray[ShapeT, np.dtype[ScalarT]],
+    /,
+    n: int = 1,
+    axis: SupportsIndex = -1,
+    prepend: ArrayLike | _NoValueType = ...,
+    append: ArrayLike | _NoValueType = ...,
+) -> MaskedArray[ShapeT, np.dtype[ScalarT]]: ...
+@overload  # known rank, datetime64
+def diff[ShapeT: (tuple[int], tuple[int, int], tuple[int, int, int], tuple[int, int, int, int])](
     a: MaskedArray[ShapeT, np.dtype[np.datetime64]],
     /,
     n: int = 1,

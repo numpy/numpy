@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from fractions import Fraction
-from typing import Any, Never, assert_type, type_check_only
+from typing import Any, Literal, Never, assert_type, type_check_only
 
 import numpy as np
 import numpy.typing as npt
@@ -285,6 +285,11 @@ assert_type(np.gradient(AR_LIKE_f8, edge_order=2), np.ndarray[tuple[int], np.dty
 assert_type(np.gradient(AR_LIKE_c16, axis=0), np.ndarray[tuple[int], np.dtype[np.complex128]])
 
 # diff
+AR_f8_fixed: np.ndarray[tuple[Literal[3]], np.dtype[np.float64]]
+AR_M_fixed: np.ndarray[tuple[Literal[2], Literal[3]], np.dtype[np.datetime64[int]]]
+assert_type(np.diff(AR_f8_fixed), npt.Array1D[np.float64])
+assert_type(np.diff(AR_M_fixed, axis=1), npt.Array2D[np.timedelta64])
+assert_type(np.diff(AR_f8_fixed, n=0), np.ndarray[tuple[Literal[3]], np.dtype[np.float64]])
 assert_type(np.diff("git", n=0), str)
 assert_type(np.diff(AR_f8), npt.NDArray[np.float64])
 assert_type(np.diff(AR_f8_1d, axis=0), np.ndarray[tuple[int], np.dtype[np.float64]])

@@ -1227,3 +1227,10 @@ assert_type(np.ma.stack([MAR_2d_f4, MAR_2d_f4], dtype=np.int8), _MArray3D[np.int
 assert_type(np.ma.stack([MAR_f4, MAR_f4], out=AR_f4), MaskedArray[np.float32])
 assert_type(np.ma.stack([MAR_1d_f4, MAR_1d_f4], out=AR_2d_f4), _MArray2D[np.float32])
 assert_type(np.ma.stack([MAR_f4, MAR_f4], 0, AR_2d_f4), _MArray2D[np.float32])
+
+# diff
+MAR_f8_fixed: np.ma.MaskedArray[tuple[Literal[3]], np.dtype[np.float64]]
+MAR_M_fixed: np.ma.MaskedArray[tuple[Literal[2], Literal[3]], np.dtype[np.datetime64[int]]]
+assert_type(np.ma.diff(MAR_f8_fixed), _MArray1D[np.float64])
+assert_type(np.ma.diff(MAR_M_fixed, axis=1), _MArray2D[np.timedelta64])
+assert_type(np.ma.diff(MAR_f8_fixed, n=0), np.ma.MaskedArray[tuple[Literal[3]], np.dtype[np.float64]])
