@@ -2496,6 +2496,22 @@ class TestMethods:
             arr = rand.view(dt)
             arr[::-1].sort()
 
+    @pytest.mark.parametrize(["dt", "values"], [
+        ("<i4", [-257, -1, 0, 1, 256]),
+        (">i4", [-257, -1, 0, 1, 256]),
+        ("S2", [b"", b"a", b"ab", b"b", b"\xff"]),
+        ("U2", ["", "a", "ab", "\xff", "\u0100"]),
+    ])
+    def test_void_sort_subarray(self, dt, values):
+        rng = np.random.default_rng(0)
+
+        a = np.zeros(50, dtype=[("s", dt, (2, 2))])
+        a["s"] = rng.choice(values, size=(50, 2, 2))
+
+        idx = np.argsort(a, kind="stable")
+        expected = sorted(range(50), key=lambda k: a["s"][k].tolist())
+        assert_array_equal(idx, expected)
+
     def test_sort_raises(self):
         # gh-9404
         arr = np.array([0, datetime.now(), 1], dtype=object)
