@@ -1905,8 +1905,16 @@ def corrcoef(x, y=None, rowvar=True, allow_masked=True,
         # deviations, but only because all three use the same observations.
         sumsq = np.dot(xdev * xdev.conj(), xnotmask.T).real
         vpair = sumsq - (xpsum * xpsum.conj()).real / npair
-        stddev = np.sqrt(vpair)
-        data = cpair / (stddev * stddev.T)
+        # sqrt(v * v) is exactly v, so equal variances give exactly +-1.
+        with np.errstate(over="ignore"):
+            vprod = vpair * vpair.T
+        denom = np.sqrt(vprod)
+        tiny = np.finfo(vprod.dtype).tiny
+        out_of_range = ~np.isfinite(vprod) | (vprod < tiny) | (vpair < 0)
+        if out_of_range.any():
+            stddev = np.sqrt(vpair)
+            denom = np.where(out_of_range, stddev * stddev.T, denom)
+        data = cpair / denom
     # A constant variable leaves rounding noise here rather than an exact
     # zero, so compare against the noise level.  Mask before the clip,
     # which would fold an inf onto +-1.

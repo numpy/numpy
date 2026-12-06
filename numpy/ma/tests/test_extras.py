@@ -1495,6 +1495,16 @@ class TestCorrcoef:
         assert_almost_equal(corrcoef(x)[0, 1], 1.0)
         assert_(corrcoef(x)[0, 1] <= 1.0)
 
+    def test_equal_variances(self):
+        x = array([[1., 2., 3., 4.], [3., 2., 1., 9.]],
+                  mask=[[0, 0, 0, 1], [0, 0, 0, 0]])
+        assert_equal(corrcoef(x)[0, 1], -1.0)
+        # The product of the variances overflows, then underflows.
+        for scale in (1e100, 1e-100):
+            result = corrcoef(x * scale)[0, 1]
+            assert_(result is not masked)
+            assert_almost_equal(result, -1.0)
+
     def test_single_variable(self):
         result = corrcoef(array(np.arange(5.)))
         # assert_almost_equal passes against masked, so check the mask first.
