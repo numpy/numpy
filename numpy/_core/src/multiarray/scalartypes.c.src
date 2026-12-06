@@ -5086,7 +5086,8 @@ _typenum_fromtypeobj(PyObject *type, int user)
     }
     /* Search any registered types */
     i = 0;
-    while (i < NPY_NUMUSERTYPES) {
+    int num_usertypes = npy_num_usertypes();
+    while (i < num_usertypes) {
         if (type == (PyObject *)(userdescrs[i]->typeobj)) {
             typenum = i + NPY_USERDEF;
             break;
