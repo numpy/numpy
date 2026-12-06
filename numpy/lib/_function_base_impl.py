@@ -2695,14 +2695,14 @@ class vectorize:
                 dtypes = [None] * nout if otypes is None else list(otypes)
                 kinds = [asarray(r).dtype.kind if t is None else _nx.dtype(t).kind
                          for t, r in zip(dtypes, results)]
-                dtypes = [object if k in 'SU' else t
-                          for t, k in zip(dtypes, kinds)]
+                dtypes = [object if k in 'SU' and asarray(r).size > 0 else t
+                          for t, k, r in zip(dtypes, kinds, results)]
                 outputs = _create_arrays(broadcast_shape, dim_sizes,
                                          output_core_dims, dtypes, results)
 
             for output, result, k in zip(outputs, results, kinds):
-                if k in 'SU' and isinstance(result, ndarray):
-                    result = result.copy()
+                if k in 'SU' and isinstance(result, ndarray) and result.ndim == 0:
+                    result = result[()]
                 output[index] = result
 
         if outputs is None:

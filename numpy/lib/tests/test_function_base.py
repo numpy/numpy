@@ -2028,6 +2028,24 @@ class TestVectorize:
         r = vectorize(f, signature="()->()")([1, 2, 3])
         assert_array_equal(r, ["1", "2", "3"])
 
+    def test_signature_string_output_0d_array(self):
+        f = vectorize(lambda n: np.array(b"y" * n), signature="()->()")
+        r = f([1, 3])
+        assert_array_equal(r, [b"y", b"yyy"])
+        assert_equal(r.dtype, np.dtype("S3"))
+
+    @pytest.mark.parametrize("s", ["x", b"y"])
+    def test_signature_string_output_core_dim(self, s):
+        f = vectorize(lambda n: np.array([s * n, s]), signature="()->(k)")
+        r = f([1, 3])
+        expected = np.array([[s, s], [s * 3, s]])
+        assert_array_equal(r, expected)
+        assert_equal(r.dtype, expected.dtype)
+
+    def test_signature_string_output_size_0(self):
+        f = vectorize(lambda n: np.empty(0, dtype="U5"), signature="()->(k)")
+        assert_equal(f([1, 3]).dtype, np.dtype("U5"))
+
     def test_signature_invalid_inputs(self):
         f = vectorize(operator.add, signature='(n),(n)->(n)')
         with assert_raises_regex(TypeError, 'wrong number of positional'):
