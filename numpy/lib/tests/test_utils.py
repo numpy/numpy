@@ -31,6 +31,16 @@ def test_info_method_heading():
     assert not _has_method_heading(NoPublicMethods)
 
 
+@pytest.mark.parametrize("object", [None, "polyval"])
+def test_info_output_recursive_calls(object, capsys):
+    out = StringIO()
+    np.info(object, output=out)
+
+    # Recursive calls must write to the requested stream, not stdout.
+    assert out.getvalue()
+    assert capsys.readouterr().out == ""
+
+
 def test_drop_metadata():
     def _compare_dtypes(dt1, dt2):
         return np.can_cast(dt1, dt2, casting='no')
