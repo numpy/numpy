@@ -19,6 +19,9 @@ _paths_ignore_re: &paths_ignore_re '\.pyi$|^tools/stubtest/'
 jobs:
   build:
     <<: *defaults
+    # The Admiral FFT build (numpy/fft) has too many large TUs for the 2 vCPU and 4 GiB
+    # of the default medium class.
+    resource_class: large
     steps:
       - checkout:
           method: blobless
