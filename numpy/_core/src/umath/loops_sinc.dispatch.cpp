@@ -250,7 +250,7 @@ unary_contig(const OP &op, const T *src, T *dst, npy_intp len)
             StoreU(op(LoadU(src)), dst);
         }
         if (len > 0) {
-            hn::StoreN(op(hn::LoadN(_Tag<T>(), src, len)), _Tag<T>(), dst, len);
+            StoreN(op(LoadN(src, len)), dst, len);
         }
         return;
     }

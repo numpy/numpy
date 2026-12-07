@@ -104,6 +104,8 @@ The wrapper provides the following common operations that are used in NumPy:
 - Memory operations:
   - `LoadU`: Unaligned load of a vector from memory
   - `StoreU`: Unaligned store of a vector to memory
+  - `LoadN`: Loads the first n lanes from memory and zeroes the remaining lanes
+  - `StoreN`: Stores the first n lanes of a vector to memory
   
 - Vector information:
   - `Lanes`: Returns the number of vector lanes based on the lane type
