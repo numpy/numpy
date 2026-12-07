@@ -207,7 +207,8 @@ complex_sinc(const T *x, T *r)
         r[1] = xr + xi;
         return;
     }
-    if (std::hypot(xr, xi) < D::kInvPi) {
+    if (std::fabs(xr) < D::kInvPi && std::fabs(xi) < D::kInvPi &&
+        xr * xr + xi * xi < D::kInvPi * D::kInvPi) {
         const T ur = D::kPi * xr;
         const T ui = D::kPi * xi;
         const T wr = ur * ur - ui * ui;
