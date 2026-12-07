@@ -32,7 +32,7 @@ struct SincData;
 
 template <>
 struct SincData<float> {
-    static constexpr float kIntMin = 0x1.0p+24f;
+    static constexpr float kIntMin = 0x1.0p+23f;
     // (-1)**k * pi**(2k) / (2k+1)!, highest degree first
     static constexpr float kCoef[] = {
         0x1.37471ap-13f, -0x1.33816ap-9f, 0x1.ac6806p-6f,
@@ -42,7 +42,7 @@ struct SincData<float> {
 
 template <>
 struct SincData<double> {
-    static constexpr double kIntMin = 0x1.0p+53;
+    static constexpr double kIntMin = 0x1.0p+52;
     // (-1)**k * pi**(2k) / (2k+1)!, highest degree first
     static constexpr double kCoef[] = {
         0x1.79788684225eap-33, -0x1.f5f9d970ca6dfp-28, 0x1.0fc992ff39e13p-22,
@@ -96,17 +96,22 @@ struct Sinc {
     NPY_FINLINE Vec<X> operator()(const Vec<X> &x) const
     {
         using D = SincData<X>;
-        constexpr X kHalf = 0.5, kOne = 1, kFour = 4;
+        using U = hwy::MakeUnsigned<X>;
+        constexpr X kOne = 1;
         const Vec<X> zeros = Zero<X>();
         const Vec<X> ones = Set(kOne);
+        const Vec<X> int_min = Set(D::kIntMin);
         // Eliminate NaN to avoid FP invalid exception
         const auto nan_mask = hn::IsNaN(x);
-        const Vec<X> ax = Min(Abs(hn::IfThenZeroElse(nan_mask, x)), Set(D::kIntMin));
-        const Vec<X> n = hn::Round(ax);
-        const Vec<X> half_n = Mul(n, Set(kHalf));
-        const Vec<X> sgn =
-                hn::NegMulAdd(Set(kFour), Sub(half_n, hn::Floor(half_n)), ones);
-        const Vec<X> r = Sub(Mul(sgn, ax), Mul(sgn, n));
+        const Vec<X> ax = Min(Abs(hn::IfThenZeroElse(nan_mask, x)), int_min);
+        // ax + kIntMin rounds to the nearest even integer, and its lowest
+        // mantissa bit is the parity of n
+        const Vec<X> big = Add(ax, int_min);
+        const Vec<X> n = Sub(big, int_min);
+        const Vec<X> odd =
+                BitCast<X>(hn::ShiftLeft<sizeof(X) * 8 - 1>(BitCast<U>(big)));
+        // + 0 turns -0 at odd integers into +0
+        const Vec<X> r = Add(Xor(Sub(ax, n), odd), zeros);
         const Vec<X> t = Mul(r, r);
         Vec<X> q = Set(D::kCoef[0]);
         for (size_t i = 1; i < std::size(D::kCoef); i++) {
@@ -186,6 +191,11 @@ complex_sinc(const T *x, T *r)
     using D = SincData<std::complex<T>>;
     const T xr = x[0];
     const T xi = x[1];
+    if (std::isnan(xr) || std::isnan(xi)) {
+        r[0] = xr + xi;
+        r[1] = xr + xi;
+        return;
+    }
     if (std::hypot(xr, xi) < D::kInvPi) {
         const T ur = D::kPi * xr;
         const T ui = D::kPi * xi;

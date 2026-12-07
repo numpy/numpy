@@ -2898,6 +2898,15 @@ class TestSinc:
         z = np.array([tiny, tiny * 1j, tiny * (1 + 1j)], dtype=dtype)
         assert_equal(sinc(z), 1)
 
+    @pytest.mark.parametrize("dtype", [np.complex64, np.complex128,
+                                       np.clongdouble])
+    def test_complex_nan(self, dtype):
+        z = np.array([complex(np.nan, 0), complex(0, np.nan),
+                      complex(np.nan, 1), complex(np.inf, np.nan)], dtype=dtype)
+        with np.errstate(all="raise"):
+            res = sinc(z)
+        assert np.isnan(res).all()
+
 
 class TestUnique:
 
