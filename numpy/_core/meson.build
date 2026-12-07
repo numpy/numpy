@@ -1138,11 +1138,12 @@ foreach gen_mtargets : [
     'loops_sinc.dispatch.h',
     'src/umath/loops_sinc.dispatch.cpp',
     [
-      X86_V4, X86_V3,
+      X86_V4, X86_V3, X86_V2,
       VSX4, VSX3, VSX2,
-      NEON_VFPV4,
+      SVE, NEON_VFPV4,
       VXE2, VXE,
       LSX,
+      RVV,
     ]
   ],
   [

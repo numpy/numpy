@@ -2,17 +2,19 @@
 #include "loops.h"
 #include "loops_utils.h"
 
-#include "simd/simd.h"
+#include "common.hpp"
 #include "simd/simd.hpp"
-#include <hwy/highway.h>
 
-#include "numpy/halffloat.h"
-
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <iterator>
+#include <type_traits>
 
-namespace hn = hwy::HWY_NAMESPACE;
+// anonymous namespace for ODR since this source is compiled multiple times
+// based on the dispatch targets
+namespace {
+using namespace np::simd;
 
 /*
  * Normalized sinc, sin(pi*x) / (pi*x).
@@ -21,27 +23,28 @@ namespace hn = hwy::HWY_NAMESPACE;
  * sign (-1)**n is folded into r as sgn*|x| - sgn*n, which is +0 rather than
  * -0 at odd integers. With t = r*r, sin(pi*r) / (pi*r) = 1 + t*Q(t) where Q
  * is a truncated Taylor series, so that sinc(x) = 1 + t*Q(t) for n == 0 and
- * (r + r*t*Q(t)) / |x| otherwise. All values above int_min are integers, so
+ * (r + r*t*Q(t)) / |x| otherwise. All values above kIntMin are integers, so
  * |x| is clamped to it to avoid overflow, which also maps +-inf to +0.
+ * For long double, sin(pi*r) is evaluated with std::sin instead.
  */
 template <typename T>
-struct sinc_data;
+struct SincData;
 
 template <>
-struct sinc_data<npy_float> {
-    static constexpr npy_float int_min = 0x1.0p+24f;
+struct SincData<float> {
+    static constexpr float kIntMin = 0x1.0p+24f;
     // (-1)**k * pi**(2k) / (2k+1)!, highest degree first
-    static constexpr npy_float coef[] = {
+    static constexpr float kCoef[] = {
         0x1.37471ap-13f, -0x1.33816ap-9f, 0x1.ac6806p-6f,
         -0x1.86a8e4p-3f, 0x1.9f9cb4p-1f, -0x1.a51a66p+0f,
     };
 };
 
 template <>
-struct sinc_data<npy_double> {
-    static constexpr npy_double int_min = 0x1.0p+53;
+struct SincData<double> {
+    static constexpr double kIntMin = 0x1.0p+53;
     // (-1)**k * pi**(2k) / (2k+1)!, highest degree first
-    static constexpr npy_double coef[] = {
+    static constexpr double kCoef[] = {
         0x1.79788684225eap-33, -0x1.f5f9d970ca6dfp-28, 0x1.0fc992ff39e13p-22,
         -0x1.d42498d1ce099p-18, 0x1.374719fab3915p-13, -0x1.33816aa4607abp-9,
         0x1.ac6805cf350a6p-6, -0x1.86a8e4720db67p-3, 0x1.9f9cb402bc46cp-1,
@@ -49,130 +52,95 @@ struct sinc_data<npy_double> {
     };
 };
 
+#if NPY_SIZEOF_LONGDOUBLE != NPY_SIZEOF_DOUBLE
+template <>
+struct SincData<long double> {
+    static constexpr long double kIntMin =
+            1.329227995784915872903807060280344576e36L;
+    static constexpr long double kPi = NPY_PIl;
+};
+#endif
+
 template <typename T>
-static inline T
-scalar_sinc(T x)
-{
-    using D = sinc_data<T>;
-    if (std::isnan(x)) {
-        return x;
-    }
-    const T ax = std::isgreater(std::fabs(x), D::int_min) ? D::int_min : std::fabs(x);
-    const T n = std::rint(ax);
-    const T half_n = T(0.5) * n;
-    const T sgn = 1 - 4 * (half_n - std::floor(half_n));
-    const T r = sgn * ax - sgn * n;
-    const T t = r * r;
-    T q = D::coef[0];
-    for (size_t i = 1; i < std::size(D::coef); i++) {
-        q = q * t + D::coef[i];
-    }
-    const T tq = t * q;
-    return n == 0 ? 1 + tq : (r + r * tq) / ax;
-}
+struct Sinc {
+    using LaneType = T;
 
-#if NPY_SIMD_FMA3
-template <typename T>
-static void HWY_ATTR SIMD_MSVC_NOINLINE
-simd_sinc(const T *src, npy_intp ssrc, T *dst, npy_intp sdst, npy_intp len)
-{
-    using D = sinc_data<T>;
-    const hn::ScalableTag<T> d;
-    const hn::RebindToSigned<decltype(d)> di;
-    using vec_t = hn::Vec<decltype(d)>;
-    using TI = hn::TFromD<decltype(di)>;
-
-    const vec_t zeros = hn::Zero(d);
-    const vec_t ones = hn::Set(d, T(1));
-    const vec_t halfs = hn::Set(d, T(0.5));
-    const vec_t fours = hn::Set(d, T(4));
-    const vec_t int_min = hn::Set(d, D::int_min);
-
-    const int lanes = hn::Lanes(d);
-    const auto src_index = hn::Mul(hn::Iota(di, 0), hn::Set(di, (TI)ssrc));
-    const auto dst_index = hn::Mul(hn::Iota(di, 0), hn::Set(di, (TI)sdst));
-
-    for (; len > 0; len -= lanes, src += ssrc * lanes, dst += sdst * lanes) {
-        vec_t x;
-        if (ssrc == 1) {
-            x = hn::LoadN(d, src, len);
+    NPY_FINLINE T operator()(T x) const
+    {
+        using D = SincData<T>;
+        if (std::isnan(x)) {
+            return x;
+        }
+        const T ax =
+                std::isgreater(std::fabs(x), D::kIntMin) ? D::kIntMin : std::fabs(x);
+        const T n = std::rint(ax);
+        const T half_n = T(0.5) * n;
+        const T sgn = 1 - 4 * (half_n - std::floor(half_n));
+        const T r = sgn * ax - sgn * n;
+        if constexpr (std::is_same_v<T, long double>) {
+            return ax == 0 ? 1 : std::sin(D::kPi * r) / (D::kPi * ax);
         }
         else {
-            x = hn::GatherIndexN(d, src, src_index, len);
+            const T t = r * r;
+            T q = D::kCoef[0];
+            for (size_t i = 1; i < std::size(D::kCoef); i++) {
+                q = q * t + D::kCoef[i];
+            }
+            const T tq = t * q;
+            return n == 0 ? 1 + tq : (r + r * tq) / ax;
         }
+    }
+
+#if NPY_HWY
+    template <class X = T, typename = std::enable_if_t<kSupportLane<X>>>
+    NPY_FINLINE Vec<X> operator()(const Vec<X> &x) const
+    {
+        using D = SincData<X>;
+        constexpr X kHalf = 0.5, kOne = 1, kFour = 4;
+        const Vec<X> zeros = Zero<X>();
+        const Vec<X> ones = Set(kOne);
         // Eliminate NaN to avoid FP invalid exception
         const auto nan_mask = hn::IsNaN(x);
-        const vec_t ax = hn::Min(hn::Abs(hn::IfThenZeroElse(nan_mask, x)), int_min);
-        const vec_t n = hn::Round(ax);
-        const vec_t half_n = hn::Mul(n, halfs);
-        const vec_t sgn = hn::NegMulAdd(
-                fours, hn::Sub(half_n, hn::Floor(half_n)), ones);
-        const vec_t r = hn::Sub(hn::Mul(sgn, ax), hn::Mul(sgn, n));
-        const vec_t t = hn::Mul(r, r);
-        vec_t q = hn::Set(d, D::coef[0]);
-        for (size_t i = 1; i < std::size(D::coef); i++) {
-            q = hn::MulAdd(q, t, hn::Set(d, D::coef[i]));
+        const Vec<X> ax = Min(Abs(hn::IfThenZeroElse(nan_mask, x)), Set(D::kIntMin));
+        const Vec<X> n = hn::Round(ax);
+        const Vec<X> half_n = Mul(n, Set(kHalf));
+        const Vec<X> sgn =
+                hn::NegMulAdd(Set(kFour), Sub(half_n, hn::Floor(half_n)), ones);
+        const Vec<X> r = Sub(Mul(sgn, ax), Mul(sgn, n));
+        const Vec<X> t = Mul(r, r);
+        Vec<X> q = Set(D::kCoef[0]);
+        for (size_t i = 1; i < std::size(D::kCoef); i++) {
+            q = hn::MulAdd(q, t, Set(D::kCoef[i]));
         }
-        const vec_t tq = hn::Mul(t, q);
+        const Vec<X> tq = Mul(t, q);
         // n == 0 includes x == 0 and the unused lanes of the tail
-        const auto n_zero = hn::Eq(n, zeros);
-        vec_t out = hn::Div(hn::MulAdd(r, tq, r), hn::IfThenElse(n_zero, ones, ax));
-        out = hn::IfThenElse(n_zero, hn::Add(ones, tq), out);
-        out = hn::IfThenElse(nan_mask, x, out);
-
-        if (sdst == 1) {
-            hn::StoreN(out, d, dst, len);
-        }
-        else {
-            hn::ScatterIndexN(out, d, dst, dst_index, len);
-        }
-        npyv_cleanup();
+        const auto n_zero = Eq(n, zeros);
+        Vec<X> out = Div(hn::MulAdd(r, tq, r), hn::IfThenElse(n_zero, ones, ax));
+        out = hn::IfThenElse(n_zero, Add(ones, tq), out);
+        return hn::IfThenElse(nan_mask, x, out);
     }
-}
-#endif  // NPY_SIMD_FMA3
-
-/*
- * Normalized sinc, sin(pi*x) / (pi*x), evaluated as sin(pi*r) / (pi*|x|)
- * with the exact reduction r = (-1)**n * (|x| - n), n = rint(|x|), for longdouble.
- */
-static npy_longdouble
-longdouble_sinc(npy_longdouble x)
-{
-    if (x == 0) {
-        return 1;
-    }
-    const npy_longdouble int_min = 1.329227995784915872903807060280344576e36L;
-    const npy_longdouble ax = std::isgreater(npy_fabsl(x), int_min) ?
-                              int_min : npy_fabsl(x);
-    const npy_longdouble n = npy_rintl(ax);
-    const npy_longdouble half_n = 0.5l * n;
-    const npy_longdouble sgn = 1 - 4 * (half_n - npy_floorl(half_n));
-    const npy_longdouble r = sgn * ax - sgn * n;
-    return npy_sinl(NPY_PIl * r) / (NPY_PIl * ax);
-}
+#endif
+};
 
 /*
  * Taylor coefficients (-1)**k / (2k+1)! of sin(u) / u in u**2 up to the first
  * one below machine epsilon (IEEE quad for longdouble), highest degree first.
  */
-template <typename T>
-struct sinc_complex_data;
-
 template <>
-struct sinc_complex_data<npy_float> {
-    static constexpr npy_float pi = NPY_PIf;
-    static constexpr npy_float inv_pi = NPY_1_PIf;
-    static constexpr npy_float coef[] = {
+struct SincData<std::complex<float>> {
+    static constexpr float kPi = NPY_PIf;
+    static constexpr float kInvPi = NPY_1_PIf;
+    static constexpr float kCoef[] = {
         -2.50521084e-8f, 2.75573192e-6f, -1.98412698e-4f, 8.33333333e-3f,
         -1.66666667e-1f, 1.0f,
     };
 };
 
 template <>
-struct sinc_complex_data<npy_double> {
-    static constexpr npy_double pi = NPY_PI;
-    static constexpr npy_double inv_pi = NPY_1_PI;
-    static constexpr npy_double coef[] = {
+struct SincData<std::complex<double>> {
+    static constexpr double kPi = NPY_PI;
+    static constexpr double kInvPi = NPY_1_PI;
+    static constexpr double kCoef[] = {
         -8.2206352466243297e-18, 2.8114572543455208e-15, -7.6471637318198165e-13,
         1.6059043836821615e-10, -2.5052108385441719e-8, 2.7557319223985891e-6,
         -1.9841269841269841e-4, 8.3333333333333333e-3, -1.6666666666666667e-1,
@@ -180,11 +148,12 @@ struct sinc_complex_data<npy_double> {
     };
 };
 
+#if NPY_SIZEOF_LONGDOUBLE != NPY_SIZEOF_DOUBLE
 template <>
-struct sinc_complex_data<long double> {
-    static constexpr long double pi = NPY_PIl;
-    static constexpr long double inv_pi = NPY_1_PIl;
-    static constexpr long double coef[] = {
+struct SincData<std::complex<long double>> {
+    static constexpr long double kPi = NPY_PIl;
+    static constexpr long double kInvPi = NPY_1_PIl;
+    static constexpr long double kCoef[] = {
         -1.21612504155351794962997468569229215e-34L,
         1.13099628864477169315587645769383170e-31L,
         -9.18368986379554614842571683647391340e-29L,
@@ -203,6 +172,7 @@ struct sinc_complex_data<long double> {
         1.0L,
     };
 };
+#endif
 
 /*
  * Normalized sinc, sin(pi*z) / (pi*z), using the exact reduction
@@ -210,21 +180,21 @@ struct sinc_complex_data<long double> {
  * Taylor series in (pi*z)**2 for |pi*z| < 1.
  */
 template <typename T>
-static inline void
+inline void
 complex_sinc(const T *x, T *r)
 {
-    using D = sinc_complex_data<T>;
+    using D = SincData<std::complex<T>>;
     const T xr = x[0];
     const T xi = x[1];
-    if (std::hypot(xr, xi) < D::inv_pi) {
-        const T ur = D::pi * xr;
-        const T ui = D::pi * xi;
+    if (std::hypot(xr, xi) < D::kInvPi) {
+        const T ur = D::kPi * xr;
+        const T ui = D::kPi * xi;
         const T wr = ur * ur - ui * ui;
         const T wi = 2 * ur * ui;
-        const size_t n = std::size(D::coef);
-        T sr = D::coef[0], si = 0;
+        const size_t n = std::size(D::kCoef);
+        T sr = D::kCoef[0], si = 0;
         for (size_t k = 1; k < n; k++) {
-            const T tr = sr * wr - si * wi + D::coef[k];
+            const T tr = sr * wr - si * wi + D::kCoef[k];
             si = sr * wi + si * wr;
             sr = tr;
         }
@@ -241,10 +211,10 @@ complex_sinc(const T *x, T *r)
     const T n = std::rint(xr);
     const T half_n = T(0.5) * n;
     const T sgn = 1 - 4 * (half_n - std::floor(half_n));
-    const std::complex<T> s = std::sin(std::complex<T>(D::pi * (xr - n), D::pi * xi));
+    const std::complex<T> s = std::sin(std::complex<T>(D::kPi * (xr - n), D::kPi * xi));
     /* (s / pi) / z, using the same algorithm as complex division */
-    const T ar = sgn * D::inv_pi * s.real();
-    const T ai = sgn * D::inv_pi * s.imag();
+    const T ar = sgn * D::kInvPi * s.real();
+    const T ai = sgn * D::kInvPi * s.imag();
     if (std::fabs(xr) >= std::fabs(xi)) {
         const T rat = xi / xr;
         const T scl = T(1) / (xr + xi * rat);
@@ -259,14 +229,69 @@ complex_sinc(const T *x, T *r)
     }
 }
 
+template <typename OP, typename T = typename OP::LaneType>
+NPY_NOINLINE void
+unary_contig(const OP &op, const T *src, T *dst, npy_intp len)
+{
+#if NPY_HWY
+    if constexpr (kSupportLane<T>) {
+        const npy_intp nlanes = Lanes<T>();
+        for (; len >= nlanes; len -= nlanes, src += nlanes, dst += nlanes) {
+            StoreU(op(LoadU(src)), dst);
+        }
+        if (len > 0) {
+            hn::StoreN(op(hn::LoadN(_Tag<T>(), src, len)), _Tag<T>(), dst, len);
+        }
+        return;
+    }
+#endif
+    for (npy_intp i = 0; i < len; ++i) {
+        dst[i] = op(src[i]);
+    }
+}
+
+template <typename OP, typename T = typename OP::LaneType>
+NPY_FINLINE void
+unary_op(const OP &op, char **args, npy_intp const *dimensions, npy_intp const *steps)
+{
+    npy_intp len = dimensions[0];
+    npy_intp sin = steps[0], sout = steps[1];
+    char *in = args[0], *out = args[1];
+    if (NPY_UNLIKELY(is_mem_overlap(args[0], sin, args[1], sout, len) ||
+                     sin != sizeof(T) || sout != sizeof(T))) {
+        // non-contiguous or overlapping, go through a contiguous buffer
+        constexpr npy_intp kBufferLen = 4096 / sizeof(T);
+#if NPY_HWY
+        HWY_ALIGN
+#endif
+        T buffer[kBufferLen];
+        for (npy_intp processed = 0; processed < len;) {
+            npy_intp chunk = std::min(kBufferLen, len - processed);
+            for (npy_intp i = 0; i < chunk; ++i, in += sin) {
+                buffer[i] = *reinterpret_cast<const T *>(in);
+            }
+            unary_contig(op, buffer, buffer, chunk);
+            for (npy_intp i = 0; i < chunk; ++i, out += sout) {
+                *reinterpret_cast<T *>(out) = buffer[i];
+            }
+            processed += chunk;
+        }
+    }
+    else {
+        unary_contig(op, (const T *)in, (T *)out, len);
+    }
+}
+}  // namespace
+
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(HALF_sinc)(char **args, npy_intp const *dimensions,
                                   npy_intp const *steps, void *NPY_UNUSED(data))
 {
+    const Sinc<float> op;
     UNARY_LOOP
     {
-        const npy_float in1 = npy_half_to_float(*(npy_half *)ip1);
-        *(npy_half *)op1 = npy_float_to_half(scalar_sinc(in1));
+        const float in1 = float(np::Half::FromBits(*(npy_half *)ip1));
+        *(npy_half *)op1 = np::Half(op(in1)).Bits();
     }
 }
 
@@ -274,70 +299,21 @@ NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(FLOAT_sinc)(char **args, npy_intp const *dimensions,
                                    npy_intp const *steps, void *NPY_UNUSED(data))
 {
-#if NPY_SIMD_FMA3
-    npy_intp len = dimensions[0];
-
-    if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_f32(steps[0]) || !npyv_storable_stride_f32(steps[1])) {
-        UNARY_LOOP
-        {
-            simd_sinc((npy_float *)ip1, 1, (npy_float *)op1, 1, 1);
-        }
-    }
-    else {
-        const npy_float *src = (npy_float *)args[0];
-        npy_float *dst = (npy_float *)args[1];
-        const npy_intp ssrc = steps[0] / (npy_intp)sizeof(npy_float);
-        const npy_intp sdst = steps[1] / (npy_intp)sizeof(npy_float);
-
-        simd_sinc(src, ssrc, dst, sdst, len);
-    }
-#else
-    UNARY_LOOP
-    {
-        *(npy_float *)op1 = scalar_sinc(*(npy_float *)ip1);
-    }
-#endif
+    unary_op(Sinc<float>(), args, dimensions, steps);
 }
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(DOUBLE_sinc)(char **args, npy_intp const *dimensions,
                                     npy_intp const *steps, void *NPY_UNUSED(data))
 {
-#if NPY_SIMD_FMA3 && NPY_SIMD_F64
-    npy_intp len = dimensions[0];
-
-    if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_f64(steps[0]) || !npyv_storable_stride_f64(steps[1])) {
-        UNARY_LOOP
-        {
-            simd_sinc((npy_double *)ip1, 1, (npy_double *)op1, 1, 1);
-        }
-    }
-    else {
-        const npy_double *src = (npy_double *)args[0];
-        npy_double *dst = (npy_double *)args[1];
-        const npy_intp ssrc = steps[0] / (npy_intp)sizeof(npy_double);
-        const npy_intp sdst = steps[1] / (npy_intp)sizeof(npy_double);
-
-        simd_sinc(src, ssrc, dst, sdst, len);
-    }
-#else
-    UNARY_LOOP
-    {
-        *(npy_double *)op1 = scalar_sinc(*(npy_double *)ip1);
-    }
-#endif
+    unary_op(Sinc<double>(), args, dimensions, steps);
 }
 
 NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(LONGDOUBLE_sinc)(char **args, npy_intp const *dimensions,
                                         npy_intp const *steps, void *NPY_UNUSED(data))
 {
-    UNARY_LOOP
-    {
-        *(npy_longdouble *)op1 = longdouble_sinc(*(npy_longdouble *)ip1);
-    }
+    unary_op(Sinc<npy_longdouble>(), args, dimensions, steps);
 }
 
 NPY_NO_EXPORT void
@@ -346,7 +322,7 @@ NPY_CPU_DISPATCH_CURFX(CFLOAT_sinc)(char **args, npy_intp const *dimensions,
 {
     UNARY_LOOP
     {
-        complex_sinc((npy_float *)ip1, (npy_float *)op1);
+        complex_sinc((float *)ip1, (float *)op1);
     }
 }
 
@@ -356,7 +332,7 @@ NPY_CPU_DISPATCH_CURFX(CDOUBLE_sinc)(char **args, npy_intp const *dimensions,
 {
     UNARY_LOOP
     {
-        complex_sinc((npy_double *)ip1, (npy_double *)op1);
+        complex_sinc((double *)ip1, (double *)op1);
     }
 }
 
