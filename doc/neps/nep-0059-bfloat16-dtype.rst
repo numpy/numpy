@@ -181,22 +181,14 @@ Backward compatibility
    ``NPY_NTYPES_LEGACY`` remains ``24``, so existing C extensions compiled
    against the NumPy 2.x ABI are unaffected.
 2. **Coexistence with ``ml_dtypes.bfloat16``**: During the transition period,
-   many environments will have both NumPy and ``ml_dtypes`` installed.
-   ``ml_dtypes`` registers its own ``bfloat16`` type in NumPy's type dictionary
-   and DLPack registry. To avoid breaking existing ``ml_dtypes`` users:
-
-   - ``np.dtype(np.bfloat16)`` and ``np.dtype(ml_dtypes.bfloat16)`` remain
-     distinct DTypes.
-   - ``np.from_dlpack`` checks the user DLPack dtype registry before falling
-     back to native ``NPY_BFLOAT16``, preserving existing ``ml_dtypes`` DLPack
-     hooks when explicitly registered.
-   - String lookup ``np.dtype("bfloat16")`` resolves to native ``np.bfloat16``
-     unless ``ml_dtypes`` (or another package) has explicitly injected an entry
-     into NumPy's internal type dictionary—a policy that should be finalized
-     alongside ``ml_dtypes`` maintainers (for example, ``ml_dtypes`` could
-     alias ``ml_dtypes.bfloat16`` to ``np.bfloat16`` on NumPy versions that
-     provide it).
-
+   many environments will have both NumPy and ``ml_dtypes`` installed. Because
+   ``np.dtype(np.bfloat16)`` and ``np.dtype(ml_dtypes.bfloat16)`` are distinct
+   DTypes—and ``np.from_dlpack`` checks the user DLPack registry before falling
+   back to native ``NPY_BFLOAT16``—existing ``ml_dtypes`` installations continue
+   to work alongside native ``bfloat16``. Handling the longer-term transition
+   (such as aliasing ``ml_dtypes.bfloat16`` to ``np.bfloat16``) can be left to
+   the judgment of the ``ml_dtypes`` maintainers (among which is the author of
+   this NEP).
 3. **``np.typecodes`` impact**: If a single-character typecode is assigned and
    included in ``np.typecodes['Float']`` / ``np.typecodes['AllFloat']`` /
    ``np.typecodes['All']``, downstream tests and code that iterate over
@@ -417,6 +409,18 @@ for ``bfloat16`` are:
 |                   |                                      |   explicit ``bfloat16`` handling.             |
 +-------------------+--------------------------------------+-----------------------------------------------+
 
+**Structured dtypes**: ``bfloat16`` can be used in structured dtypes even
+without a single-character typecode. Field specifications accept the scalar
+type or full name—including byteorder prefixes—in both list/dict and
+comma-separated forms (e.g., ``np.dtype([('a', np.bfloat16), ('b', 'i4')])``
+and ``np.dtype('<bfloat16, i4')``), and ``dtype.descr`` uses ``dtype.str``
+(``[('a', '<bfloat16'), ('b', '<i4')]``), so ``repr`` and pickle-free ``.npy``
+serialization work identically either way. The main difference is the PEP 3118
+buffer protocol: with a character code such as ``'E'``, ``memoryview`` can
+export a typed struct format string (``'T{E:a:=i:b:}'``), whereas without one,
+structured arrays containing ``bfloat16`` fields cannot expose a typed PEP 3118
+format string.
+
 **Recommendation**: Regardless of ``dtype.char``, ``dtype.str`` should use
 ``'<bfloat16'`` / ``'>bfloat16'`` for ``.npy`` headers and
 ``__array_interface__['typestr']`` so serialization never depends on a
@@ -498,10 +502,12 @@ Alternatives
 1. **Keep ``bfloat16`` solely in ``ml_dtypes``**:
    Avoids adding a DType to NumPy core, but leaves ``bfloat16`` permanently
    second-class (``dtype.kind == 'V'``, not a ``np.floating`` subclass, no
-   built-in ``np.finfo`` or pickle-free ``.npy`` support) and forces every
-   downstream library to either take a dependency on ``ml_dtypes`` (like JAX,
-   TensorFlow, and ONNX) or define its own incompatible ``bfloat16`` (like
-   PyTorch).
+   built-in ``np.finfo`` or pickle-free ``.npy`` support). It's possible we
+   could address these issues via work toward making user dtypes integrate more
+   fully with NumPy machinery, which is desirable even apart from this NEP.
+   Even so, this would continue to force every downstream library to either
+   take a dependency on ``ml_dtypes`` (like JAX, TensorFlow, and ONNX) or
+   define its own incompatible ``bfloat16`` (like PyTorch).
 2. **Add ``bfloat16`` as a legacy DType**:
    Would simplify some internal switch statements in ``multiarray`` and
    ``umath``, but breaks C-ABI compatibility for extensions that size tables
