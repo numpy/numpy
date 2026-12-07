@@ -4727,6 +4727,14 @@ class TestQuantile:
         result = np.quantile(y, q, weights=w, axis=1, method="inverted_cdf")
         assert_array_equal(result, [[1, 0], [50, 50], [100, 101]])
 
+        # Scalar q has no leading quantile axis in the result.
+        q_min = np.quantile(y, dtype(0), weights=w, axis=1,
+                            method="inverted_cdf")
+        q_max = np.quantile(y, dtype(1), weights=w, axis=1,
+                            method="inverted_cdf")
+        assert_array_equal(q_min, [1, 0])
+        assert_array_equal(q_max, [100, 101])
+
     def test_quantile_weights_raises_negative_weights(self):
         y = [1, 2]
         w = [-0.5, 1]

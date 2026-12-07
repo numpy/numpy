@@ -4903,17 +4903,11 @@ def _quantile(
         has_minimum = np.any(at_minimum)
         has_maximum = np.any(at_maximum)
 
-        def find_cdf_1d(arr, cdf, weights):
+        def find_cdf_1d(arr, cdf):
             indices = np.searchsorted(cdf, quantiles, side="left")
+            # We might have reached the maximum with i = len(arr), e.g. for
+            # quantiles = 1, and need to cut it to len(arr) - 1.
             indices = minimum(indices, values_count - 1)
-            # Rounding the CDF can hide small positive weights at either end.
-            if has_minimum or has_maximum:
-                positive = weights > 0
-                if has_minimum:
-                    indices = np.where(at_minimum, positive.argmax(), indices)
-                if has_maximum:
-                    last = values_count - 1 - positive[::-1].argmax()
-                    indices = np.where(at_maximum, last, indices)
             return take(arr, indices, axis=0)
 
         r_shape = arr.shape[1:]
@@ -4933,9 +4927,34 @@ def _quantile(
         Nk = arr.shape[1:]
         for kk in np.ndindex(Nk):
             key = np.s_[:, ] + kk
-            result[(...,) + kk] = find_cdf_1d(
-                arr[key], cdf[key], weights[key]
-            )
+            result[(...,) + kk] = find_cdf_1d(arr[key], cdf[key])
+
+        # Rounding the CDF to the quantile dtype can hide small positive
+        # weights at either end. For q=0 and q=1, use the first and last
+        # value with a positive weight instead of the rounded CDF. Doing
+        # this after the loop avoids repeating the mask and reductions
+        # for every 1-D slice.
+        if has_minimum or has_maximum:
+            positive = weights > 0
+        if has_minimum:
+            first_positive = positive.argmax(axis=0)
+        if has_maximum:
+            last_positive = values_count - 1 - positive[::-1].argmax(axis=0)
+
+        if quantiles.ndim == 0:
+            if has_minimum and at_minimum:
+                result[...] = np.take_along_axis(
+                    arr, first_positive[None], axis=0)[0]
+            if has_maximum and at_maximum:
+                result[...] = np.take_along_axis(
+                    arr, last_positive[None], axis=0)[0]
+        else:
+            if has_minimum:
+                result[np.nonzero(at_minimum)] = np.take_along_axis(
+                    arr, first_positive[None], axis=0)[0]
+            if has_maximum:
+                result[np.nonzero(at_maximum)] = np.take_along_axis(
+                    arr, last_positive[None], axis=0)[0]
 
         # Make result the same as in unweighted inverted_cdf.
         if result.shape == () and result.dtype == np.dtype("O"):
