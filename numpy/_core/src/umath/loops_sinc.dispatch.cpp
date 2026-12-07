@@ -10,6 +10,7 @@
 #include <complex>
 #include <iterator>
 #include <type_traits>
+#include <utility>
 
 // anonymous namespace for ODR since this source is compiled multiple times
 // based on the dispatch targets
@@ -59,6 +60,18 @@ struct SincData<long double> {
             1.329227995784915872903807060280344576e36L;
     static constexpr long double kPi = NPY_PIl;
 };
+#endif
+
+#if NPY_HWY
+// Horner's method, unrolled at compile time
+template <typename V, typename T, size_t N, size_t... I>
+NPY_FINLINE V
+horner(const V &t, const T (&coef)[N], std::index_sequence<I...>)
+{
+    V q = Set(coef[0]);
+    ((q = hn::MulAdd(q, t, Set(coef[I + 1]))), ...);
+    return q;
+}
 #endif
 
 template <typename T>
@@ -113,10 +126,8 @@ struct Sinc {
         // + 0 turns -0 at odd integers into +0
         const Vec<X> r = Add(Xor(Sub(ax, n), odd), zeros);
         const Vec<X> t = Mul(r, r);
-        Vec<X> q = Set(D::kCoef[0]);
-        for (size_t i = 1; i < std::size(D::kCoef); i++) {
-            q = hn::MulAdd(q, t, Set(D::kCoef[i]));
-        }
+        constexpr size_t kDeg = std::size(D::kCoef) - 1;
+        const Vec<X> q = horner(t, D::kCoef, std::make_index_sequence<kDeg>());
         const Vec<X> tq = Mul(t, q);
         // n == 0 includes x == 0 and the unused lanes of the tail
         const auto n_zero = Eq(n, zeros);
