@@ -5,14 +5,7 @@ in python where it's easier.
 By putting the formatting in `__str__`, we also avoid paying the cost for
 users who silence the exceptions.
 """
-import functools
-
-
-def _unpack_tuple(tup):
-    if len(tup) == 1:
-        return tup[0]
-    else:
-        return tup
+from itertools import batched
 
 
 def _display_as_base(cls):
@@ -36,13 +29,22 @@ class UFuncTypeError(TypeError):
         self.ufunc = ufunc
 
 
-def _has_loop(ufunc, dtypes):
-    try:
-        ufunc.resolve_dtypes(tuple(dtypes) + (None,) * ufunc.nout)
-    except (TypeError, ValueError):
-        # no loop, or its resolver rejects the dtypes
-        return False
-    return True
+def _default_instance(dt):
+    """
+    Returns an instance of a DType class, which is easier to read in a
+    message, e.g. ``dtype('float64')`` for ``numpy.dtypes.Float64DType``.
+    Anything else is returned as it is.
+    """
+    from numpy._core._multiarray_umath import dtype
+
+    if isinstance(dt, type) and issubclass(dt, dtype):
+        # a DType with parameters may need them, e.g. the length of a str
+        for default in (dt, lambda: dtype(dt.type)):
+            try:
+                return default()
+            except Exception:
+                pass
+    return dt
 
 
 def _call_signature(ufunc):
@@ -94,19 +96,15 @@ def _call_signature(ufunc):
 class _NoLoopHintInput:
     """
     One input of a ufunc call with no matching loop: its parameter name and
-    the four items that `call_inputs` has for it.
+    the argument metadata collected on failure.
     """
-    def __init__(self, name, dtype, has_astype, is_output, first_type):
+    def __init__(self, name, dtype, has_astype=False):
         from numpy._core import _multiarray_umath as multiarray
 
         self.name = name
         # the dtype of an array, or the type of a Python scalar
         self.dtype = dtype
         self.has_astype = has_astype
-        # whether the call writes to the input
-        self.is_output = is_output
-        # the type of the first element of an object array, None otherwise
-        self.first_type = first_type
         self.is_array = isinstance(dtype, multiarray.dtype)
         self.kind = multiarray.dtype(dtype).kind
 
@@ -115,18 +113,18 @@ def _names(inputs):
     return " and ".join(x.name for x in inputs)
 
 
-class _NoLoopNotes:
+class _NoLoopMessage:
     """
-    Builds the notes of the error for a ufunc call with no matching loop,
-    from the `call_inputs` attribute that the ufunc set on the error.
+    Builds the message of the error for a ufunc call with no matching loop,
+    from what `_UFuncCallError._set_call_args` was passed.
 
-    The first note lists the inputs.  The second note is a hint.  It is
-    present if the ufunc has a registered loop that the user could use by
-    explicitly casting inputs.  These are the notes for
-    ``np.array(["1.5", "2.5"]) * 2.5``, with the method that builds each
-    part on the left:
+    The message lists the inputs.  It ends with a hint if the ufunc has a
+    registered loop that the user could use by explicitly casting inputs.
+    This is the message for ``np.array(["1.5", "2.5"]) * 2.5``, with the
+    method that builds each part on the left:
 
-        listing             Input dtypes of np.multiply(x1, x2):
+        listing             ufunc 'multiply' did not contain a loop matching
+                            the arguments provided to np.multiply(x1, x2):
                                 x1: dtype('<U3')
                                 x2: Python float
         parse_strings_hint  NumPy does not automatically convert between
@@ -136,8 +134,12 @@ class _NoLoopNotes:
 
         example                 np.multiply(x1.astype(float), x2)
 
-    The hint is wrapped here.  `_call_signature` gives the name
-    ``np.multiply`` and the input names.
+    The first line of the message and the hint are wrapped here.
+    `_call_signature` gives the name ``np.multiply`` and the input names.
+    A ufunc method is written as e.g. ``np.multiply.reduce(array)``.  If
+    ``dtype`` or ``signature`` was passed, the call is written with
+    ``dtype=dtype``, the listing has a line for it, and a hint is only given
+    for a loop that it allows.
 
     The hint is from the first of `bytes_and_str_hint`, `cast_hint` and
     `parse_strings_hint` that has one.  `bytes_and_str_hint` is for bytes
@@ -151,41 +153,84 @@ class _NoLoopNotes:
     without losing information, e.g. a StringDType array plus an object
     array of str:
 
-        A loop exists if x2 is converted to StringDType(), for example:
+        If the values in x2 are strings, convert x2 to StringDType(), for example:
 
             np.add(x1, x2.astype(x1.dtype))
     """
-    def __init__(self, ufunc, call_inputs):
+    def __init__(self, ufunc, call_args, method, dtype, signature, out,
+                 has_other_args):
         self.ufunc = ufunc
         self.call, names, self.nrequired = _call_signature(ufunc)
-        self.inputs = [
-            _NoLoopHintInput(name, *call_inputs[4 * i:4 * i + 4])
-            for i, name in enumerate(names)]
+        if method in ("reduce", "accumulate", "reduceat"):
+            names = ["array"]
+        elif method == "at":
+            names = ["a", "b"]
+        # the parameters in the first line, if they are not the input names
+        self.params = {"at": ["a", "indices", "b"][:ufunc.nin + 1],
+                       "reduceat": ["array", "indices"],
+                       "resolve_dtypes": ["dtypes"]}.get(method, names)
+        if method != "__call__" and self.call is not None:
+            self.call += f".{method}"
+        self.inputs = [_NoLoopHintInput(name, *arg)
+                       for name, arg in zip(names, call_args, strict=False)]
         self.arrays = [x for x in self.inputs if x.is_array]
         self.strings = [x for x in self.arrays if x.kind in "SUT"]
+        # the arguments of the call that restrict the loops, if any
+        self.kwarg = {name: value for name, value in [
+            ("out", out), ("signature", signature),
+            ("dtype", dtype if signature is None else None)] if value is not None}
+        # whether the call has other arguments, which a hint cannot keep
+        self.has_other_args = has_other_args
 
-    def notes(self):
-        hint = (self.bytes_and_str_hint() or self.cast_hint()
-                or self.parse_strings_hint())
-        return [self.listing()] + ([hint] if hint else [])
+    def with_kwarg(self, args):
+        return ", ".join([*args, *(f"{name}={name}" for name in self.kwarg)])
+
+    def message(self):
+        hint = None
+        if not self.has_other_args:
+            try:
+                hint = (self.bytes_and_str_hint() or self.cast_hint()
+                        or self.parse_strings_hint())
+            except Exception:
+                # an error while looking for a hint must not hide this one
+                pass
+        return f"{self.listing()}\n{hint}" if hint else self.listing()
 
     def listing(self):
-        header = "Input dtype" if len(self.inputs) == 1 else "Input dtypes"
-        if self.call is not None:
-            header += f" of {self.call}({', '.join(x.name for x in self.inputs)})"
-        lines = [f"{header}:"]
+        params = self.with_kwarg(self.params)
+        header = (f"ufunc {self.ufunc.__name__!r} did not contain a loop "
+                  "matching the arguments")
+        # the names are needed for the lines below, also without a public name
+        header += (f" ({params})" if self.call is None
+                   else f" provided to {self.call}({params})")
+        lines = []
         for x in self.inputs:
+            if x.dtype is None:
+                # the lookup had no dtype, e.g. the first one of a reduction
+                continue
             lines.append(f"    {x.name}: {x.dtype!r}" if x.is_array
                          else f"    {x.name}: Python {x.dtype.__name__}")
-            if x.first_type is not None:
-                lines[-1] += f", first element of type {x.first_type.__name__}"
-        return "\n".join(lines)
+        for name, value in self.kwarg.items():
+            lines.append(f"    {name}: {_default_instance(value)!r}")
+        return "\n".join([header + ":", *lines]) if lines else header
+
+    def has_loop(self, dtypes):
+        kwarg = self.kwarg
+        if "dtype" in kwarg:
+            # `ufunc.resolve_dtypes` only takes the equivalent signature
+            nin, nout = self.ufunc.nin, self.ufunc.nout
+            kwarg = {"signature": (None,) * nin + (kwarg["dtype"],) * nout}
+        try:
+            self.ufunc.resolve_dtypes(
+                tuple(dtypes) + (None,) * self.ufunc.nout, **kwarg)
+        except (TypeError, ValueError):
+            # no loop, or its resolver rejects the dtypes
+            return False
+        return True
 
     def has_loop_if_converted(self, inputs, target):
-        return (len(inputs) > 0
-                and not any(x.is_output for x in inputs)
-                and _has_loop(self.ufunc, [target if x in inputs else x.dtype
-                                           for x in self.inputs]))
+        return len(inputs) > 0 and self.has_loop(
+            [target if x in inputs else x.dtype for x in self.inputs])
 
     def example(self, inputs, dtype_code):
         if self.call is None or dtype_code is None:
@@ -195,7 +240,7 @@ class _NoLoopNotes:
                 else f"{x.name}.astype({dtype_code})" if x.has_astype
                 else f"np.array({x.name}, dtype={dtype_code})"
                 for x in self.inputs[:nargs]]
-        return f", for example:\n\n    {self.call}({', '.join(args)})"
+        return f", for example:\n\n    {self.call}({self.with_kwarg(args)})"
 
     def bytes_and_str_hint(self):
         # This hint has no example call and does not suggest `astype`.  The
@@ -213,20 +258,11 @@ class _NoLoopNotes:
                 advice.append(f"decode {_names(bytes_)} with np.strings.decode")
             if self.has_loop_if_converted(text, bytes_[0].dtype):
                 advice.append(f"encode {_names(text)} with np.strings.encode")
-        if advice:
-            advice = " or ".join(advice)
-            return (f"{hint}. {advice[0].upper()}{advice[1:]}, "
-                    "using the encoding of the data.")
-        # An object array counts as bytes or str if its first element is
-        # one.  The hint then has no advice, because an object array cannot
-        # be decoded or encoded directly.
-        bytes_ += [x for x in self.arrays if x.first_type is bytes]
-        text += [x for x in self.arrays if x.first_type is str]
-        if bytes_ and text and any(
-                self.has_loop_if_converted(bytes_ + text, dtype(target))
-                for target in [str, bytes]):
-            return f"{hint}."
-        return None
+        if not advice:
+            return None
+        advice = " or ".join(advice)
+        return (f"{hint}. {advice[0].upper()}{advice[1:]}, "
+                "using the encoding of the data.")
 
     def cast_targets(self):
         # Returns the dtypes to try to convert inputs to, each paired with
@@ -248,16 +284,14 @@ class _NoLoopNotes:
     def is_safe_to_suggest(self, x, target):
         from numpy._core._multiarray_umath import can_cast
 
-        if target.kind not in "SUT":
-            # A cast from an object array is allowed.  Whether it loses
-            # information depends on what the array holds.
-            return x.kind == "O" or can_cast(x.dtype, target, "safe")
         if x.kind == "O":
-            # An object array is only converted to strings if its first
-            # element is a string.  `astype` turns any other object into
-            # text without an error, e.g. bytes into "b'a'" and None into
-            # 'None'.
-            return x.first_type is (bytes if target.kind == "S" else str)
+            # Whether a cast from an object array loses information depends
+            # on what the array holds.  For a cast to strings the hint says
+            # so, because `astype` turns any object into text without an
+            # error, e.g. None into 'None'.
+            return True
+        if target.kind not in "SUT":
+            return can_cast(x.dtype, target, "safe")
         # Numbers are never converted to strings, although that is a safe
         # cast.  The hint cannot know whether the caller wants numbers or
         # text, and text gives different results without an error.  For
@@ -278,6 +312,11 @@ class _NoLoopNotes:
                 name = repr(target)
                 # a list or tuple has no dtype attribute
                 code = f"{like.name}.dtype" if like.has_astype else None
+            if target.kind in "SUT" and all(x.kind == "O" for x in inputs):
+                values = "bytes" if target.kind == "S" else "strings"
+                names = _names(inputs)
+                return (f"If the values in {names} are {values}, convert "
+                        f"{names} to {name}" + self.example(inputs, code))
             return (f"A loop exists if {_names(inputs)} "
                     f"{'is' if len(inputs) == 1 else 'are'} converted to "
                     f"{name}" + self.example(inputs, code))
@@ -294,7 +333,7 @@ class _NoLoopNotes:
         if all(x.kind in "iufc" for x in others):
             if not others and (
                     len({type(x.dtype) for x in self.strings}) > 1
-                    or _has_loop(self.ufunc, [dtype("T")] * len(self.inputs))):
+                    or self.has_loop([dtype("T")] * len(self.inputs))):
                 # The error is not about numbers.  The call mixes string
                 # dtypes, or the ufunc has a loop for another string dtype.
                 return None
@@ -326,19 +365,39 @@ class _NoLoopNotes:
 @_display_as_base
 class _UFuncCallError(UFuncTypeError):
     """
-    Base class for errors about the inputs of a ufunc call.  The notes of the
-    error describe the inputs if `call_inputs` is set.
+    Base class for errors about the inputs of a ufunc call.  The message
+    describes the call and its inputs and can end with a hint, see
+    `_NoLoopMessage`.
     """
-    call_inputs = None
+    call_args = None
+    _call_options = ("__call__", None, None, None, True)
 
-    @functools.cached_property
-    def __notes__(self):
-        # Built when the notes are first read.  Many of these errors are
-        # caught, and building the notes takes far longer than raising.
-        if self.call_inputs is None:
-            # not a plain call `ufunc(x1, x2, ...)`
-            raise AttributeError("__notes__")
-        return _NoLoopNotes(self.ufunc, self.call_inputs).notes()
+    def _set_call_args(self, method, dtype, signature, out, has_other_args,
+                       *items):
+        # Called for `ufunc(...)` and the ufunc methods with each input as
+        # it was passed, followed by the array made from it.  Neither is kept.
+        from numpy._core._multiarray_umath import generic, ndarray
+
+        # A Python scalar is described by its type, an array by its dtype
+        # and whether the input has `astype`.  `ufunc.resolve_dtypes` has no
+        # arrays and is passed dtypes or the types of Python scalars.
+        self.call_args = tuple(
+            (arg,) if operand is None
+            else (type(arg),) if type(arg) in (int, float, complex)
+            else (operand.dtype, isinstance(arg, (ndarray, generic)))
+            for arg, operand in batched(items, 2))
+        self._call_options = (method, dtype, signature,
+                              None if out is None else out.dtype, has_other_args)
+
+    def __str__(self):
+        call_args = self.call_args
+        if call_args is None:
+            # Not raised for a ufunc call, e.g. by a type resolver called
+            # through the C API.  List the dtypes of the failed lookup.
+            dtypes = getattr(self, "dtypes", ())[:self.ufunc.nin]
+            call_args = [(_default_instance(dt),) for dt in dtypes]
+        return _NoLoopMessage(
+            self.ufunc, call_args, *self._call_options).message()
 
 
 @_display_as_base
@@ -347,13 +406,6 @@ class _UFuncNoLoopError(_UFuncCallError):
     def __init__(self, ufunc, dtypes):
         super().__init__(ufunc)
         self.dtypes = tuple(dtypes)
-
-    def __str__(self):
-        return (
-            f"ufunc {self.ufunc.__name__!r} did not contain a loop with signature "
-            f"matching types {_unpack_tuple(self.dtypes[:self.ufunc.nin])!r} "
-            f"-> {_unpack_tuple(self.dtypes[self.ufunc.nin:])!r}"
-        )
 
 
 @_display_as_base
@@ -366,13 +418,6 @@ class _UFuncLegacyNoLoopError(_UFuncCallError):
         super().__init__(ufunc)
         self.casting = casting
 
-    def __str__(self):
-        return (
-            f"ufunc '{self.ufunc.__name__}' not supported for the input types, "
-            "and the inputs could not be safely coerced to any supported "
-            f"types according to the casting rule '{self.casting}'"
-        )
-
 
 @_display_as_base
 class _UFuncBinaryResolutionError(_UFuncNoLoopError):
@@ -380,13 +425,6 @@ class _UFuncBinaryResolutionError(_UFuncNoLoopError):
     def __init__(self, ufunc, dtypes):
         super().__init__(ufunc, dtypes)
         assert len(self.dtypes) == 2
-
-    def __str__(self):
-        return (
-            "ufunc {!r} cannot use operands with types {!r} and {!r}"
-        ).format(
-            self.ufunc.__name__, *self.dtypes
-        )
 
 
 @_display_as_base

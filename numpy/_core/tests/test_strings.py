@@ -1007,13 +1007,13 @@ class TestMethods:
         # see gh-28829
         with pytest.raises(
             _UFuncNoLoopError,
-            match="did not contain a loop with signature matching types",
+            match="did not contain a loop",
         ):
             np._core.strings._expandtabs_length.reduce(np.zeros(200))
 
         with pytest.raises(
             _UFuncNoLoopError,
-            match="did not contain a loop with signature matching types",
+            match="did not contain a loop",
         ):
             np.strings.expandtabs(np.zeros(200))
 

@@ -5143,7 +5143,7 @@ class TestBinop:
         # gh-29388
         dt = np.dtype([('a', 'i4'), ('b', 'i4')])
         a = np.array([(1, 2), (3, 4)], dtype=dt)
-        with pytest.raises(TypeError, match="ufunc 'square' not supported"):
+        with pytest.raises(TypeError, match="ufunc 'square' did not contain a loop"):
             a ** 2
 
     def test_pos_array_ufunc_override(self):

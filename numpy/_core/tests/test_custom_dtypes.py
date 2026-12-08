@@ -659,18 +659,3 @@ def test_no_loop_error_suggests_astype():
     x1, x2 = arr, other
     res = np.add(x1, x2.astype(x1.dtype))
     assert_array_equal(res.view(np.float64), [4., 6.])
-
-
-@pytest.mark.parametrize("call", [
-    pytest.param(lambda arr, other: np.add.outer(arr, other), id="outer"),
-    pytest.param(lambda arr, other: np.add(
-        arr, other, dtype=np.float64), id="dtype"),
-])
-def test_no_loop_error_without_notes(call):
-    # no notes for a ufunc method, or when `dtype=` fixes the loop
-    arr = np.array([1., 2.]).astype(SF(1.))
-    other = np.array([3., 4.])
-
-    with pytest.raises(TypeError, match="did not contain a loop") as exc:
-        call(arr, other)
-    assert not hasattr(exc.value, "__notes__")

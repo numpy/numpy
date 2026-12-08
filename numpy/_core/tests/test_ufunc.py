@@ -3623,24 +3623,106 @@ class TestUFuncInspectSignature:
         assert keyword_params == self.PARAMS_GUFUNC
 
 
-def test_no_loop_error_notes():
+def test_no_loop_error_message_with_hint():
     strs = np.array(["1.5", "2.5"])
 
-    notes = (
-        "-> None\n"
-        "Input dtypes of np.multiply(x1, x2):\n"
+    message = (
+        "ufunc 'multiply' did not contain a loop matching the arguments "
+        "provided to np.multiply(x1, x2):\n"
         f"    x1: {strs.dtype!r}\n"
         "    x2: Python float\n"
         "NumPy does not automatically convert between strings and numbers. "
         "If the strings hold values that can be converted to numbers, convert "
         "them explicitly, for example:\n\n"
         "    np.multiply(x1.astype(float), x2)")
-    with pytest.raises(TypeError, match=re.escape(notes) + "$") as exc:
+    with pytest.raises(TypeError) as exc:
         strs * 2.5
-    # the notes are not part of the message
-    assert str(exc.value).endswith("-> None")
-    x1, x2 = strs, 2.5
-    assert_array_equal(np.multiply(x1.astype(float), x2), [3.75, 6.25])
+    assert str(exc.value) == message
+    assert str(pickle.loads(pickle.dumps(exc.value))) == message
+
+
+@pytest.mark.parametrize(["call", "code", "listing"], [
+    (lambda x: np.multiply.outer(x.tolist(), np.array([2.0, 3.0])),
+     "np.multiply.outer(x1, x2)", ["x1: dtype('<U3')", "x2: dtype('float64')"]),
+    # `dtype` and `signature` are listed, with the dtypes of the inputs
+    (lambda x: np.multiply(x, 2.5, dtype="M"),
+     "np.multiply(x1, x2, dtype=dtype)",
+     ["x1: dtype('<U3')", "x2: Python float", "dtype: 'M'"]),
+    (lambda x: np.multiply(x, 2.5, signature=("M", "M", "M")),
+     "np.multiply(x1, x2, signature=signature)",
+     ["x1: dtype('<U3')", "x2: Python float", "signature: ('M', 'M', 'M')"]),
+    (lambda x: np.prod(x), "np.multiply.reduce(array)", ["array: dtype('<U3')"]),
+    (lambda x: np.multiply.reduce(x.astype("T"), dtype=float),
+     "np.multiply.reduce(array, dtype=dtype)",
+     ["array: StringDType()", "dtype: dtype('float64')"]),
+    (lambda x: np.multiply.accumulate(x),
+     "np.multiply.accumulate(array)", ["array: dtype('<U3')"]),
+    (lambda x: np.multiply.reduceat(x, [0]),
+     "np.multiply.reduceat(array, indices)", ["array: dtype('<U3')"]),
+    (lambda x: np.multiply.at(x, [0], 2.5),
+     "np.multiply.at(a, indices, b)", ["a: dtype('<U3')", "b: Python float"]),
+    # the output of a reduction takes part in finding the loop
+    (lambda x: np.multiply.reduce(x.astype(float), out=x[0, ...]),
+     "np.multiply.reduce(array, out=out)",
+     ["array: dtype('float64')", "out: dtype('<U3')"]),
+    # `resolve_dtypes` is passed dtypes
+    (lambda x: np.multiply.resolve_dtypes(
+        (x.dtype, float, None), signature=("M", "M", None)),
+     "np.multiply.resolve_dtypes(dtypes, signature=signature)",
+     ["x1: dtype('<U3')", "x2: Python float", "signature: ('M', 'M', None)"]),
+    (lambda x: np.multiply.resolve_dtypes((None, x.dtype, None), reduction=True),
+     "np.multiply.resolve_dtypes(dtypes)", ["x2: dtype('<U3')"]),
+])
+def test_no_loop_error_message(call, code, listing):
+    with pytest.raises(TypeError) as exc:
+        call(np.array(["1.5", "2.5"]))
+    # a hint can follow the listing
+    assert str(exc.value).splitlines()[:len(listing) + 1] == [
+        "ufunc 'multiply' did not contain a loop matching the arguments "
+        f"provided to {code}:",
+        *["    " + line for line in listing]]
+
+
+def test_legacy_no_loop_error_without_call_args():
+    # this error has no dtypes to list
+    exc = np._core._exceptions._UFuncLegacyNoLoopError(np.sqrt, "safe")
+    assert str(exc) == ("ufunc 'sqrt' did not contain a loop matching the "
+                        "arguments provided to np.sqrt(x)")
+
+
+@pytest.mark.parametrize(["call", "inputs", "kwargs", "example", "expected"], [
+    (np.multiply, (np.array(["1.5", "2.5"]), 2.5), {},
+     "np.multiply(x1.astype(float), x2)", np.array([3.75, 6.25])),
+    # a list has no astype
+    (np.multiply.outer, (["1.5", "2.5"], np.array([2.0, 3.0])), {},
+     "np.multiply.outer(np.array(x1, dtype=float), x2)",
+     np.array([[3.0, 4.5], [5.0, 7.5]])),
+    (np.add, (np.array(["a", "b"], dtype=object), np.array(["x", "y"], dtype="T")),
+     {"dtype": np.dtypes.StringDType},
+     "np.add(x1.astype(x2.dtype), x2, dtype=dtype)",
+     np.array(["ax", "by"], dtype="T")),
+    (np.add.outer,
+     (np.array(["a", "b"], dtype="T"), np.array(["x", "y"], dtype=object)),
+     {"signature": (None, None, np.dtypes.StringDType)},
+     "np.add.outer(x1, x2.astype(x1.dtype), signature=signature)",
+     np.array([["ax", "ay"], ["bx", "by"]], dtype="T")),
+    # No hint: no loop gives datetimes, or the call has an argument that the
+    # example would lack.
+    (np.multiply, (np.array(["1.5", "2.5"]), 2.5), {"dtype": "M"}, None, None),
+    (np.multiply, (np.array(["1.5", "2.5"]), 2.5), {"out": np.empty(2)},
+     None, None),
+    (np.multiply.reduce, (np.array(["1.5", "2.5"]),), {}, None, None),
+])
+def test_no_loop_error_example(call, inputs, kwargs, example, expected):
+    with pytest.raises(TypeError) as exc:
+        call(*inputs, **kwargs)
+    if example is None:
+        assert "for example" not in str(exc.value)
+        return
+    assert str(exc.value).endswith(f", for example:\n\n    {example}")
+    # the example runs with the arguments of the call
+    res = eval(example, {"np": np, **dict(zip(["x1", "x2"], inputs)), **kwargs})
+    assert_array_equal(res, expected, strict=True)
 
 
 @pytest.mark.parametrize(["call", "hint"], [
@@ -3658,7 +3740,8 @@ def test_no_loop_error_notes():
      "np.strings.isalpha(x.astype(str))"),
     (lambda: np.strings.startswith(
         np.array([b"a.csv", b"b.txt"], dtype=object), b"a"),
-     "np.strings.startswith(a.astype(bytes), prefix)"),
+     "If the values in a are bytes, convert a to bytes, for example:\n\n"
+     "    np.strings.startswith(a.astype(bytes), prefix)"),
     # bytes and str: the caller has to choose the encoding
     (lambda: np.array([b"abc"]) + np.array(["def"]),
      "Decode x1 with np.strings.decode or encode x2 with np.strings.encode,"),

@@ -324,27 +324,34 @@ your large (small precision) array.
 When no loop is found
 ---------------------
 
-If a ufunc has no loop for the input types, and the inputs cannot be cast
-safely to the types of any of its loops, the call raises a `TypeError`.
-NumPy does not guess a conversion. For example, strings are not parsed as
-numbers:
+If none of a ufunc's loops match the input dtypes, and the inputs cannot be
+safely cast to the dtypes of any loop, NumPy raises a `TypeError`. NumPy does
+not guess a conversion. For example, strings are not parsed as numbers:
 
 >>> np.multiply(np.array(["1.5", "2.5"]), 2.5)
 Traceback (most recent call last):
   ...
-numpy._core._exceptions._UFuncNoLoopError: ufunc 'multiply' did not contain a loop with signature matching types (dtype('<U3'), dtype('float64')) -> None
-Input dtypes of np.multiply(x1, x2):
+numpy._core._exceptions._UFuncNoLoopError: ufunc 'multiply' did not
+contain a loop matching the arguments provided to np.multiply(x1, x2):
     x1: dtype('<U3')
     x2: Python float
-NumPy does not automatically convert between strings and numbers. If the strings hold values that can be converted to numbers, convert them explicitly, for example:
+NumPy does not automatically convert between strings and numbers. If the
+strings hold values that can be converted to numbers, convert them
+explicitly, for example:
 <BLANKLINE>
     np.multiply(x1.astype(float), x2)
 
-For some combinations of inputs, the ufunc has a registered loop that the call
-could use after explicitly casting one or more inputs. The error then has a
-second note that says so, and it usually ends with a code example of the cast.
-There is no code example for a cast between bytes and str, because the
-encoding is for you to choose.
+The error message lists the dtype of each input, along with the ``dtype`` or
+``signature`` argument if one was passed. Ufunc methods like
+``np.multiply.outer`` and ``np.multiply.reduce`` produce the same kind of
+message, and reductions also list the dtype of ``out``.
+
+If the ufunc has a loop that would work after explicitly casting one or more of
+the inputs, the message suggests the cast, usually with a code example. There
+is no example for casts between bytes and str because you need to choose the
+encoding. NumPy only makes a suggestion for a call of the ufunc itself or of
+``ufunc.outer``, and only if the call has no other arguments like ``out`` or
+``where``.
 
 .. _use-of-internal-buffers:
 

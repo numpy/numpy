@@ -98,7 +98,7 @@ intern_strings(void)
     INTERN_STRING(seconds, "seconds");
     INTERN_STRING(microseconds, "microseconds");
     INTERN_STRING(reduce, "reduce");
-    INTERN_STRING(call_inputs, "call_inputs");
+    INTERN_STRING(_set_call_args, "_set_call_args");
     INTERN_STRING(accumulate, "accumulate");
 
     static const char *const method_name_strings[] = {

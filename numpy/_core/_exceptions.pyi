@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from typing import Any, Final, overload
+from typing import Final
 
 import numpy as np
 from numpy import _CastingKind
@@ -11,7 +11,7 @@ class UFuncTypeError(TypeError):
     def __init__(self, /, ufunc: np.ufunc) -> None: ...
 
 class _UFuncCallError(UFuncTypeError):
-    call_inputs: tuple[np.dtype | type | bool | None, ...] | None
+    call_args: tuple[tuple[object, ...], ...] | None
 
 class _UFuncNoLoopError(_UFuncCallError):
     dtypes: tuple[np.dtype, ...]
@@ -48,8 +48,4 @@ class _ArrayMemoryError(MemoryError):
     @staticmethod
     def _size_to_string(num_bytes: int) -> str: ...
 
-@overload
-def _unpack_tuple[T](tup: tuple[T]) -> T: ...
-@overload
-def _unpack_tuple[TupleT: tuple[()] | tuple[Any, Any, *tuple[Any, ...]]](tup: TupleT) -> TupleT: ...
 def _display_as_base[ExceptionT: Exception](cls: type[ExceptionT]) -> type[ExceptionT]: ...
