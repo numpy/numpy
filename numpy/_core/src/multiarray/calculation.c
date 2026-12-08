@@ -46,9 +46,9 @@ ufunc_call(PyObject *ufunc, PyObject *a, PyObject *b)
 }
 
 static int
-ufunc_inplace(PyObject *ufunc, PyObject *a, PyObject *b)
+ufunc_call_out(PyObject *ufunc, PyObject *a, PyObject *b, PyObject *out)
 {
-    PyObject *args[3] = {a, b, a};
+    PyObject *args[3] = {a, b, out};
     PyObject *ret = PyObject_Vectorcall(ufunc, args, 3, NULL);
     Py_XDECREF(ret);
     return ret == NULL ? -1 : 0;
@@ -68,9 +68,8 @@ round_integer_negative_decimals(PyArrayObject *a, int ndigits,
     npy_uint64 max = (bits >= 64) ? NPY_MAX_UINT64
                                   : ((npy_uint64)1 << bits) - 1;
     npy_uint64 pow10 = 1;
-    PyObject *pyint = NULL, *p = NULL, *one = NULL, *q = NULL, *r = NULL;
-    PyObject *rest = NULL, *up = NULL, *tie = NULL, *odd = NULL;
-    PyObject *res = NULL, *base = NULL;
+    PyObject *pyint = NULL, *p = NULL, *half = NULL, *one = NULL;
+    PyObject *base = NULL, *q = NULL, *r = NULL, *odd = NULL, *up = NULL;
     int ret = -1;
 
     *result = NULL;
@@ -88,6 +87,15 @@ round_integer_negative_decimals(PyArrayObject *a, int ndigits,
     Py_INCREF(descr);
     p = PyArray_FromAny(pyint, descr, 0, 0, 0, NULL);
     if (p == NULL) {
+        goto finish;
+    }
+    Py_SETREF(pyint, PyLong_FromUnsignedLongLong(pow10 / 2));
+    if (pyint == NULL) {
+        goto finish;
+    }
+    Py_INCREF(descr);
+    half = PyArray_FromAny(pyint, descr, 0, 0, 0, NULL);
+    if (half == NULL) {
         goto finish;
     }
     Py_SETREF(pyint, PyLong_FromLong(1));
@@ -108,52 +116,38 @@ round_integer_negative_decimals(PyArrayObject *a, int ndigits,
     if (q == NULL) {
         goto finish;
     }
-    r = ufunc_call(n_ops->remainder, base, p);
-    if (r == NULL) {
+    /* r = base - q * p is faster than a second division */
+    r = ufunc_call(n_ops->multiply, q, p);
+    if (r == NULL || ufunc_call_out(n_ops->subtract, base, r, r) < 0) {
         goto finish;
     }
-    /* p - r rather than 2 * r, which can overflow */
-    rest = ufunc_call(n_ops->subtract, p, r);
-    if (rest == NULL) {
-        goto finish;
-    }
-    up = ufunc_call(n_ops->greater, r, rest);
-    if (up == NULL) {
-        goto finish;
-    }
-    tie = ufunc_call(n_ops->equal, r, rest);
-    if (tie == NULL) {
-        goto finish;
-    }
+    /* round up if r > half, or r == half and q is odd */
     odd = ufunc_call(n_ops->bitwise_and, q, one);
-    if (odd == NULL) {
+    if (odd == NULL || ufunc_call_out(n_ops->add, r, odd, r) < 0) {
         goto finish;
     }
-    if (ufunc_inplace(n_ops->logical_and, tie, odd) < 0 ||
-            ufunc_inplace(n_ops->logical_or, up, tie) < 0 ||
-            ufunc_inplace(n_ops->add, q, up) < 0) {
-        goto finish;
-    }
-    res = ufunc_call(n_ops->multiply, q, p);
-    if (res == NULL) {
+    up = ufunc_call(n_ops->greater, r, half);
+    if (up == NULL ||
+            ufunc_call_out(n_ops->add, q, up, q) < 0 ||
+            ufunc_call_out(n_ops->multiply, q, p, q) < 0) {
         goto finish;
     }
 
     if (out) {
-        if (PyArray_AssignArray(out, (PyArrayObject *)res,
+        if (PyArray_AssignArray(out, (PyArrayObject *)q,
                                 NULL, NPY_DEFAULT_ASSIGN_CASTING) < 0) {
             goto finish;
         }
         Py_INCREF(out);
         *result = (PyObject *)out;
     }
-    else if (PyArray_EquivTypes(PyArray_DESCR((PyArrayObject *)res), descr)) {
-        *result = res;
-        res = NULL;
+    else if (PyArray_EquivTypes(PyArray_DESCR((PyArrayObject *)q), descr)) {
+        *result = q;
+        q = NULL;
     }
     else {
         Py_INCREF(descr);
-        *result = PyArray_CastToType((PyArrayObject *)res, descr,
+        *result = PyArray_CastToType((PyArrayObject *)q, descr,
                                      PyArray_ISFORTRAN(a));
         if (*result == NULL) {
             goto finish;
@@ -164,15 +158,13 @@ round_integer_negative_decimals(PyArrayObject *a, int ndigits,
   finish:
     Py_XDECREF(pyint);
     Py_XDECREF(p);
+    Py_XDECREF(half);
     Py_XDECREF(one);
+    Py_XDECREF(base);
     Py_XDECREF(q);
     Py_XDECREF(r);
-    Py_XDECREF(rest);
-    Py_XDECREF(up);
-    Py_XDECREF(tie);
     Py_XDECREF(odd);
-    Py_XDECREF(res);
-    Py_XDECREF(base);
+    Py_XDECREF(up);
     return ret;
 }
 
