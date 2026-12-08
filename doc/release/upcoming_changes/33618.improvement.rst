@@ -1,0 +1,6 @@
+* `numpy.ufunc.reduceat` now works with `numpy.dtypes.StringDType` arrays::
+
+    >>> fruit = np.array(["apple", "avocado", "banana", "blueberry", "cherry"],
+    ...                  dtype="T")
+    >>> np.maximum.reduceat(fruit, [0, 2, 4])
+    array(['avocado', 'blueberry', 'cherry'], dtype=StringDType())
