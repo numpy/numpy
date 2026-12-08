@@ -47,14 +47,14 @@ power_of_ten(int n)
  */
 #define ARG_UPDATE(NAME, T, TAKE)                                         \
     static void                                                           \
-    NAME(const char *xp, char *bestp, npy_intp *restrict idx,             \
+    NAME(const char *xp, char *bestp, npy_intp *idx,                      \
          npy_intp i, npy_intp n)                                          \
     {                                                                     \
-        const T *restrict x = (const T *)xp;                              \
-        T *restrict best = (T *)bestp;                                    \
+        const T *x = (const T *)xp;                                       \
+        T *best = (T *)bestp;                                             \
         for (npy_intp j = 0; j < n; j++) {                                \
             const T v = x[j], b = best[j];                                \
-            /* all ones when v replaces b; no branches, so it vectorizes */ \
+            /* all ones if v replaces b; branch-free so it vectorizes */  \
             const npy_intp mask = -(npy_intp)(TAKE);                      \
             best[j] = mask ? v : b;                                       \
             idx[j] ^= (idx[j] ^ i) & mask;                                \
