@@ -38,6 +38,69 @@ power_of_ten(int n)
     return ret;
 }
 
+/*
+ * Running arg-max/min update for one slice along the reduction axis:
+ * `best` holds the current extremum for every output element and `idx` its
+ * position. Only a strictly better value replaces it, so the first
+ * occurrence wins; a NaN in `best` is never replaced and a NaN in `x`
+ * replaces any non-NaN, which matches the 1-d arg functions.
+ */
+#define ARG_UPDATE(NAME, T, TAKE)                                         \
+    static void                                                           \
+    NAME(const char *xp, char *bestp, npy_intp *restrict idx,             \
+         npy_intp i, npy_intp n)                                          \
+    {                                                                     \
+        const T *restrict x = (const T *)xp;                              \
+        T *restrict best = (T *)bestp;                                    \
+        for (npy_intp j = 0; j < n; j++) {                                \
+            const T v = x[j], b = best[j];                                \
+            /* all ones when v replaces b; no branches, so it vectorizes */ \
+            const npy_intp mask = -(npy_intp)(TAKE);                      \
+            best[j] = mask ? v : b;                                       \
+            idx[j] ^= (idx[j] ^ i) & mask;                                \
+        }                                                                 \
+    }
+#define ARG_UPDATE_INT(SFX, T)                                            \
+    ARG_UPDATE(SFX##_argmax_update, T, v > b)                             \
+    ARG_UPDATE(SFX##_argmin_update, T, v < b)
+#define ARG_UPDATE_FLOAT(SFX, T)                                          \
+    ARG_UPDATE(SFX##_argmax_update, T, !(v <= b) & (b == b))             \
+    ARG_UPDATE(SFX##_argmin_update, T, !(v >= b) & (b == b))
+
+ARG_UPDATE_INT(BYTE, npy_byte)
+ARG_UPDATE_INT(UBYTE, npy_ubyte)
+ARG_UPDATE_INT(SHORT, npy_short)
+ARG_UPDATE_INT(USHORT, npy_ushort)
+ARG_UPDATE_INT(INT, npy_int)
+ARG_UPDATE_INT(UINT, npy_uint)
+ARG_UPDATE_INT(LONG, npy_long)
+ARG_UPDATE_INT(ULONG, npy_ulong)
+ARG_UPDATE_INT(LONGLONG, npy_longlong)
+ARG_UPDATE_INT(ULONGLONG, npy_ulonglong)
+ARG_UPDATE_FLOAT(FLOAT, npy_float)
+ARG_UPDATE_FLOAT(DOUBLE, npy_double)
+
+typedef void (arg_update_func)(const char *, char *, npy_intp *,
+                               npy_intp, npy_intp);
+
+#define ARG_UPDATE_MIN_INNER 16
+
+static arg_update_func *
+get_arg_update_func(int type_num, npy_bool is_argmax)
+{
+#define CASE(SFX)                                                         \
+    case NPY_##SFX:                                                       \
+        return is_argmax ? SFX##_argmax_update : SFX##_argmin_update;
+    switch (type_num) {
+        CASE(BYTE) CASE(UBYTE) CASE(SHORT) CASE(USHORT) CASE(INT) CASE(UINT)
+        CASE(LONG) CASE(ULONG) CASE(LONGLONG) CASE(ULONGLONG)
+        CASE(FLOAT) CASE(DOUBLE)
+        default:
+            return NULL;
+    }
+#undef CASE
+}
+
 NPY_NO_EXPORT PyObject *
 _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         int axis, PyArrayObject *out, int keepdims,
@@ -63,10 +126,28 @@ _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         return NULL;
     }
     /*
+     * For a C-contiguous array and an axis other than the last one, walk
+     * the data in memory order and keep a running result per output
+     * element instead of making a transposed copy.
+     */
+    arg_update_func *update = NULL;
+    npy_intp inner = 1;
+    if (axis != PyArray_NDIM(ap)-1 && PyArray_ISCARRAY_RO(ap)) {
+        for (int j = axis + 1; j < PyArray_NDIM(ap); j++) {
+            inner *= PyArray_DIMS(ap)[j];
+        }
+        if (inner >= ARG_UPDATE_MIN_INNER && PyArray_DIMS(ap)[axis] > 0) {
+            update = get_arg_update_func(PyArray_TYPE(ap), is_argmax);
+        }
+    }
+    /*
      * We need to permute the array so that axis is placed at the end.
      * And all other dimensions are shifted left.
      */
-    if (axis != PyArray_NDIM(ap)-1) {
+    if (update != NULL) {
+        op = ap;
+    }
+    else if (axis != PyArray_NDIM(ap)-1) {
         PyArray_Dims newaxes;
         npy_intp dims[NPY_MAXDIMS];
         int j;
@@ -90,20 +171,31 @@ _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         op = ap;
     }
 
-    // Will get native-byte order contiguous copy.
-    PyArray_Descr *descr = NPY_DT_CALL_ensure_canonical(PyArray_DESCR(op));
-    if (descr == NULL) {
-        return NULL;
-    }
-    ap = (PyArrayObject *)PyArray_FromArray(op, descr, NPY_ARRAY_DEFAULT);
+    if (update == NULL) {
+        // Will get native-byte order contiguous copy.
+        PyArray_Descr *descr = NPY_DT_CALL_ensure_canonical(PyArray_DESCR(op));
+        if (descr == NULL) {
+            return NULL;
+        }
+        ap = (PyArrayObject *)PyArray_FromArray(op, descr, NPY_ARRAY_DEFAULT);
 
-    Py_DECREF(op);
-    if (ap == NULL) {
-        return NULL;
+        Py_DECREF(op);
+        if (ap == NULL) {
+            return NULL;
+        }
     }
 
     // Decides the shape of the output array.
-    if (!keepdims) {
+    if (!keepdims && update != NULL) {
+        out_ndim = PyArray_NDIM(ap) - 1;
+        out_shape = _shape_buf;
+        for (int j = 0, k = 0; j < PyArray_NDIM(ap); j++) {
+            if (j != axis) {
+                out_shape[k++] = PyArray_DIMS(ap)[j];
+            }
+        }
+    }
+    else if (!keepdims) {
         out_ndim = PyArray_NDIM(ap) - 1;
         out_shape = PyArray_DIMS(ap);
     }
@@ -138,7 +230,7 @@ _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         goto fail;
     }
     elsize = PyArray_ITEMSIZE(ap);
-    m = PyArray_DIMS(ap)[PyArray_NDIM(ap)-1];
+    m = PyArray_DIMS(ap)[update != NULL ? axis : PyArray_NDIM(ap)-1];
     if (m == 0) {
         PyErr_Format(PyExc_ValueError,
                     "attempt to get %s of an empty sequence",
@@ -172,6 +264,34 @@ _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         }
     }
 
+    if (update != NULL) {
+        npy_intp slice_size = inner * elsize;
+        char *best = PyMem_RawMalloc(slice_size > 0 ? slice_size : 1);
+        if (best == NULL) {
+            PyErr_NoMemory();
+            if (out != NULL) {
+                PyArray_DiscardWritebackIfCopy(rp);
+            }
+            goto fail;
+        }
+        NPY_BEGIN_THREADS;
+        n = PyArray_SIZE(ap) / (m * inner);
+        rptr = (npy_intp *)PyArray_DATA(rp);
+        ip = PyArray_DATA(ap);
+        for (i = 0; i < n; i++) {
+            memcpy(best, ip, slice_size);
+            memset(rptr, 0, inner * sizeof(npy_intp));
+            ip += slice_size;
+            for (npy_intp k = 1; k < m; k++, ip += slice_size) {
+                update(ip, best, rptr, k, inner);
+            }
+            rptr += inner;
+        }
+        NPY_END_THREADS;
+        PyMem_RawFree(best);
+        goto finish;
+    }
+
     int needs_pyapi = PyDataType_FLAGCHK(PyArray_DESCR(ap), NPY_NEEDS_PYAPI);
     int rcode = 0;
     NPY_BEGIN_THREADS_DESCR(PyArray_DESCR(ap));
@@ -190,6 +310,7 @@ _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         goto fail;
     }
 
+finish:
     Py_DECREF(ap);
     /* Trigger the WRITEBACKIFCOPY if necessary */
     if (out != NULL && out != rp) {
