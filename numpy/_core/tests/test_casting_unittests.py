@@ -944,7 +944,8 @@ class TestCasting:
         with np.errstate(all="raise"), pytest.raises(ValueError, match="same_value"):
             upper.astype(to_dtype, casting="same_value")
 
-    @pytest.mark.parametrize("from_dtype", "bBhilqefdgFDG")
+    @pytest.mark.parametrize("from_dtype", np.typecodes["AllInteger"] +
+                             np.typecodes["AllFloat"] + "FDG")
     @pytest.mark.filterwarnings("ignore::RuntimeWarning")
     def test_same_value_to_bool(self, from_dtype):
         arr = np.array([0, 1, 0, 1], dtype=from_dtype)

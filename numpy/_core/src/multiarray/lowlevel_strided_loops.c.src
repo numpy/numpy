@@ -1117,15 +1117,15 @@ static GCC_CAST_OPT_LEVEL int
 #   elif !@aligned@
 #    if @is_bool2@
        dst_value = _CONVERT_FN(src_value[0]) || _CONVERT_FN(src_value[1]);
-#   if @same_value@
-        if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
-            return -1;
-        }
-        if (src_value[1] != 0) {
-            npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
-            return -1;
-        }
-#   endif //same_value
+#      if @same_value@
+            if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
+                return -1;
+            }
+            if (src_value[1] != 0) {
+                npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
+                return -1;
+            }
+#      endif //same_value
 #    else
        dst_value = _CONVERT_FN(src_value[0]);
 #      if @same_value@
@@ -1141,15 +1141,15 @@ static GCC_CAST_OPT_LEVEL int
 #  else
 #    if @is_bool2@
        *(_TYPE2 *)dst = _CONVERT_FN(src_value[0]) || _CONVERT_FN(src_value[1]);
-#   if @same_value@
-        if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
-            return -1;
-        }
-        if (src_value[1] != 0) {
-            npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
-            return -1;
-        }
-#   endif //same_value
+#      if @same_value@
+            if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
+                return -1;
+            }
+            if (src_value[1] != 0) {
+                npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
+                return -1;
+            }
+#      endif //same_value
 #    else
        *(_TYPE2 *)dst = _CONVERT_FN(src_value[0]);
 #      if @same_value@
