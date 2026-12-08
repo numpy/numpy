@@ -2454,9 +2454,6 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
  * @param signature The DType signature, which may already be set due to the
  *        dtype passed in by the user, or the special cases (add, multiply).
  *        (Contains borrowed references and may be modified.)
- * @param enforce_uniform_args If `NPY_TRUE` fully uniform dtypes/descriptors
- *        are enforced as required for accumulate and (currently) reduceat.
- *        Ignored for multi-output ufuncs.
  * @param out_descrs New references to the resolved descriptors (on success).
  * @param method The ufunc method, "reduce", "reduceat", or "accumulate".
 
@@ -2466,8 +2463,7 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
 static PyArrayMethodObject *
 reducelike_promote_and_resolve(PyUFuncObject *ufunc,
         PyArrayObject *arr, PyArrayObject *out[],
-        PyArray_DTypeMeta *signature[],
-        npy_bool enforce_uniform_args, PyArray_Descr *out_descrs[],
+        PyArray_DTypeMeta *signature[], PyArray_Descr *out_descrs[],
         NPY_CASTING casting, char *method)
 {
     if (ufunc->nout > 1) {
@@ -2555,15 +2551,12 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
 
     /*
      * The first operand and output should be the same array, so they should
-     * be identical.  The second argument can be different for reductions,
-     * but is checked to be identical for accumulate and reduceat.
+     * be identical.  The second argument can be different.
      * Ideally, the type-resolver ensures that all are identical, but we do
      * not enforce this here strictly.  Otherwise correct handling of
      * byte-order changes (or metadata) requires a lot of care; see gh-20699.
      */
-    if (!PyArray_EquivTypes(out_descrs[0], out_descrs[2]) || (
-            enforce_uniform_args && !PyArray_EquivTypes(
-                    out_descrs[0], out_descrs[1]))) {
+    if (!PyArray_EquivTypes(out_descrs[0], out_descrs[2])) {
         PyErr_Format(PyExc_TypeError,
                 "the resolved dtypes are not compatible with %s.%s. "
                 "Resolved (%R, %R, %R)",
@@ -2983,7 +2976,7 @@ PyUFunc_Reduce(PyUFuncObject *ufunc,
 
     PyArray_Descr *descrs[NPY_MAXARGS];
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
-            arr, out, signature, NPY_FALSE, descrs, NPY_UNSAFE_CASTING, "reduce");
+            arr, out, signature, descrs, NPY_UNSAFE_CASTING, "reduce");
     if (ufuncimpl == NULL) {
         return NULL;
     }
@@ -3135,7 +3128,7 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
      */
     PyArray_Descr *descrs[NPY_MAXARGS];
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
-            arr, out, signature, NPY_TRUE, descrs, NPY_UNSAFE_CASTING,
+            arr, out, signature, descrs, NPY_UNSAFE_CASTING,
             "accumulate");
     if (ufuncimpl == NULL) {
         multi_XDECREF((PyObject *const *)out, nout);
@@ -3631,7 +3624,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
      */
     PyArray_Descr *descrs[NPY_MAXARGS];
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
-            arr, out, signature, NPY_TRUE, descrs, NPY_UNSAFE_CASTING,
+            arr, out, signature, descrs, NPY_UNSAFE_CASTING,
             "reduceat");
     if (ufuncimpl == NULL) {
         multi_XDECREF((PyObject *const *)out, nout);
@@ -7148,7 +7141,7 @@ py_resolve_dtypes_generic(PyUFuncObject *ufunc, npy_bool return_context,
         }
 
         ufuncimpl = reducelike_promote_and_resolve(ufunc,
-                dummy_arrays[1], &dummy_arrays[0], signature, NPY_FALSE,
+                dummy_arrays[1], &dummy_arrays[0], signature,
                 operation_descrs, casting, "resolve_dtypes");
 
         if (ufuncimpl == NULL) {

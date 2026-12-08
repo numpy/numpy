@@ -3987,6 +3987,29 @@ def test_reduce_distinct_allocators():
     assert_array_equal(b, b_obj)
 
 
+@pytest.mark.parametrize("convert", [
+    lambda words: np.array(words, dtype="T"),
+    lambda words: np.array(words, dtype="U"),
+    list,
+], ids=["T", "U", "list"])
+def test_accumulate_reduceat_out_na_object(convert):
+    # results can be stored in an array that supports missing data
+    words = ["numpy", "strings", "of", "arbitrary" * 3, "width"]
+    a = convert(words)
+    dtype = StringDType(na_object=np.nan)
+
+    out = np.empty(5, dtype=dtype)
+    np.add.accumulate(a, out=out)
+    assert out.tolist() == list(itertools.accumulate(words))
+
+    np.maximum.accumulate(a, out=out)
+    assert out.tolist() == list(itertools.accumulate(words, max))
+
+    out = np.empty(2, dtype=dtype)
+    np.maximum.reduceat(a, [0, 3], out=out)
+    assert out.tolist() == [max(words[:3]), max(words[3:])]
+
+
 def test_nditer_distinct_allocators():
     a, b, a_obj, _ = _make_distinct_arena_arrays(20)
 
