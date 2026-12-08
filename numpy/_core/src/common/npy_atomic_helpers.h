@@ -16,9 +16,7 @@ static inline void *
 npy_publish_once(void *slot, void *value)
 {
     void *expected = NULL;
-    atomic_compare_exchange_strong_explicit(
-            (_Atomic(void *) *)slot, &expected, value,
-            memory_order_acq_rel, memory_order_acquire);
+    atomic_compare_exchange_strong((_Atomic(void *) *)slot, &expected, value);
     return expected;
 }
 
