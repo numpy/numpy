@@ -1115,6 +1115,8 @@ def _nanmedian_small(a, axis=None, out=None, overwrite_input=False):
 
     see nanmedian for parameter usage
     """
+    if type(a) is np.ndarray and a.dtype.kind == "f":
+        return _nanmedian_small_float(a, axis, out, overwrite_input)
     a = np.ma.masked_array(a, np.isnan(a))
     m = np.ma.median(a, axis=axis, overwrite_input=overwrite_input)
     for i in range(np.count_nonzero(m.mask.ravel())):
@@ -1126,6 +1128,47 @@ def _nanmedian_small(a, axis=None, out=None, overwrite_input=False):
         out[...] = m.filled(fill_value)
         return out
     return m.filled(fill_value)
+
+
+def _nanmedian_small_float(a, axis, out, overwrite_input):
+    """
+    `_nanmedian_small` for real float arrays, without masked arrays.
+
+    `np.sort` puts NaN values last, so the values that are not NaN come
+    first in each sorted slice, and their count gives the middle positions.
+    """
+    if overwrite_input:
+        a.sort(axis=axis)
+        asorted = a
+    else:
+        asorted = np.sort(a, axis=axis)
+    n = asorted.shape[axis] - np.count_nonzero(
+        np.isnan(asorted), axis=axis, keepdims=True)
+    high_index = n // 2
+    # For an all-NaN slice n is 0, both values are NaN, and so is the result.
+    low = np.take_along_axis(asorted, np.maximum(high_index - 1, 0), axis)
+    high = np.take_along_axis(asorted, high_index, axis)
+    # For an even count, take the mean of the two middle values. For an odd
+    # count, use the middle value as it is.
+    even = (n % 2 == 0)
+    if asorted.dtype == np.float16:
+        # np.median takes the mean of float16 values in float32
+        low = low.astype(np.float32)
+        high = high.astype(np.float32)
+    result = high.copy()
+    np.add(low, high, out=result, where=even)
+    np.divide(result, 2, out=result, where=even)
+    # Adding zero gives 0.0 for -0.0, as the sum in np.median does
+    np.add(result, 0, out=result)
+    result = result.squeeze(axis).astype(asorted.dtype, copy=False)
+
+    for i in range(np.count_nonzero(n == 0)):
+        warnings.warn(_all_nan_message(a.dtype), RuntimeWarning,
+                      stacklevel=6)
+    if out is not None:
+        out[...] = result
+        return out
+    return result
 
 
 def _nanmedian_dispatcher(
