@@ -1,5 +1,5 @@
-Element-wise sorting of structured arrays with subarray fields
---------------------------------------------------------------
+Element-wise sorting of subarray fields in structured arrays
+------------------------------------------------------------
 Subarray fields of structured dtypes are now compared element-wise in their
 base dtype, as if each element were a separate field. Previously, the raw
 bytes of the subarray were compared, leading to incorrect results. Sorting
