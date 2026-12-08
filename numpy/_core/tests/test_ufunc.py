@@ -3641,37 +3641,40 @@ def test_no_loop_error_message_with_hint():
     assert str(pickle.loads(pickle.dumps(exc.value))) == message
 
 
+U3 = np.dtype("U3")
+
+
 @pytest.mark.parametrize(["call", "code", "listing"], [
     (lambda x: np.multiply.outer(x.tolist(), np.array([2.0, 3.0])),
-     "np.multiply.outer(x1, x2)", ["x1: dtype('<U3')", "x2: dtype('float64')"]),
+     "np.multiply.outer(x1, x2)", [f"x1: {U3!r}", "x2: dtype('float64')"]),
     # `dtype` and `signature` are listed, with the dtypes of the inputs
     (lambda x: np.multiply(x, 2.5, dtype="M"),
      "np.multiply(x1, x2, dtype=dtype)",
-     ["x1: dtype('<U3')", "x2: Python float", "dtype: 'M'"]),
+     [f"x1: {U3!r}", "x2: Python float", "dtype: 'M'"]),
     (lambda x: np.multiply(x, 2.5, signature=("M", "M", "M")),
      "np.multiply(x1, x2, signature=signature)",
-     ["x1: dtype('<U3')", "x2: Python float", "signature: ('M', 'M', 'M')"]),
-    (lambda x: np.prod(x), "np.multiply.reduce(array)", ["array: dtype('<U3')"]),
+     [f"x1: {U3!r}", "x2: Python float", "signature: ('M', 'M', 'M')"]),
+    (lambda x: np.prod(x), "np.multiply.reduce(array)", [f"array: {U3!r}"]),
     (lambda x: np.multiply.reduce(x.astype("T"), dtype=float),
      "np.multiply.reduce(array, dtype=dtype)",
      ["array: StringDType()", "dtype: dtype('float64')"]),
     (lambda x: np.multiply.accumulate(x),
-     "np.multiply.accumulate(array)", ["array: dtype('<U3')"]),
+     "np.multiply.accumulate(array)", [f"array: {U3!r}"]),
     (lambda x: np.multiply.reduceat(x, [0]),
-     "np.multiply.reduceat(array, indices)", ["array: dtype('<U3')"]),
+     "np.multiply.reduceat(array, indices)", [f"array: {U3!r}"]),
     (lambda x: np.multiply.at(x, [0], 2.5),
-     "np.multiply.at(a, indices, b)", ["a: dtype('<U3')", "b: Python float"]),
+     "np.multiply.at(a, indices, b)", [f"a: {U3!r}", "b: Python float"]),
     # the output of a reduction takes part in finding the loop
     (lambda x: np.multiply.reduce(x.astype(float), out=x[0, ...]),
      "np.multiply.reduce(array, out=out)",
-     ["array: dtype('float64')", "out: dtype('<U3')"]),
+     ["array: dtype('float64')", f"out: {U3!r}"]),
     # `resolve_dtypes` is passed dtypes
     (lambda x: np.multiply.resolve_dtypes(
         (x.dtype, float, None), signature=("M", "M", None)),
      "np.multiply.resolve_dtypes(dtypes, signature=signature)",
-     ["x1: dtype('<U3')", "x2: Python float", "signature: ('M', 'M', None)"]),
+     [f"x1: {U3!r}", "x2: Python float", "signature: ('M', 'M', None)"]),
     (lambda x: np.multiply.resolve_dtypes((None, x.dtype, None), reduction=True),
-     "np.multiply.resolve_dtypes(dtypes)", ["x2: dtype('<U3')"]),
+     "np.multiply.resolve_dtypes(dtypes)", [f"x2: {U3!r}"]),
 ])
 def test_no_loop_error_message(call, code, listing):
     with pytest.raises(TypeError) as exc:
