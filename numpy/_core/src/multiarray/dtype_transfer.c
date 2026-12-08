@@ -689,8 +689,8 @@ _aligned_strided_to_strided_cast_decref_src(
         /* After casting, decrement the source ref and set it to NULL */
         memcpy(&src_ref, src, sizeof(src_ref));
         memset(src, 0, sizeof(PyObject *));
-        Py_XDECREF(src_ref);
         NPY_DT_DBG_REFTRACE("dec src ref (cast object -> not object)", src_ref);
+        Py_XDECREF(src_ref);
 
         dst += dst_stride;
         src += src_stride;
