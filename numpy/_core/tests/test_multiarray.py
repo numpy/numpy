@@ -5912,6 +5912,45 @@ class TestArgmaxArgminCommon:
         a[1] = vals[1]
         assert_equal(arg_method(), 1)
 
+    @pytest.mark.parametrize('method', [np.argmax, np.argmin])
+    @pytest.mark.parametrize('dtype', "bBhHiIlLqQfd")
+    @pytest.mark.parametrize("shape, axis", [
+        ((5, 16), 0), ((5, 15), 0), ((7, 40), 0), ((1, 33), 0),
+        ((6, 20, 1), 0), ((3, 4, 17), 0), ((3, 4, 17), 1),
+        ((4, 5, 2, 9), 1),
+    ])
+    def test_non_last_axis(self, method, dtype, shape, axis):
+        # C-contiguous input with enough elements after `axis` is reduced
+        # without a transposed copy. The result has to match the 1-d
+        # function applied to every lane, including ties and NaNs.
+        rng = np.random.default_rng(1234)
+        arr = rng.integers(0, 4, size=shape).astype(dtype)
+        if dtype in "fd":
+            arr[rng.random(shape) < 0.2] = np.nan
+            arr[rng.random(shape) < 0.1] = -0.0
+            arr[rng.random(shape) < 0.1] = np.inf
+            arr[rng.random(shape) < 0.1] = -np.inf
+        else:
+            info = np.iinfo(dtype)
+            arr[rng.random(shape) < 0.1] = info.max
+            arr[rng.random(shape) < 0.1] = info.min
+        expected = np.apply_along_axis(method, axis, arr)
+
+        res = method(arr, axis=axis)
+        assert res.dtype == np.intp
+        assert_equal(res, expected)
+        assert_equal(method(arr, axis=axis, keepdims=True),
+                     np.expand_dims(expected, axis))
+
+        out = np.empty(expected.shape, dtype=np.intp)
+        assert method(arr, axis=axis, out=out) is out
+        assert_equal(out, expected)
+        # `out` that is filled through a temporary copy
+        out = np.zeros(expected.shape + (2,), dtype=np.intp)[..., 0]
+        assert method(arr, axis=axis, out=out) is out
+        assert_equal(out, expected)
+
+
 class TestArgmax:
     usg_data = [
         ([1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], 0),
