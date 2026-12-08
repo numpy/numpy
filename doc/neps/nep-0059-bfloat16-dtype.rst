@@ -466,7 +466,7 @@ Implementation
 --------------
 
 A working prototype of phases 1–4 below can be found in the following pull
-request: *<TBD>*.
+request: https://github.com/numpy/numpy/pull/33614.
 It demonstrates that native ``bfloat16`` can be implemented cleanly inside
 ``numpy._core`` without external dependencies.
 
@@ -529,8 +529,8 @@ Discussion
 ----------
 
 - NumPy mailing list discussion: https://mail.python.org/archives/list/numpy-discussion@python.org/message/PBB2MMVF6LSZJUNYB4VLQKVMLCUNBMGH
-- Draft implementation: *(TBD)*
-- GitHub tracking issue / PR: *(TBD)*
+- Draft implementation: https://github.com/numpy/numpy/pull/33614
+- GitHub tracking issue / PR: https://github.com/numpy/numpy/pull/33601
 
 
 References and footnotes
