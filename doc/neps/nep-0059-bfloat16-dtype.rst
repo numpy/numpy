@@ -19,14 +19,13 @@ This NEP proposes adding a native ``bfloat16`` floating-point data type
 NumPy 2's extensible DType API (:ref:`NEP 42 <NEP42>`).
 
 ``bfloat16`` (Brain Floating Point, 16-bit) has become an industry-standard
-floating-point format with native support across modern CPUs, GPUs, AI
-accelerators, and major array and machine learning frameworks. While the
-standalone ``ml_dtypes`` package has demonstrated strong demand and validated
-the user-facing semantics of ``bfloat16`` in NumPy, third-party DTypes cannot
-inherit from ``np.floating``, cannot report ``dtype.kind == 'f'``, and require
-shims for ``finfo``, ``.npy`` serialization, DLPack, and static typing. Making
-``bfloat16`` a built-in NumPy DType resolves these limitations without breaking
-legacy C-ABI compatibility or adding external dependencies.
+floating-point format with native hardware support across modern CPUs, GPUs,
+and AI accelerators, standardization in C++23 and RISC-V, and ubiquitous
+adoption across array and machine learning frameworks. The standalone
+``ml_dtypes`` package has demonstrated strong demand and validated the
+user-facing semantics of ``bfloat16`` in NumPy. Making ``bfloat16`` a built-in
+NumPy DType brings native, zero-dependency support for this standard format to
+the Python scientific ecosystem without breaking legacy C-ABI compatibility.
 
 
 Motivation and scope
@@ -66,12 +65,12 @@ Three developments make ``bfloat16`` a strong candidate for native NumPy support
    ``TypeError: Got unsupported ScalarType BFloat16``—forcing users to upcast
    to ``float32`` (doubling memory usage and losing the original dtype) or
    resort to brittle ``uint16`` bit-reinterpretation workarounds.
-3. **Proven utility and structural limits of ``ml_dtypes``**: The
+3. **Proven utility and current limitations of ``ml_dtypes``**: The
    ``ml_dtypes`` package [4]_ (originally extracted from TensorFlow and JAX)
    has proven the usefulness of ``bfloat16`` in NumPy and established clear
    community expectations for its promotion, casting, and formatting behavior.
-   However, as an out-of-tree user-defined DType, ``ml_dtypes.bfloat16`` hits
-   fundamental limitations in NumPy:
+   However, as an out-of-tree user-defined DType, ``ml_dtypes.bfloat16``
+   currently hits several limitations in NumPy:
 
    - ``np.dtype(ml_dtypes.bfloat16).kind`` is ``'V'`` (void) rather than
      ``'f'`` (floating-point), breaking generic floating-point checks across
@@ -85,6 +84,12 @@ Three developments make ``bfloat16`` a strong candidate for native NumPy support
    - ``np.save`` cannot round-trip ``ml_dtypes`` bfloat16 values natively without
      losing the dtype (or falling back to pickle if ``ml_dtypes`` someday updates
      to NEP 42 custom dtypes).
+
+   While these gaps could be addressed by further developing NumPy's DType
+   extension API—work that would benefit third-party DTypes even if ``bfloat16``
+   is not added natively—keeping ``bfloat16`` out-of-tree would still require
+   downstream libraries to depend on an external package (or define incompatible
+   types) for a format now standardized across modern hardware.
 
 Scope and non-goals
 ~~~~~~~~~~~~~~~~~~~
@@ -500,14 +505,14 @@ Alternatives
 ------------
 
 1. **Keep ``bfloat16`` solely in ``ml_dtypes``**:
-   Avoids adding a DType to NumPy core, but leaves ``bfloat16`` permanently
-   second-class (``dtype.kind == 'V'``, not a ``np.floating`` subclass, no
-   built-in ``np.finfo`` or pickle-free ``.npy`` support). It's possible we
-   could address these issues via work toward making user dtypes integrate more
-   fully with NumPy machinery, which is desirable even apart from this NEP.
-   Even so, this would continue to force every downstream library to either
-   take a dependency on ``ml_dtypes`` (like JAX, TensorFlow, and ONNX) or
-   define its own incompatible ``bfloat16`` (like PyTorch).
+   Avoids adding a DType to NumPy core, and many of ``ml_dtypes``'s current
+   integration gaps (``dtype.kind == 'V'``, ``np.floating`` inheritance,
+   ``np.finfo``, and pickle-free ``.npy`` serialization) could be addressed by
+   further developing NumPy's DType extension API—work that is desirable even
+   apart from this NEP. Even with a richer extension API, however, keeping
+   ``bfloat16`` out-of-tree continues to force every downstream library to
+   either take a dependency on ``ml_dtypes`` (like JAX, TensorFlow, and ONNX)
+   or define its own incompatible ``bfloat16`` (like PyTorch).
 2. **Add ``bfloat16`` as a legacy DType**:
    Would simplify some internal switch statements in ``multiarray`` and
    ``umath``, but breaks C-ABI compatibility for extensions that size tables
