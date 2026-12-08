@@ -1,0 +1,4 @@
+* `numpy.argmax` and `numpy.argmin` along an axis other than the last one no
+  longer make a transposed copy of C-contiguous integer, ``float32`` and
+  ``float64`` arrays. This is several times faster for large arrays and
+  removes a temporary of the size of the input.
