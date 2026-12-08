@@ -3305,10 +3305,20 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
     npy_intp i, nfields;
     int res = 0, swap = 0;
 
+    if (PyDataType_HASSUBARRAY(PyArray_DESCR(ap))) {
+        sub_base = descr->subarray->base;
+        if (sub_base->elsize == 0 || sub_base->type_num == NPY_UBYTE
+                || sub_base->type_num == NPY_STRING
+                || (sub_base->type_num == NPY_VOID && !PyDataType_HASFIELDS(sub_base)
+                    && !PyDataType_HASSUBARRAY(sub_base))) {
+            /* zero-size, or a base type that orders bytewise */
+            sub_base = NULL;
+        }
+    }
     if (PyArray_HASFIELDS(ap)) {
         nfields = PyTuple_GET_SIZE(descr->names);
     }
-    else if (PyDataType_HASSUBARRAY(PyArray_DESCR(ap))) {
+    else if (sub_base != NULL) {
         /*
          * We treat a subarray as multiple fields of the base type and
          * compare element by element. Comparing the raw bytes is incorrect
@@ -3318,11 +3328,6 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
          * This can potentially be made more elegant by comparing the
          * subarray as a whole.
          */
-        sub_base = descr->subarray->base;
-
-        if (sub_base->elsize == 0) {
-            return 0;  /* zero-size elements always compare equal */
-        }
         nfields = descr->elsize / sub_base->elsize;
     }
     else {
