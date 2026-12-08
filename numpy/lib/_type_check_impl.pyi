@@ -1,6 +1,6 @@
 from collections.abc import Container, Iterable, Sequence
 from typing import Any, Literal as L, Never, Protocol, overload, type_check_only
-from typing_extensions import deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy._core.multiarray import _SupportsArray as _SupportsNDArray

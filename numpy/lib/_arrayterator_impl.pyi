@@ -2,8 +2,7 @@
 
 from collections.abc import Generator
 from types import EllipsisType
-from typing import Any, Final, overload
-from typing_extensions import TypeVar
+from typing import Any, Final, TypeVar, overload
 
 import numpy as np
 from numpy._typing import _AnyShape, _Shape

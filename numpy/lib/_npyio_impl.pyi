@@ -16,11 +16,11 @@ from typing import (
     Literal as L,
     Protocol,
     Self,
+    TypeVar,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy._core.multiarray import packbits, unpackbits
