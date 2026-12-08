@@ -3309,7 +3309,8 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
             NPY_ARRAYMETHOD_FLAGS copy_flags;
             /* Setup guarantees aligned here. */
             if (PyArray_GetDTypeTransferFunction(
-                    1, 0, 0, loop_descrs[nout], loop_descrs[nout + 1 + i], 0,
+                    1, fixed_strides[nout], fixed_strides[i],
+                    loop_descrs[nout], loop_descrs[nout + 1 + i], 0,
                     &copy_info[i], &copy_flags) == NPY_FAIL) {
                 goto fail;
             }
@@ -3640,17 +3641,6 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
     /* acc_i and out_i must be interchangeable. The stream may differ. */
     for (int i = 0; i < nout; i++) {
         assert(PyArray_EquivTypes(descrs[i], descrs[nout + 1 + i]));
-        if (PyDataType_REFCHK(descrs[nout + 1 + i])
-                && descrs[nout + 1 + i]->type_num != NPY_OBJECT) {
-            /*
-             * This can be removed, but the initial element copy needs
-             * fixing
-             */
-            PyErr_SetString(PyExc_TypeError,
-                    "reduceat currently only supports `object` dtype with "
-                    "references");
-            goto fail;
-        }
     }
 
     PyArrayMethod_Context context;
@@ -3821,7 +3811,8 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
                                        loop_descrs[nout + 1 + i])) {
             NPY_ARRAYMETHOD_FLAGS copy_flags;
             if (PyArray_GetDTypeTransferFunction(
-                    1, 0, 0, loop_descrs[nout], loop_descrs[nout + 1 + i], 0,
+                    1, fixed_strides[nout], 0,
+                    loop_descrs[nout], loop_descrs[nout + 1 + i], 0,
                     &copy_info[i], &copy_flags) == NPY_FAIL) {
                 goto fail;
             }
