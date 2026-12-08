@@ -99,6 +99,19 @@ class ArgMax(Benchmark):
         np.argmax(self.d)
 
 
+class ArgMaxAxis(Benchmark):
+    params = [[np.int8, np.int32, np.int64, np.float32, np.float64],
+              [(1000, 1000), (3, 300000), (100, 100, 100)]]
+    param_names = ['dtype', 'shape']
+
+    def setup(self, dtype, shape):
+        rng = np.random.default_rng(0)
+        self.d = rng.integers(0, 100, size=shape).astype(dtype)
+
+    def time_argmax_axis0(self, dtype, shape):
+        np.argmax(self.d, axis=0)
+
+
 class ArgMin(Benchmark):
     params = [np.int8, np.uint8, np.int16, np.uint16, np.int32, np.uint32,
               np.int64, np.uint64, np.float32, np.float64, bool]
