@@ -385,7 +385,7 @@ class _UFuncCallError(UFuncTypeError):
             (arg,) if operand is None
             else (type(arg),) if type(arg) in (int, float, complex)
             else (operand.dtype, isinstance(arg, (ndarray, generic)))
-            for arg, operand in batched(items, 2))
+            for arg, operand in batched(items, 2, strict=True))
         self._call_options = (method, dtype, signature,
                               None if out is None else out.dtype, has_other_args)
 

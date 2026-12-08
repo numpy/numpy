@@ -3678,8 +3678,8 @@ def test_no_loop_error_message(call, code, listing):
         call(np.array(["1.5", "2.5"]))
     # a hint can follow the listing
     assert str(exc.value).splitlines()[:len(listing) + 1] == [
-        "ufunc 'multiply' did not contain a loop matching the arguments "
-        f"provided to {code}:",
+        ("ufunc 'multiply' did not contain a loop matching the arguments "
+         f"provided to {code}:"),
         *["    " + line for line in listing]]
 
 
@@ -3740,8 +3740,8 @@ def test_no_loop_error_example(call, inputs, kwargs, example, expected):
      "np.strings.isalpha(x.astype(str))"),
     (lambda: np.strings.startswith(
         np.array([b"a.csv", b"b.txt"], dtype=object), b"a"),
-     "If the values in a are bytes, convert a to bytes, for example:\n\n"
-     "    np.strings.startswith(a.astype(bytes), prefix)"),
+     ("If the values in a are bytes, convert a to bytes, for example:\n\n"
+      "    np.strings.startswith(a.astype(bytes), prefix)")),
     # bytes and str: the caller has to choose the encoding
     (lambda: np.array([b"abc"]) + np.array(["def"]),
      "Decode x1 with np.strings.decode or encode x2 with np.strings.encode,"),
