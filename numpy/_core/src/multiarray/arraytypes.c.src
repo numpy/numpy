@@ -3297,30 +3297,58 @@ UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
 static int
 VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
 {
-    _PyArray_LegacyDescr *descr;
-    PyObject *names;
+    _PyArray_LegacyDescr *descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
+    PyArray_Descr *sub_base = NULL;
     PyArrayObject_fields dummy_struct;
     PyArrayObject *dummy = (PyArrayObject *)&dummy_struct;
     char *nip1, *nip2;
-    int i, res = 0, swap = 0;
+    npy_intp i, nfields;
+    int res = 0, swap = 0;
 
-    if (!PyArray_HASFIELDS(ap)) {
+    if (PyDataType_HASSUBARRAY(PyArray_DESCR(ap))) {
+        sub_base = descr->subarray->base;
+        if (sub_base->elsize == 0 || sub_base->type_num == NPY_UBYTE
+                || sub_base->type_num == NPY_STRING
+                || (sub_base->type_num == NPY_VOID && !PyDataType_HASFIELDS(sub_base)
+                    && !PyDataType_HASSUBARRAY(sub_base))) {
+            /* zero-size, or a base type that orders bytewise */
+            sub_base = NULL;
+        }
+    }
+    if (PyArray_HASFIELDS(ap)) {
+        nfields = PyTuple_GET_SIZE(descr->names);
+    }
+    else if (sub_base != NULL) {
+        /*
+         * We treat a subarray as multiple fields of the base type and
+         * compare element by element. Comparing the raw bytes is incorrect
+         * for most base types, e.g. sign bits for negative numbers or
+         * byteorder for little-endian multi-byte integers.
+         *
+         * This can potentially be made more elegant by comparing the
+         * subarray as a whole.
+         */
+        nfields = descr->elsize / sub_base->elsize;
+    }
+    else {
         return STRING_compare(ip1, ip2, ap);
     }
     PyObject *mem_handler = PyDataMem_GetHandler();
     if (mem_handler == NULL) {
         goto finish;
     }
-    descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
     /*
      * Compare on the first-field.  If equal, then
      * compare on the second-field, etc.
      */
-    names = descr->names;
-    for (i = 0; i < PyTuple_GET_SIZE(names); i++) {
+    for (i = 0; i < nfields; i++) {
         PyArray_Descr *new;
         npy_intp offset;
-        if (_unpack_field_index(descr, i, &new, &offset) < 0) {
+        if (sub_base != NULL) {
+            new = sub_base;
+            offset = i * sub_base->elsize;
+        }
+        else if (_unpack_field_index(descr, i, &new, &offset) < 0) {
             goto finish;
         }
         /* Set the fields needed by compare or copyswap */
