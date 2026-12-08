@@ -944,6 +944,37 @@ class TestCasting:
         with np.errstate(all="raise"), pytest.raises(ValueError, match="same_value"):
             upper.astype(to_dtype, casting="same_value")
 
+    @pytest.mark.parametrize("from_dtype", "bBhilqefdgFDG")
+    @pytest.mark.filterwarnings("ignore::RuntimeWarning")
+    def test_same_value_to_bool(self, from_dtype):
+        arr = np.array([0, 1, 0, 1], dtype=from_dtype)
+        aligned = np.empty(arr.itemsize * arr.size + 1, 'uint8')
+        unaligned = aligned[1:].view(arr.dtype)
+        unaligned[:] = arr
+        expected = np.array([False, True, False, True])
+        assert_array_equal(arr.astype(np.bool, casting='same_value'), expected)
+        assert_array_equal(unaligned.astype(np.bool, casting='same_value'), expected)
+
+        arr[2] = 2
+        unaligned[2] = 2
+        with pytest.raises(ValueError, match="same_value"):
+            arr.astype(np.bool, casting='same_value')
+        with pytest.raises(ValueError, match="same_value"):
+            unaligned.astype(np.bool, casting='same_value')
+        with pytest.raises(ValueError, match="same_value"):
+            arr[2:3].astype(np.bool, casting='same_value')
+
+    def test_same_value_to_bool_float(self):
+        x = np.array([2.3])
+        with pytest.raises(ValueError, match="same_value"):
+            x.astype(np.bool, casting='same_value')
+        for dt in (np.half, np.float32, np.complex64):
+            for v in (0.5, np.nan, np.inf, -1):
+                with pytest.raises(ValueError, match="same_value"):
+                    np.array([v], dtype=dt).astype(np.bool, casting='same_value')
+        with pytest.raises(ValueError, match="same_value"):
+            np.array([1 + 1j]).astype(np.bool, casting='same_value')
+
     @pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
     @pytest.mark.filterwarnings("ignore::numpy.exceptions.ComplexWarning")
     @pytest.mark.filterwarnings("ignore::RuntimeWarning")
