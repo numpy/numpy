@@ -24,7 +24,7 @@ python-freethreading = "*"
 # python.flags = ["freethreading"]
 # python.git = "https://github.com/python/cpython"
 # python.subdirectory = "Tools/pixi-packages"
-# python.rev = "847d099efa4785658ba9bd3163e35cb4ae742f6d"
+# python.rev = "5e58eaad7c58df58dfa8ea549c87996e01dd1077"  # v3.15.2
 
 meson-python = "*"
 cython = "*"

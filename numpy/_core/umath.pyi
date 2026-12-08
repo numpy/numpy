@@ -1,7 +1,7 @@
 import contextvars
 from _typeshed import Incomplete, SupportsWrite
 from collections.abc import Callable, Sequence
-from types import EllipsisType
+from types import CapsuleType, EllipsisType
 from typing import (
     Any,
     Final,
@@ -12,13 +12,13 @@ from typing import (
     Protocol,
     Self,
     TypedDict,
+    TypeVar,
     Unpack,
     final,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import CapsuleType, TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -161,6 +161,7 @@ _ScalarT_contra = TypeVar("_ScalarT_contra", bound=np.generic, contravariant=Tru
 _T_contra = TypeVar("_T_contra", contravariant=True)
 _ScalarT_co = TypeVar("_ScalarT_co", bound=np.generic, covariant=True)
 _ShapeT_co = TypeVar("_ShapeT_co", bound=_Shape, covariant=True)
+_ShapeT = TypeVar("_ShapeT", bound=_Shape)
 
 _AnyShapeT = TypeVar("_AnyShapeT", _0D, _1D, _2D, _3D, _4D)
 _AnyScalarT = TypeVar(
@@ -4842,55 +4843,66 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> np.float16: ...
-    @overload  # ?d T@floating, Nd +i64  (workaround)
-    def __call__(
+    @overload  # ?d T@floating, Nd +int  (workaround)
+    def __call__[FloatT: np.floating](
         self,
-        x1: _ArrayJustND[_AnyFloatT],
-        x2: npt.NDArray[_to_i64],
+        x1: _ArrayJustND[FloatT],
+        x2: npt.NDArray[_to_integer],
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
-    ) -> npt.NDArray[_AnyFloatT]: ...
-    @overload  # Nd T@floating, ?d +i64  (workaround)
-    def __call__(
+    ) -> npt.NDArray[FloatT]: ...
+    @overload  # Nd T@floating, ?d +int  (workaround)
+    def __call__[FloatT: np.floating](
         self,
-        x1: npt.NDArray[_AnyFloatT],
-        x2: _ArrayJustND[_to_i64],
+        x1: npt.NDArray[FloatT],
+        x2: _ArrayJustND[_to_integer],
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
-    ) -> npt.NDArray[_AnyFloatT]: ...
-    @overload  # Nd T@floating, Nd +i64
-    def __call__(
+    ) -> npt.NDArray[FloatT]: ...
+    @overload  # Nd T@floating, Nd +int
+    def __call__[AnyShapeT: (_1D, _2D, _3D, _4D), FloatT: np.floating](
         self,
-        x1: _Array[_AnyShapeT, _AnyFloatT],
-        x2: _Array[_AnyShapeT, _to_i64],
+        x1: _Array[AnyShapeT, FloatT],
+        x2: _Array[AnyShapeT, _to_integer],
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
-    ) -> _Array[_AnyShapeT, _AnyFloatT]: ...
-    @overload  # Nd T@floating, 0d int
+    ) -> _Array[AnyShapeT, FloatT]: ...
+    @overload  # Nd T@floating, 0d +int
     def __call__[ShapeT: _Shape, FloatT: np.floating](
         self,
         x1: _Array[ShapeT, FloatT],
-        x2: int,
+        x2: _IntLike_co,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[ShapeT, FloatT]: ...
-    @overload  # 0d float, Nd +i64
+    @overload  # 0d T@floating, Nd +int
+    def __call__[ShapeT: _Shape, FloatT: np.floating](
+        self,
+        x1: FloatT,
+        x2: _Array[ShapeT, _to_integer],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[ShapeT, FloatT]: ...
+    @overload  # 0d float, Nd +int
     def __call__[ShapeT: _Shape](
         self,
         x1: float,
-        x2: _Array[ShapeT, _to_i64],
+        x2: _Array[ShapeT, _to_integer],
         /,
         *,
         out: EllipsisType | None = None,
@@ -5676,21 +5688,21 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, np.float64]: ...
-    @overload  # Nd +f64, 0d float
+    @overload  # Nd +f64, 0d +f64
     def __call__[ShapeT: _Shape](
         self,
         x1: _Array[ShapeT, _to_f64],
-        x2: float,
+        x2: _to_f64 | float,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[ShapeT, np.float64]: ...
-    @overload  # 0d float, Nd +f64
+    @overload  # 0d +f64, Nd +f64
     def __call__[ShapeT: _Shape](
         self,
-        x1: float,
+        x1: _to_f64 | float,
         x2: _Array[ShapeT, _to_f64],
         /,
         *,
@@ -6832,11 +6844,11 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> FloatT: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyFloatT],
-        x2: npt.NDArray[_AnyFloatT],
+        x2: npt.NDArray[_AnyFloatT] | _AnyFloatT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -6854,17 +6866,28 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyFloatT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyFloatT],
-        x2: _Array[_AnyShapeT, _AnyFloatT],
+        x2: _Array[_AnyShapeT, _AnyFloatT] | _AnyFloatT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyFloatT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyFloatT,
+        x2: _Array[_ShapeT, _AnyFloatT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyFloatT]: ...
     @overload  # Nd T@floating, 0d float
     def __call__[ShapeT: _Shape, FloatT: np.floating](
         self,
@@ -8184,11 +8207,11 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> Any: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyInexactT],
-        x2: npt.NDArray[_AnyInexactT],
+        x2: npt.NDArray[_AnyInexactT] | _AnyInexactT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -8206,17 +8229,28 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyInexactT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyInexactT],
-        x2: _Array[_AnyShapeT, _AnyInexactT],
+        x2: _Array[_AnyShapeT, _AnyInexactT] | _AnyInexactT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyInexactT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyInexactT,
+        x2: _Array[_ShapeT, _AnyInexactT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyInexactT]: ...
     @overload  # Nd T@inexact, 0d float
     def __call__[ShapeT: _Shape, InexactT: np.inexact](
         self,
@@ -9687,11 +9721,11 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> IntT: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyIntT],
-        x2: npt.NDArray[_AnyIntT],
+        x2: npt.NDArray[_AnyIntT] | _AnyIntT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -9709,17 +9743,28 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyIntT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyIntT],
-        x2: _Array[_AnyShapeT, _AnyIntT],
+        x2: _Array[_AnyShapeT, _AnyIntT] | _AnyIntT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyIntT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyIntT,
+        x2: _Array[_ShapeT, _AnyIntT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyIntT]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -10835,7 +10880,7 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
 #
 # Only the i64/i32/i8/u8 int promotion rules are implemented, building upon `_ufunc_21_bio`.
 @type_check_only
-class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # type: ignore[misc]
     @override
     @overload  # 0d +i8, 0d +i8
     def __call__(
@@ -11090,11 +11135,11 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> Any: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyRealT],
-        x2: npt.NDArray[_AnyRealT],
+        x2: npt.NDArray[_AnyRealT] | _AnyRealT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -11112,17 +11157,28 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyRealT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyRealT],
-        x2: _Array[_AnyShapeT, _AnyRealT],
+        x2: _Array[_AnyShapeT, _AnyRealT] | _AnyRealT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyRealT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyRealT,
+        x2: _Array[_ShapeT, _AnyRealT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyRealT]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -12734,7 +12790,7 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
 # This builds upon `_ufunc_21_mod`, and only covers the i64/i32/i8/u8 int promotions,
 # the closed f32/f64 float promotions, and the closed c64/c128 complex promotions.
 @type_check_only
-class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ignore[misc]
     @override
     @overload  # 0d +i8, 0d +i8
     def __call__(
@@ -13088,11 +13144,11 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> Any: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyNumberT],
-        x2: npt.NDArray[_AnyNumberT],
+        x2: npt.NDArray[_AnyNumberT] | _AnyNumberT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -13110,17 +13166,28 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyNumberT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyNumberT],
-        x2: _Array[_AnyShapeT, _AnyNumberT],
+        x2: _Array[_AnyShapeT, _AnyNumberT] | _AnyNumberT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyNumberT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyNumberT,
+        x2: _Array[_ShapeT, _AnyNumberT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyNumberT]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -15383,11 +15450,11 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> Any: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyNumericT],
-        x2: npt.NDArray[_AnyNumericT],
+        x2: npt.NDArray[_AnyNumericT] | _AnyNumericT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -15405,17 +15472,28 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyNumericT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyNumericT],
-        x2: _Array[_AnyShapeT, _AnyNumericT],
+        x2: _Array[_AnyShapeT, _AnyNumericT] | _AnyNumericT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyNumericT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyNumericT,
+        x2: _Array[_ShapeT, _AnyNumericT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyNumericT]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -17206,7 +17284,7 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
 # also supports `datetime64 * datetime64`, does not support `object_ * complex`, and for
 # `T` (`StringDType`) it only supports `T * T`.
 @type_check_only
-class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type: ignore[misc]
     @override
     @overload  # 0d bool, 0d bool
     def __call__(
@@ -17549,11 +17627,11 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> Any: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyNumericT],
-        x2: npt.NDArray[_AnyNumericT],
+        x2: npt.NDArray[_AnyNumericT] | _AnyNumericT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -17571,17 +17649,28 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyNumericT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyNumericT],
-        x2: _Array[_AnyShapeT, _AnyNumericT],
+        x2: _Array[_AnyShapeT, _AnyNumericT] | _AnyNumericT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyNumericT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyNumericT,
+        x2: _Array[_ShapeT, _AnyNumericT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyNumericT]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -19783,11 +19872,11 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> Any: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyNumericT],
-        x2: npt.NDArray[_AnyNumericT],
+        x2: npt.NDArray[_AnyNumericT] | _AnyNumericT,
         /,
         *,
         out: EllipsisType | None = None,
@@ -19805,17 +19894,28 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[_AnyNumericT]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyNumericT],
-        x2: _Array[_AnyShapeT, _AnyNumericT],
+        x2: _Array[_AnyShapeT, _AnyNumericT] | _AnyNumericT,
         /,
         *,
         out: EllipsisType | None = None,
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> _Array[_AnyShapeT, _AnyNumericT]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyNumericT,
+        x2: _Array[_ShapeT, _AnyNumericT],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> _Array[_ShapeT, _AnyNumericT]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -22081,11 +22181,11 @@ class _ufunc_22_divmod(_ufunc_22):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs22],
     ) -> _tuple2[Any]: ...
-    @overload  # ?d T, Nd T  (workaround)
+    @overload  # ?d T, Nd|0d T  (workaround)
     def __call__(
         self,
         x1: _ArrayJustND[_AnyRealT],
-        x2: npt.NDArray[_AnyRealT],
+        x2: npt.NDArray[_AnyRealT] | _AnyRealT,
         /,
         *,
         out: EllipsisType | _tuple2[None] = (None, None),
@@ -22103,17 +22203,28 @@ class _ufunc_22_divmod(_ufunc_22):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs22],
     ) -> _tuple2[npt.NDArray[_AnyRealT]]: ...
-    @overload  # Nd T, Nd T
+    @overload  # Nd T, Nd|0d T
     def __call__(
         self,
         x1: _Array[_AnyShapeT, _AnyRealT],
-        x2: _Array[_AnyShapeT, _AnyRealT],
+        x2: _Array[_AnyShapeT, _AnyRealT] | _AnyRealT,
         /,
         *,
         out: EllipsisType | _tuple2[None] = (None, None),
         dtype: None = None,
         **kwargs: Unpack[_Kwargs22],
     ) -> _tuple2[_Array[_AnyShapeT, _AnyRealT]]: ...
+    @overload  # 0d T, Nd T
+    def __call__(
+        self,
+        x1: _AnyRealT,
+        x2: _Array[_ShapeT, _AnyRealT],
+        /,
+        *,
+        out: EllipsisType | _tuple2[None] = (None, None),
+        dtype: None = None,
+        **kwargs: Unpack[_Kwargs22],
+    ) -> _tuple2[_Array[_ShapeT, _AnyRealT]]: ...
     @overload  # Nd T@integer, 0d int
     def __call__[ShapeT: _Shape, IntT: np.integer](
         self,
@@ -23432,7 +23543,7 @@ class _gufunc_21_matvec_vecmat(_gufunc_21):  # type: ignore[misc]
 #
 # The `_ShapeT_co` param is the output shape for 2d x 2d.
 @type_check_only
-class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore[misc]  # noqa: UP046
+class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore[misc]
     @overload  # ?d ?, ?d|1d ?  (workaround)
     def __call__(
         self,
