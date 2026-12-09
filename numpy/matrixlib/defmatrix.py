@@ -774,7 +774,7 @@ class matrix(N.ndarray):
 
         Notes
         -----
-        Same as `ndarray.ptp`, except, where that would return an `ndarray` object,
+        Same as `numpy.ptp`, except, where that would return an `ndarray` object,
         this returns a `matrix` object.
 
         Examples
@@ -793,7 +793,7 @@ class matrix(N.ndarray):
                 [3]])
 
         """
-        return N.ptp(self, axis, out)._align(axis)
+        return N.ptp(self, axis, out, keepdims=True)._collapse(axis)
 
     @property
     def I(self):  # noqa: E743
