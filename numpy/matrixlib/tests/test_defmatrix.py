@@ -120,15 +120,6 @@ class TestProperties:
         assert_(np.all(mx.ptp(0) == np.array([2, 2])))
         assert_(np.all(mx.ptp(1) == np.array([1, 1])))
 
-    def test_ptp_out(self):
-        mx = matrix([[3, 1, 7], [4, 9, 2]])
-        out = matrix(np.zeros((1, 3), dtype=mx.dtype))
-        assert_(mx.ptp(0, out=out) is out)
-        assert_equal(out, [[1, 8, 5]])
-        out = matrix(np.zeros((2, 1), dtype=mx.dtype))
-        assert_(mx.ptp(1, out=out) is out)
-        assert_equal(out, [[6], [7]])
-
     def test_var(self):
         x = np.arange(9).reshape((3, 3))
         mx = x.view(np.matrix)

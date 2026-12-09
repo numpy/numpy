@@ -793,7 +793,7 @@ class matrix(N.ndarray):
                 [3]])
 
         """
-        return N.ptp(self, axis, out, keepdims=True)._collapse(axis)
+        return N.ptp(self, axis, out)._align(axis)
 
     @property
     def I(self):  # noqa: E743
