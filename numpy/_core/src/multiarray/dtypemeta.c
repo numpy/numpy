@@ -368,8 +368,8 @@ dtypemeta_initialize_struct_from_spec(
 
     if (legacy_proto != NULL) {
         /*
-         * Create the _PyArray_LegacyDescr singleton from the proto, assign
-         * a type number, and register in userdescrs.
+         * Create the singleton, but do not publish it until the casts and
+         * all required slots have been initialized and checked.
          */
         if (spec->flags & NPY_DT_PARAMETRIC) {
             PyErr_SetString(PyExc_TypeError,
@@ -395,60 +395,19 @@ dtypemeta_initialize_struct_from_spec(
             return -1;
         }
 
-        int typenum = NPY_USERDEF + NPY_NUMUSERTYPES;
-        if (typenum >= NPY_VSTRING) {
-            PyErr_SetString(PyExc_ValueError,
-                    "Too many user defined dtypes registered");
-            return -1;
-        }
-
-        /*
-         * Like PyArray_RegisterDataType, this mutates global userdescrs state
-         * and is expected to run during module import while single-threaded.
-         */
-        _PyArray_LegacyDescr **tmp = PyMem_RawRealloc(userdescrs,
-                (NPY_NUMUSERTYPES + 1) * sizeof(void *));
-        if (tmp == NULL) {
-            PyErr_NoMemory();
-            return -1;
-        }
-        userdescrs = tmp;
-
         _PyArray_LegacyDescr *descr = _PyArray_LegacyDescrNewFromPrototype(
                 (PyTypeObject *)DType, legacy_proto, 0);
         if (descr == NULL) {
             return -1;
         }
 
-        userdescrs[NPY_NUMUSERTYPES++] = descr;
-
-        descr->type_num = typenum;
-        legacy_proto->type_num = typenum;
-        DType->type_num = typenum;
+        descr->type_num = -1;
         DType->singleton = (PyArray_Descr *)descr;
     }
-    else {
-        /* invalid type num. Ideally, we get away with it! */
-        DType->type_num = -1;
-    }
+    DType->type_num = -1;
 
-    /*
-     * Handle the scalar type mapping.
-     */
     Py_INCREF(spec->typeobj);
     DType->scalar_type = spec->typeobj;
-    if (PyType_GetFlags(spec->typeobj) & Py_TPFLAGS_HEAPTYPE) {
-        if (PyObject_SetAttrString((PyObject *)DType->scalar_type,
-                "__associated_array_dtype__", (PyObject *)DType) < 0) {
-            Py_DECREF(DType);
-            return -1;
-        }
-    }
-    if (_PyArray_MapPyTypeToDType(DType, DType->scalar_type,
-            legacy_proto != NULL) < 0) {
-        Py_DECREF(DType);
-        return -1;
-    }
 
     /* Ensure cast dict is defined (not sure we have to do it here) */
     NPY_DT_SLOTS(DType)->castingimpls = PyDict_New();
@@ -493,6 +452,57 @@ dtypemeta_initialize_struct_from_spec(
 
     return 0;
 }
+
+
+/* Publish only fully initialized and validated DTypes (gh-33557). */
+NPY_NO_EXPORT int
+dtypemeta_register_from_spec(PyArray_DTypeMeta *DType,
+        PyArrayDTypeMeta_Spec *spec)
+{
+    int is_legacy = (spec->slots != NULL
+            && spec->slots[0].slot == NPY_DT_legacy_descriptor_proto);
+    if (is_legacy) {
+        int typenum = NPY_USERDEF + NPY_NUMUSERTYPES;
+        if (typenum >= NPY_VSTRING) {
+            PyErr_SetString(PyExc_ValueError,
+                    "Too many user defined dtypes registered");
+            return -1;
+        }
+
+        /*
+         * Like PyArray_RegisterDataType, this assumes single-threaded
+         * registration.
+         */
+        _PyArray_LegacyDescr **tmp = PyMem_RawRealloc(userdescrs,
+                (NPY_NUMUSERTYPES + 1) * sizeof(void *));
+        if (tmp == NULL) {
+            PyErr_NoMemory();
+            return -1;
+        }
+        userdescrs = tmp;
+
+        PyArray_DescrProto *proto = spec->slots[0].pfunc;
+        DType->singleton->type_num = typenum;
+        DType->type_num = typenum;
+        proto->type_num = typenum;
+        /*
+         * A scalar metaclass hook can already use the type number below.
+         * Keep the complete descriptor alive even if scalar mapping fails.
+         * Scalar discovery must use the scalar mapping, not this table.
+         */
+        Py_INCREF(DType->singleton);
+        userdescrs[NPY_NUMUSERTYPES++] = (_PyArray_LegacyDescr *)DType->singleton;
+    }
+
+    if (PyType_GetFlags(DType->scalar_type) & Py_TPFLAGS_HEAPTYPE) {
+        if (PyObject_SetAttrString((PyObject *)DType->scalar_type,
+                "__associated_array_dtype__", (PyObject *)DType) < 0) {
+            return -1;
+        }
+    }
+    return _PyArray_MapPyTypeToDType(DType, DType->scalar_type, is_legacy);
+}
+
 
 /**
  * tp_is_gc slot of Python types. This is implemented only for documentation

@@ -626,6 +626,126 @@ create_custom_field_dtype(PyObject *NPY_UNUSED(mod), PyObject *args)
 }
 
 
+static PyObject *
+legacy_spec_getitem(PyArray_Descr *NPY_UNUSED(descr), char *data)
+{
+    double value;
+    memcpy(&value, data, sizeof(value));
+    return PyFloat_FromDouble(value);
+}
+
+static int
+legacy_spec_setitem(PyArray_Descr *NPY_UNUSED(descr), PyObject *obj, char *data)
+{
+    double value = PyFloat_AsDouble(obj);
+    if (value == -1 && PyErr_Occurred()) {
+        return -1;
+    }
+    memcpy(data, &value, sizeof(value));
+    return 0;
+}
+
+static int
+legacy_spec_copy(PyArrayMethod_Context *NPY_UNUSED(context),
+        char *const data[], npy_intp const dimensions[],
+        npy_intp const strides[], NpyAuxData *NPY_UNUSED(auxdata))
+{
+    for (npy_intp i = 0; i < dimensions[0]; i++) {
+        memcpy(data[1] + i * strides[1], data[0] + i * strides[0],
+                sizeof(double));
+    }
+    return 0;
+}
+
+/* Register a float64-like legacy DType, optionally omitting required slots. */
+static PyObject *
+create_legacy_dtype_from_spec(PyObject *NPY_UNUSED(mod), PyObject *args)
+{
+    PyTypeObject *scalar_type;
+    int error = 0;
+    if (!PyArg_ParseTuple(args, "O!|i", &PyType_Type, &scalar_type, &error)) {
+        return NULL;
+    }
+
+    PyArray_Descr *f8 = PyArray_DescrFromType(NPY_DOUBLE);
+    if (f8 == NULL) {
+        return NULL;
+    }
+    PyArray_ArrFuncs funcs = *_PyDataType_GetArrFuncs(f8);
+    PyArray_DescrProto proto = {0};
+    proto.typeobj = scalar_type;
+    proto.kind = 'f';
+    proto.type = 'Q';
+    proto.byteorder = '=';
+    proto.elsize = f8->elsize;
+    proto.alignment = f8->alignment;
+    proto.f = &funcs;
+    Py_DECREF(f8);
+
+    PyType_Slot slots[] = {
+        {NPY_DT_legacy_descriptor_proto, &proto},
+        {NPY_DT_getitem, legacy_spec_getitem},
+        {NPY_DT_setitem, legacy_spec_setitem},
+        {0, NULL},
+        {0, NULL},
+    };
+    if (error == 1) {
+        slots[1].pfunc = NULL;
+    }
+    else if (error == 2) {
+        slots[2].pfunc = NULL;
+    }
+    else if (error == 3) {
+        slots[3].slot = NPY_DT_ensure_canonical;
+    }
+
+    PyType_Slot cast_slots[] = {
+        {NPY_METH_strided_loop, legacy_spec_copy},
+        {NPY_METH_unaligned_strided_loop, legacy_spec_copy},
+        {0, NULL},
+    };
+    PyArray_DTypeMeta *dtypes[2] = {NULL, NULL};
+    PyArrayMethod_Spec cast = {
+        .name = "legacy_spec_copy",
+        .nin = 1,
+        .nout = 1,
+        .casting = NPY_NO_CASTING,
+        .flags = NPY_METH_SUPPORTS_UNALIGNED,
+        .dtypes = dtypes,
+        .slots = cast_slots,
+    };
+    PyArrayMethod_Spec *casts[] = {&cast, NULL};
+    if (error == 4) {
+        casts[0] = NULL;
+    }
+    else if (error == 5) {
+        cast.flags = 0;
+    }
+    PyArrayDTypeMeta_Spec spec = {
+        .typeobj = scalar_type,
+        .slots = slots,
+        .casts = casts,
+    };
+    PyType_Slot type_slots[] = {{0, NULL}};
+    PyType_Spec type_spec = {
+        .name = "numpy._core._multiarray_tests.LegacySpecDType",
+        .flags = Py_TPFLAGS_DEFAULT,
+        .slots = type_slots,
+    };
+    PyArray_DTypeMeta *dtype = (PyArray_DTypeMeta *)PyType_FromMetaclass(
+            Py_TYPE(&PyArrayDescr_Type), NULL, &type_spec,
+            (PyObject *)&PyArrayDescr_Type);
+    if (dtype == NULL) {
+        return NULL;
+    }
+    if (PyArrayInitDTypeMeta_FromSpec(dtype, &spec) < 0) {
+        Py_DECREF(dtype);
+        return NULL;
+    }
+    return (PyObject *)dtype;
+}
+
+
 PyObject *
 corrupt_or_fix_bufferinfo(PyObject *dummy, PyObject *obj)
 {
@@ -2353,6 +2473,9 @@ static PyMethodDef Multiarray_TestsMethods[] = {
         METH_VARARGS, NULL},
     {"create_custom_field_dtype",
         create_custom_field_dtype,
+        METH_VARARGS, NULL},
+    {"create_legacy_dtype_from_spec",
+        create_legacy_dtype_from_spec,
         METH_VARARGS, NULL},
     {"corrupt_or_fix_bufferinfo",
         corrupt_or_fix_bufferinfo,

@@ -15,7 +15,10 @@ import pytest
 
 import numpy as np
 import numpy.dtypes
-from numpy._core._multiarray_tests import create_custom_field_dtype
+from numpy._core._multiarray_tests import (
+    create_custom_field_dtype,
+    create_legacy_dtype_from_spec,
+)
 from numpy._core._rational_tests import rational, rational2
 from numpy.testing import (
     HAS_REFCOUNT,
@@ -2249,6 +2252,109 @@ class TestUserDType:
             # Tests that a dtype must have its type field set up to np.dtype
             # or in this case a builtin instance.
             create_custom_field_dtype(blueprint, mytype, 2)
+
+
+@pytest.mark.thread_unsafe(reason="dtype setup mutates global state")
+@pytest.mark.leaks_references(reason="dynamically creates custom dtypes")
+@pytest.mark.xfail("LSAN_OPTIONS" in os.environ, reason="known leak", run=False)
+class TestLegacyDTypeFromSpec:
+    def test_registration(self):
+        class Scalar(np.float64):
+            pass
+
+        dtype = create_legacy_dtype_from_spec(Scalar)
+        assert type(np.dtype(Scalar)) is dtype
+        assert Scalar.__associated_array_dtype__ is dtype
+        arr = np.array([Scalar(1.5)])
+        assert type(arr.dtype) is dtype
+        assert arr[0] == 1.5
+        assert arr.copy()[0] == 1.5
+
+    @pytest.mark.parametrize("error, message", [
+        (1, "getitem/setitem"),
+        (2, "getitem/setitem"),
+        (3, "ensure_canonical"),
+        (4, "between its own instances"),
+        (5, "NPY_METH_SUPPORTS_UNALIGNED"),
+    ])
+    def test_failed_registration(self, error, message):
+        class Scalar(np.float64):
+            pass
+
+        with pytest.raises((RuntimeError, TypeError), match=message):
+            create_legacy_dtype_from_spec(Scalar, error)
+        assert np.dtype(Scalar) is np.dtype(np.float64)
+        assert "__associated_array_dtype__" not in Scalar.__dict__
+        arr = np.array([Scalar(1.5)])
+        assert arr.dtype is np.dtype(np.float64)
+        assert arr[0] == 1.5
+
+        # A failed initialization must not prevent a later valid registration.
+        dtype = create_legacy_dtype_from_spec(Scalar)
+        assert type(np.dtype(Scalar)) is dtype
+        assert type(np.array([Scalar(1.5)]).dtype) is dtype
+
+    @pytest.mark.parametrize("builtin", [True, False])
+    def test_duplicate_scalar(self, builtin):
+        if builtin:
+            scalar = np.float64
+        else:
+            class scalar(np.float64):
+                pass
+
+            create_legacy_dtype_from_spec(scalar)
+        original = np.dtype(scalar)
+        with pytest.raises(RuntimeError, match="only map one python type"):
+            create_legacy_dtype_from_spec(scalar)
+        assert np.dtype(scalar) is original
+        assert np.array([scalar(1.5)]).dtype is original
+
+    @pytest.mark.parametrize("scalar_base", [np.generic, np.float64])
+    def test_reentrant_registration(self, scalar_base):
+        seen = []
+
+        class Meta(type):
+            def __setattr__(cls, name, value):
+                super().__setattr__(name, value)
+                if name == "__associated_array_dtype__":
+                    descr = value()
+                    assert np.result_type(descr, descr) is descr
+                    arr = np.array([1.5], dtype=descr)
+                    assert arr.copy().view(np.float64)[0] == 1.5
+                    # Promotion must be safe even if there is no common dtype.
+                    try:
+                        np.result_type(descr, np.float64)
+                    except np.exceptions.DTypePromotionError:
+                        pass
+                    seen.append(value)
+
+        class Scalar(scalar_base, metaclass=Meta):
+            pass
+
+        dtype = create_legacy_dtype_from_spec(Scalar)
+        assert seen == [dtype]
+        assert type(np.dtype(Scalar)) is dtype
+
+    def test_scalar_hook_failure(self):
+        seen = []
+
+        class Meta(type):
+            def __setattr__(cls, name, value):
+                if name == "__associated_array_dtype__":
+                    seen.append(value)
+                    raise RuntimeError("scalar hook failed")
+                super().__setattr__(name, value)
+
+        class Scalar(np.float64, metaclass=Meta):
+            pass
+
+        with pytest.raises(RuntimeError, match="scalar hook failed"):
+            create_legacy_dtype_from_spec(Scalar)
+        assert np.dtype(Scalar) is np.dtype(np.float64)
+        assert np.array([Scalar(1.5)]).dtype is np.dtype(np.float64)
+        # The hook may retain the DType even when registration fails.
+        arr = np.array([1.5], dtype=seen[0]())
+        assert arr.copy()[0] == 1.5
 
 
 class TestClassGetItem:

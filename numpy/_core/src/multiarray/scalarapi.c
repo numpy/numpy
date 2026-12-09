@@ -288,10 +288,15 @@ PyArray_FromScalar(PyObject *scalar, PyArray_Descr *outcode)
 NPY_NO_EXPORT PyArray_Descr *
 PyArray_DescrFromTypeObject(PyObject *type)
 {
-    /* if it's a builtin type, then use the typenumber */
-    int typenum = _typenum_fromtypeobj(type,1);
-    if (typenum != NPY_NOTYPE) {
-        return PyArray_DescrFromType(typenum);
+    /* Use the same scalar mapping as array discovery (gh-33557). */
+    PyObject *DType = PyArray_DiscoverDTypeFromScalarType((PyTypeObject *)type);
+    if (DType != NULL) {
+        PyArray_Descr *descr = PyArray_GetDefaultDescr((PyArray_DTypeMeta *)DType);
+        Py_DECREF(DType);
+        return descr;
+    }
+    if (PyErr_Occurred()) {
+        return NULL;
     }
 
     /* Check the generic types, was deprecated in 1.19 and removed for 2.3 */
@@ -330,10 +335,6 @@ PyArray_DescrFromTypeObject(PyObject *type)
         PyErr_SetString(PyExc_TypeError,
             "Converting `np.generic` to a dtype is not allowed.");
         return NULL;
-    }
-
-    if (typenum != NPY_NOTYPE) {
-        return PyArray_DescrFromType(typenum);
     }
 
     /*
@@ -384,11 +385,6 @@ PyArray_DescrFromTypeObject(PyObject *type)
         new->typeobj = (PyTypeObject *)type;
         Py_INCREF(type);
         return (PyArray_Descr *)new;
-    }
-
-    PyObject *DType = PyArray_DiscoverDTypeFromScalarType((PyTypeObject *)type);
-    if (DType != NULL) {
-        return PyArray_GetDefaultDescr((PyArray_DTypeMeta *)DType);
     }
 
     return _descr_from_subtype(type);

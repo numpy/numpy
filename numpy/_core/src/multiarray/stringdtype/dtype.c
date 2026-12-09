@@ -1220,6 +1220,11 @@ init_string_dtype(void)
     PyArray_StringDType.singleton = (PyArray_Descr *)singleton;
     PyArray_StringDType.type_num = NPY_VSTRING;
 
+    if (dtypemeta_register_from_spec(
+                &PyArray_StringDType, &PyArray_StringDType_DTypeSpec) < 0) {
+        return -1;
+    }
+
     for (int i = 0; PyArray_StringDType_casts[i] != NULL; i++) {
         PyMem_Free(PyArray_StringDType_casts[i]->dtypes);
         PyMem_RawFree((void *)PyArray_StringDType_casts[i]->name);

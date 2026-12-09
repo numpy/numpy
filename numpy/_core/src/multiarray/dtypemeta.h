@@ -186,6 +186,10 @@ NPY_NO_EXPORT int
 dtypemeta_initialize_struct_from_spec(PyArray_DTypeMeta *DType, PyArrayDTypeMeta_Spec *spec, int priv);
 
 NPY_NO_EXPORT int
+dtypemeta_register_from_spec(PyArray_DTypeMeta *DType,
+        PyArrayDTypeMeta_Spec *spec);
+
+NPY_NO_EXPORT int
 python_builtins_are_known_scalar_types(
         PyArray_DTypeMeta *cls, PyTypeObject *pytype);
 
