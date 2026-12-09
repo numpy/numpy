@@ -110,30 +110,29 @@ struct Sinc {
     {
         using D = SincData<X>;
         using U = hwy::MakeUnsigned<X>;
+        using V = Vec<X>;
         constexpr X kOne = 1;
-        const Vec<X> zeros = Zero<X>();
-        const Vec<X> ones = Set(kOne);
-        const Vec<X> int_min = Set(D::kIntMin);
+        const V zeros = Zero<X>();
+        const V ones = Set(kOne);
+        const V int_min = Set(D::kIntMin);
         // Eliminate NaN to avoid FP invalid exception
-        const auto nan_mask = hn::IsNaN(x);
-        const Vec<X> ax = Min(Abs(hn::IfThenZeroElse(nan_mask, x)), int_min);
+        const Mask<X> nan_mask = hn::IsNaN(x);
+        const V ax = Min(Abs(hn::IfThenZeroElse(nan_mask, x)), int_min);
         // ax + kIntMin rounds to the nearest even integer, and its lowest
         // mantissa bit is the parity of n
-        const Vec<X> big = Add(ax, int_min);
-        const Vec<X> n = Sub(big, int_min);
-        const Vec<X> odd =
-                BitCast<X>(hn::ShiftLeft<sizeof(X) * 8 - 1>(BitCast<U>(big)));
+        const V big = Add(ax, int_min);
+        const V n = Sub(big, int_min);
+        const V odd = BitCast<X>(hn::ShiftLeft<sizeof(X) * 8 - 1>(BitCast<U>(big)));
         // + 0 turns -0 at odd integers into +0
-        const Vec<X> r = Add(Xor(Sub(ax, n), odd), zeros);
-        const Vec<X> t = Mul(r, r);
+        const V r = Add(Xor(Sub(ax, n), odd), zeros);
+        const V t = Mul(r, r);
         constexpr size_t kDeg = std::size(D::kCoef) - 1;
-        const Vec<X> q = horner(t, D::kCoef, std::make_index_sequence<kDeg>());
-        const Vec<X> tq = Mul(t, q);
+        const V q = horner(t, D::kCoef, std::make_index_sequence<kDeg>());
+        const V tq = Mul(t, q);
         // n == 0 includes x == 0 and the unused lanes of the tail
-        const auto n_zero = Eq(n, zeros);
-        Vec<X> out = Div(hn::MulAdd(r, tq, r), hn::IfThenElse(n_zero, ones, ax));
-        out = hn::IfThenElse(n_zero, Add(ones, tq), out);
-        return hn::IfThenElse(nan_mask, x, out);
+        const Mask<X> n_zero = Eq(n, zeros);
+        const V out = Div(hn::MulAdd(r, tq, r), hn::IfThenElse(n_zero, ones, ax));
+        return hn::IfThenElse(nan_mask, x, hn::MaskedAddOr(out, n_zero, ones, tq));
     }
 #endif
 };
@@ -312,8 +311,7 @@ NPY_CPU_DISPATCH_CURFX(HALF_sinc)(char **args, npy_intp const *dimensions,
     const Sinc<float> op;
     UNARY_LOOP
     {
-        const float in1 = float(np::Half::FromBits(*(npy_half *)ip1));
-        *(npy_half *)op1 = np::Half(op(in1)).Bits();
+        *(np::Half *)op1 = np::Half(op(float(*(np::Half *)ip1)));
     }
 }
 
