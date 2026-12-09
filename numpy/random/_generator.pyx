@@ -3973,7 +3973,8 @@ cdef class Generator:
         Parameters
         ----------
         n : int or array-like of ints
-            Number of experiments.
+            Number of experiments. Floats are also accepted, but they will be
+            truncated to integers before validation.
         pvals : array-like of floats
             Probabilities of each of the ``p`` different outcomes with shape
             ``(k0, k1, ..., kn, p)``. Each element ``pvals[i,j,...,:]`` must
