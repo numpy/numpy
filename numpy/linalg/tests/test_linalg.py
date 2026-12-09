@@ -1807,8 +1807,9 @@ class TestMatrixRank:
         # complex and integer input
         assert_equal(matrix_rank(np.array([3j, 4]), tol=4.99), 1)
         assert_equal(matrix_rank(np.array([3, 4]), tol=5), 0)
-        # no overflow/underflow in the norm
-        assert_equal(matrix_rank(np.array([1e300, 1e300]), tol=1e300), 1)
+        # no overflow/underflow in the norm: ||[1e300, 1e300]|| is about
+        # 1.41e300, so an overflowed (inf) norm would give rank 1 here
+        assert_equal(matrix_rank(np.array([1e300, 1e300]), tol=2e300), 0)
         assert_equal(matrix_rank(np.array([1e-300, 1e-300]), tol=1e-300), 1)
         # all zeros has rank 0 for any tolerance
         assert_equal(matrix_rank(np.zeros(3), tol=0), 0)
@@ -1816,6 +1817,14 @@ class TestMatrixRank:
         # rtol >= 1 makes every vector rank deficient, as in the 2-D case
         assert_equal(matrix_rank(w, rtol=1.0), 0)
         assert_equal(matrix_rank(w[np.newaxis, :], rtol=1.0), 0)
+        # array-like tol/rtol broadcast as for the explicit 2-D row vector
+        tol = np.array([4., 6.])
+        assert_equal(matrix_rank(w, tol=tol), np.array([1, 0]))
+        assert_equal(matrix_rank(w, tol=tol),
+                     matrix_rank(w[np.newaxis, :], tol=tol))
+        rtol = np.array([0.5, 2.])
+        assert_equal(matrix_rank(w, rtol=rtol),
+                     matrix_rank(w[np.newaxis, :], rtol=rtol))
         # scalars are treated as 1 x 1 matrices
         assert_equal(matrix_rank(1e-14, tol=1e-13), 0)
         assert_equal(matrix_rank(-2.0, tol=1.0), 1)
