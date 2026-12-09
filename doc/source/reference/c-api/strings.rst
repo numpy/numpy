@@ -121,6 +121,8 @@ Types
     information about the missing string object that is commonly needed in cast
     and ufunc loop implementations.
 
+    When targeting ``abi3t``, this struct is opaque.
+
     .. code-block:: c
 
         typedef struct {
