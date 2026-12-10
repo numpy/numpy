@@ -170,8 +170,20 @@ rfft_impl(char **args, npy_intp const *dimensions, npy_intp const *steps,
      */
     admiral::plan_r2c<T> plan(npts, adm_options);
     auto buffered = (step_out != sizeof(std::complex<T>));
-    std::vector<std::complex<T>> obuff(buffered ? nout : 0);
     auto staged = !(step_in == sizeof(T) && nin >= npts);
+    /*
+     * Contiguous lines at whole-element distances with one scale factor and
+     * output rows that do not overlap: one batched call, and the engine runs
+     * the row loop.
+     */
+    const npy_intp rs = (npy_intp)sizeof(T), cs = (npy_intp)sizeof(std::complex<T>);
+    if (!staged && !buffered && sf == 0 && si >= 0 && si % rs == 0 &&
+            so >= 0 && so % cs == 0 && (n_outer == 1 || so >= (npy_intp)nout * cs)) {
+        plan.forward_many((const T *)ip, (size_t)(si / rs), (std::complex<T> *)op,
+                          (size_t)(so / cs), n_outer, *(T *)fp);
+        return;
+    }
+    std::vector<std::complex<T>> obuff(buffered ? nout : 0);
     std::vector<T> ibuff(staged ? npts : 0);
     auto nin_used = nin <= npts ? nin : npts;
     for (size_t i = 0; i < n_outer; i++, ip += si, fp += sf, op += so) {
