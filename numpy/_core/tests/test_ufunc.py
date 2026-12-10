@@ -2762,6 +2762,25 @@ class TestUfunc:
 
         assert out == expected.astype(np.float32)
 
+    def test_reduce_initial_not_cast_to_out(self):
+        out = np.zeros((), dtype=np.int64)
+        np.prod(np.array([2., 2.]), initial=0.5, out=out)
+        assert out == 2
+        # Casting -inf to an integer would give a RuntimeWarning.
+        np.max(np.array([1.5, 2.5, 3.5]), where=[True, True, False],
+               initial=-np.inf, out=out)
+        assert out == 2
+
+    def test_reduce_out_dtype_not_used_for_calculation(self):
+        # The year 1500 cannot be represented with nanosecond precision.
+        dates = np.array(["1500-01-01", "2020-01-01"], dtype="M8[D]")
+        out = np.zeros((), dtype="M8[ns]")
+        dates.max(out=out)
+        assert out == np.datetime64("2020-01-01")
+        out = np.zeros(2, dtype="M8[ns]")
+        np.maximum.accumulate(dates[::-1], out=out)
+        assert_array_equal(out, np.datetime64("2020-01-01"))
+
     @pytest.mark.parametrize("bufsize", [32, 128, 8192])
     @pytest.mark.parametrize("trailing", [1, 3, 7])
     def test_broadcast_where_buffer_reuse(self, trailing, bufsize):

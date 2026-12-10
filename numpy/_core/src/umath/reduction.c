@@ -21,6 +21,7 @@
 #include "array_assign.h"
 #include "array_coercion.h"
 #include "array_method.h"
+#include "convert_datatype.h"
 #include "ctors.h"
 #include "refcount.h"
 
@@ -184,6 +185,7 @@ PyUFunc_ReduceWrapper(PyArrayMethod_Context *context,
 {
     assert(loop != NULL);
     PyArrayObject *result = NULL;
+    PyArrayObject *accumulators[NPY_MAXARGS] = {NULL};
     npy_intp skip_first_count = 0;
     int nout = context->method->nout;
 
@@ -297,6 +299,27 @@ PyUFunc_ReduceWrapper(PyArrayMethod_Context *context,
             }
             goto fail;
         }
+    }
+
+    /*
+     * The initial value is stored in `out`, and a buffered iterator copies the
+     * running result to `out` and back.  Both lose information if the cast to
+     * the dtype of `out` is lossy, so reduce into a temporary of the
+     * accumulator dtype and cast once at the end.
+     */
+    for (int i = 0; i < nout; i++) {
+        npy_intp view_offset = NPY_MIN_INTP;
+        if (out[i] == NULL || (PyArray_SafeCast(PyArray_DESCR(out[i]), op_dtypes[i],
+                &view_offset, NPY_NO_CASTING, 1) && view_offset == 0)) {
+            continue;
+        }
+        Py_INCREF(op_dtypes[i]);
+        accumulators[i] = (PyArrayObject *)PyArray_NewLikeArray(
+                out[i], NPY_KEEPORDER, op_dtypes[i], 0);
+        if (accumulators[i] == NULL) {
+            goto fail;
+        }
+        op[i] = accumulators[i];
     }
 
     iter = NpyIter_AdvancedNew(wheremask == NULL ? nout + 1 : nout + 2, op, it_flags,
@@ -543,7 +566,14 @@ PyUFunc_ReduceWrapper(PyArrayMethod_Context *context,
         PyMem_FREE(initial_buf[i]);
     }
     NPY_AUXDATA_FREE(auxdata);
-    if (!NpyIter_Deallocate(iter)) {
+    int success = NpyIter_Deallocate(iter);
+    for (int i = 0; i < nout; i++) {
+        if (success && accumulators[i] != NULL) {
+            success = PyArray_CopyInto(out[i], accumulators[i]) == 0;
+        }
+        Py_XDECREF(accumulators[i]);
+    }
+    if (!success) {
         Py_DECREF(ret);
         return NULL;
     }
@@ -559,6 +589,9 @@ fail:
     NPY_AUXDATA_FREE(auxdata);
     if (iter != NULL) {
         NpyIter_Deallocate(iter);
+    }
+    for (int i = 0; i < nout; i++) {
+        Py_XDECREF(accumulators[i]);
     }
 
     return NULL;

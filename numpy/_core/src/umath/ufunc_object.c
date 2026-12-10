@@ -2541,6 +2541,17 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
     }
 
     /*
+     * If `arr` already has the accumulator's DType, one of its elements is a
+     * valid accumulator.  Resolve with its descriptor rather than the one of
+     * `out`, so that `out` is only a destination for the result.
+     */
+    PyArrayObject *resolve_ops[3] = {ops[0], arr, _out};
+    if (NPY_DTYPE(PyArray_DESCR(arr)) == signature[0]) {
+        resolve_ops[0] = arr;
+        resolve_ops[2] = NULL;
+    }
+
+    /*
      * Find the correct descriptors for the operation.  We use unsafe casting
      * for historic reasons: The logic ufuncs required it to cast everything to
      * boolean.  However, we now special case the logical ufuncs, so that the
@@ -2548,7 +2559,7 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
      * (although this should possibly happen through a deprecation)
      */
     int res = resolve_descriptors(3, ufunc, ufuncimpl,
-            ops, out_descrs, signature, operation_DTypes, NULL, casting);
+            resolve_ops, out_descrs, signature, operation_DTypes, NULL, casting);
     if (res < 0) {
         return NULL;
     }
