@@ -1,7 +1,6 @@
 from collections.abc import Callable, Mapping
 from enum import Enum
-from typing import Any, Generic, Literal as L, Self, overload, override
-from typing_extensions import TypeVar
+from typing import Any, Generic, Literal as L, Self, TypeVar, overload, override
 
 __all__ = ["Expr"]
 

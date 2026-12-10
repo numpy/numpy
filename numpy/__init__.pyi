@@ -8,8 +8,9 @@ from abc import abstractmethod
 from builtins import bool as py_bool, str as py_str, type as py_type
 from decimal import Decimal
 from fractions import Fraction
-from types import EllipsisType, ModuleType, MappingProxyType, GenericAlias
+from types import CapsuleType, EllipsisType, ModuleType, MappingProxyType, GenericAlias
 from uuid import UUID
+from warnings import deprecated
 
 from numpy.__config__ import show_config
 from numpy._pytesttester import PytestTester
@@ -136,6 +137,7 @@ from typing import (
     SupportsFloat,
     SupportsInt,
     SupportsIndex,
+    TypeVar,
     Unpack,
     final,
     overload,
@@ -148,7 +150,7 @@ from typing import (
 # library include `typing_extensions` stubs:
 # https://github.com/python/typeshed/blob/main/stdlib/typing_extensions.pyi
 from _typeshed import Incomplete, StrOrBytesPath, SupportsFlush, SupportsWrite
-from typing_extensions import CapsuleType, TypedDict, TypeVar, deprecated, disjoint_base
+from typing_extensions import TypedDict, disjoint_base
 
 from numpy import (
     char,

@@ -2801,7 +2801,8 @@ def norm(x, ord=None, axis=None, keepdims=False):
             raise ValueError(f"Invalid norm order '{ord}' for vectors")
         else:
             absx = abs(x)
-            absx **= ord
+            with errstate(divide='ignore'):
+                absx **= ord
             ret = add.reduce(absx, axis=axis, keepdims=keepdims)
             ret **= reciprocal(ord, dtype=ret.dtype)
             return ret

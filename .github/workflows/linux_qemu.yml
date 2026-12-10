@@ -124,13 +124,13 @@ jobs:
           rm -f /usr/bin/ninja && ln -s /host/usr/bin/ninja /usr/bin/ninja &&
           git config --global --add safe.directory /numpy &&
 
-          uv venv --python 3.12 .venv &&
+          uv venv --python 3.13 .venv &&
           source .venv/bin/activate &&
 
           # Install build requirements, apart from ninja.
           # The host ninja is used for the build
           echo ninja > exclude.txt && uv pip install --group /numpy/pyproject.toml:dev-cli --excludes exclude.txt &&
-          uv pip install --group /numpy/pyproject.toml:test-extending --excludes exclude.txt &&
+          uv pip install --group /numpy/pyproject.toml:test-c-extending --excludes exclude.txt &&
 
           rm -f /usr/local/bin/ninja && mkdir -p /usr/local/bin && ln -s /host/usr/bin/ninja /usr/local/bin/ninja
         "
@@ -240,13 +240,13 @@ jobs:
               --extra-index-url https://mirrors.loong64.com/pypi/simple \
               --only-binary=":all:" uv &&
           export PATH="/root/.local/bin:$PATH" &&
-          uv venv --python 3.12 .venv &&
+          uv venv --python 3.13 .venv &&
           source .venv/bin/activate &&
 
           # Install build requirements, apart from ninja.
           # The host ninja is used for the build
           echo ninja > exclude.txt && uv pip install --group /numpy/pyproject.toml:dev-cli --excludes exclude.txt &&
-          uv pip install --group /numpy/pyproject.toml:test-extending --excludes exclude.txt &&
+          uv pip install --group /numpy/pyproject.toml:test-c-extending --excludes exclude.txt &&
 
           rm -f /usr/local/bin/ninja && mkdir -p /usr/local/bin && ln -s /host/usr/bin/ninja /usr/local/bin/ninja
         "

@@ -5,6 +5,7 @@ Release notes
 .. toctree::
     :maxdepth: 2
 
+    2.7.0 <release/2.7.0-notes>
     2.6.0 <release/2.6.0-notes>
     2.5.5 <release/2.5.5-notes>
     2.5.4 <release/2.5.4-notes>
