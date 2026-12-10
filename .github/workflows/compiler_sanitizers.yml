@@ -202,7 +202,7 @@ jobs:
           export LD_LIBRARY_PATH=$GITHUB_WORKSPACE/openblas-tsan/lib
           python -m spin run python -P -c "import numpy; numpy.show_config()"
           python -m spin test \
-          `find numpy -name "test*.py" | xargs grep -E -l "import threading|ThreadPoolExecutor|run_threaded" | tr '\n' ' '` \
+          `find numpy -path "*/tests/*" -name "test*.py" | xargs grep -E -l "import threading|ThreadPoolExecutor|run_threaded" | tr '\n' ' '` \
            -- -v -s --timeout=600 --durations=10 --available-memory=1GB
 
   clang_ASAN:
