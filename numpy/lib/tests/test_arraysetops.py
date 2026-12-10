@@ -115,6 +115,14 @@ class TestSetOps:
 
         assert_array_equal([], setxor1d([], []))
 
+    def test_setxor1d_mixed_int64_uint64_exact(self):
+        base = 2**62
+        a = np.array([base + 24], dtype=np.uint64)
+        b = np.array([base + 25], dtype=np.int64)
+        expected = np.array([base + 24, base + 25], dtype=object)
+        assert_array_equal(setxor1d(a, b), expected)
+        assert_array_equal(setxor1d(a, a.astype(np.int64)), [])
+
     def test_setxor1d_unique(self):
         a = np.array([1, 8, 2, 3])
         b = np.array([6, 5, 4, 8])
@@ -600,6 +608,14 @@ class TestSetOps:
         assert_array_equal(z, ez)
 
         assert_array_equal([], union1d([], []))
+
+    def test_union1d_mixed_int64_uint64_exact(self):
+        base = 2**62
+        a = np.array([base + 24], dtype=np.uint64)
+        b = np.array([base + 25], dtype=np.int64)
+        expected = np.array([base + 24, base + 25], dtype=object)
+        assert_array_equal(union1d(a, b), expected)
+        assert_array_equal(union1d(a, a.astype(np.int64)), a.astype(object))
 
     def test_setdiff1d(self):
         a = np.array([6, 5, 4, 7, 1, 2, 7, 4])

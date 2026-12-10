@@ -681,6 +681,21 @@ def promotes_to_float(dt1, dt2):
             and np.result_type(dt1, dt2).kind == "f")
 
 
+def _concatenate_exact_integer(ar1, ar2, axis=None):
+    """Concatenate without rounding mixed signed/uint64 integers.
+
+    Signed integers and uint64 promote to float64, which cannot represent
+    large integer values exactly. Object arrays retain exact integer values
+    and support exact ordering comparisons for this mixed input family.
+    """
+    ar1 = np.asanyarray(ar1)
+    ar2 = np.asanyarray(ar2)
+    if promotes_to_float(ar1.dtype, ar2.dtype):
+        ar1 = ar1.astype(object)
+        ar2 = ar2.astype(object)
+    return np.concatenate((ar1, ar2), axis=axis)
+
+
 def _intersect1d_dispatcher(
         ar1, ar2, assume_unique=None, return_indices=None):
     return (ar1, ar2)
@@ -822,7 +837,7 @@ def setxor1d(ar1, ar2, assume_unique=False):
         ar1 = unique(ar1)
         ar2 = unique(ar2)
 
-    aux = np.concatenate((ar1, ar2), axis=None)
+    aux = _concatenate_exact_integer(ar1, ar2, axis=None)
     if aux.size == 0:
         return aux
 
@@ -1193,7 +1208,7 @@ def union1d(ar1, ar2):
     >>> reduce(np.union1d, ([1, 3, 4, 3], [3, 1, 2, 1], [6, 3, 4, 2]))
     array([1, 2, 3, 4, 6])
     """
-    return unique(np.concatenate((ar1, ar2), axis=None))
+    return unique(_concatenate_exact_integer(ar1, ar2, axis=None))
 
 
 def _setdiff1d_dispatcher(ar1, ar2, assume_unique=None):
