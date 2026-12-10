@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["cp313"]
+        python: ["cp312"]
 
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
