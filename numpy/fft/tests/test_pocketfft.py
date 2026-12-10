@@ -521,6 +521,41 @@ class TestFFT1D:
         assert result is out
         assert_array_equal(result, expected)
 
+    @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn, np.fft.rfftn,
+                                     np.fft.fft2, np.fft.ifft2, np.fft.rfft2])
+    @pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64,
+                                       np.complex64])
+    def test_fftn_empty_axes(self, fft, dtype):
+        # With no axes, nothing is transformed, but the result should still
+        # be a new array, with the dtype a 1-D transform would give.
+        if fft in (np.fft.rfftn, np.fft.rfft2):
+            if dtype is np.complex64:
+                pytest.skip("rfft does not accept complex input")
+            expected_dtype = np.fft.rfft(np.ones(2, dtype)).dtype
+        else:
+            expected_dtype = np.fft.fft(np.ones(2, dtype)).dtype
+        x = np.arange(6, dtype=dtype).reshape(2, 3)
+        result = fft(x, axes=())
+        assert not np.shares_memory(result, x)
+        assert result.dtype == expected_dtype
+        assert_array_equal(result, x)
+
+        out = np.zeros(x.shape, expected_dtype)
+        result = fft(x, axes=(), out=out)
+        assert result is out
+        assert_array_equal(result, x)
+        with pytest.raises(ValueError, match="has wrong shape"):
+            fft(x, axes=(), out=np.zeros((2, 2, 3), expected_dtype))
+        # Like for the transforms, the result cannot be cast to real.
+        with pytest.raises(TypeError, match="Cannot cast"):
+            fft(x, axes=(), out=np.zeros(x.shape))
+
+    def test_fftn_0d(self):
+        # A 0-d array has no axes to transform either.
+        result = np.fft.fftn(np.array(3.))
+        assert result.dtype == np.complex128
+        assert result == 3.
+
 
 @pytest.mark.parametrize(
         "dtype",

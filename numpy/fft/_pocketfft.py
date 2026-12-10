@@ -36,6 +36,7 @@ import warnings
 from numpy._core import (
     asarray,
     conjugate,
+    copyto,
     empty_like,
     overrides,
     reciprocal,
@@ -719,6 +720,16 @@ def _raw_fftnd(a, s=None, axes=None, function=fft, norm=None, out=None):
     a = asarray(a)
     s, axes = _cook_nd_args(a, s, axes)
     axes = [normalize_axis_index(axis, a.ndim) for axis in axes]
+    if not axes:
+        # Nothing to transform, but still return a new array (or out) with
+        # the dtype the transforms would give.
+        result = a.astype(result_type(a.dtype, 1j))
+        if out is None:
+            return result
+        if out.shape != a.shape:
+            raise ValueError("output array has wrong shape.")
+        copyto(out, result)
+        return out
     # The 1-D transforms are done in reverse order, ending with the first
     # axis. Since out has the shape of the final result, it can only be used
     # from the last transform that changes the shape, so find that one.
