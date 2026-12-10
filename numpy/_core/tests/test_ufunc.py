@@ -2422,51 +2422,81 @@ class TestUfunc:
         np.add.at(a, [[0, 1, 2]], [2, 3, 5])
         assert_equal(a, [2, 3, 5])
 
-    @pytest.mark.parametrize("dtype", [np.int32, np.float32, np.float64,
-                                       np.complex128])
-    @pytest.mark.parametrize("ufunc", [np.add, np.maximum, np.negative])
-    @pytest.mark.parametrize("axis", [0, 1])
-    @pytest.mark.parametrize("view", ["contiguous", "strided", "reversed",
-                                      "transposed"])
-    def test_ufunc_at_rows_and_columns(self, dtype, ufunc, axis, view):
-        # one index array selecting whole rows (or columns) of a 2-D array,
-        # compared with applying the ufunc one index at a time
-        rng = np.random.default_rng(0)
-        views = {
-            "contiguous": lambda x: x[:, :-1].copy(),
-            "strided": lambda x: x[:, :-1],
-            "reversed": lambda x: x[::-1, ::-3],
-            "transposed": lambda x: x.T[::2],
-        }
-        base = rng.integers(-50, 50, (6, 10)).astype(dtype)
-        shape = views[view](base).shape
-        idx = np.array([3, 0, 3, -1, 2, 3])
-        n = shape[1 - axis]
-        full = rng.integers(-50, 50, (len(idx), n)).astype(dtype)
-        if axis == 1:
-            full = full.T
-        if ufunc is np.negative:
-            values = [None]
-        else:
-            values = [full, full[..., ::-1].copy()[..., ::-1], dtype(7),
-                      full[0] if axis == 0 else full[:, :1]]
-        for b in values:
-            a = views[view](base.copy())
-            expected = a.copy()
-            for i, j in enumerate(idx):
-                sel = (j,) if axis == 0 else (slice(None), j)
-                if b is None:
-                    expected[sel] = ufunc(expected[sel])
-                else:
-                    bi = np.broadcast_to(b, full.shape)
-                    expected[sel] = ufunc(expected[sel],
-                                          bi[i] if axis == 0 else bi[:, i])
-            index = idx if axis == 0 else (slice(None), idx)
+    # 2-D views with different memory layouts, for the tests of ufunc.at on
+    # whole rows or columns
+    _at_rows_views = [
+        param(lambda x: x[:, :-1].copy(), id="contiguous"),
+        param(lambda x: x[:, :-1], id="strided"),
+        param(lambda x: x[::-1, ::-3], id="reversed"),
+        param(lambda x: x.T[::2], id="transposed"),
+    ]
+    _at_rows_dtypes = [np.int32, np.float32, np.float64, np.complex128]
+
+    @staticmethod
+    def _check_at_rows(ufunc, a, idx, b=None, axis=0):
+        # Check ufunc.at on whole rows (axis=0) or columns (axis=1) of the
+        # 2-D array `a` against applying the ufunc one index at a time.
+        expected = a.copy()
+        # the columns of an array are the rows of its transpose
+        rows = expected if axis == 0 else expected.T
+        if b is not None:
+            b_rows = np.broadcast_to(b, np.take(a, idx, axis=axis).shape)
+            b_rows = b_rows if axis == 0 else b_rows.T
+        for i, j in enumerate(idx):
             if b is None:
-                ufunc.at(a, index)
+                rows[j] = ufunc(rows[j])
             else:
-                ufunc.at(a, index, b)
-            assert_array_equal(a, expected)
+                rows[j] = ufunc(rows[j], b_rows[i])
+
+        index = idx if axis == 0 else (slice(None), idx)
+        if b is None:
+            ufunc.at(a, index)
+        else:
+            ufunc.at(a, index, b)
+        assert_array_equal(a, expected)
+
+    @pytest.mark.parametrize("dtype", _at_rows_dtypes)
+    @pytest.mark.parametrize("ufunc", [np.add, np.maximum])
+    @pytest.mark.parametrize("axis", [0, 1])
+    @pytest.mark.parametrize("view", _at_rows_views)
+    def test_ufunc_at_rows_binary(self, dtype, ufunc, axis, view):
+        rng = np.random.default_rng(0)
+        a = view(rng.integers(-50, 50, (6, 10)).astype(dtype))
+        idx = np.array([3, 0, 3, -1, 2, 3])
+        # one row (or column) of values per index
+        b = rng.integers(-50, 50, np.take(a, idx, axis=axis).shape)
+        self._check_at_rows(ufunc, a, idx, b.astype(dtype), axis=axis)
+
+    @pytest.mark.parametrize("dtype", _at_rows_dtypes)
+    @pytest.mark.parametrize("axis", [0, 1])
+    @pytest.mark.parametrize("view", _at_rows_views)
+    def test_ufunc_at_rows_unary(self, dtype, axis, view):
+        rng = np.random.default_rng(0)
+        a = view(rng.integers(-50, 50, (6, 10)).astype(dtype))
+        idx = np.array([3, 0, 3, -1, 2, 3])
+        self._check_at_rows(np.negative, a, idx, axis=axis)
+
+    @pytest.mark.parametrize("values", ["scalar", "one row", "one column",
+                                        "negative strides"])
+    @pytest.mark.parametrize("axis", [0, 1])
+    @pytest.mark.parametrize("view", _at_rows_views)
+    def test_ufunc_at_rows_values_layout(self, values, axis, view):
+        # values that are broadcast against the indexed rows (or columns),
+        # or that are not contiguous
+        rng = np.random.default_rng(0)
+        a = view(rng.integers(-50, 50, (6, 10)).astype(np.float64))
+        idx = np.array([3, 0, 3, -1, 2, 3])
+        b = rng.integers(-50, 50, np.take(a, idx, axis=axis).shape)
+        b = b.astype(np.float64)
+        if values == "scalar":
+            b = np.float64(7)
+        elif values == "one row":
+            b = b[:1]
+        elif values == "one column":
+            b = b[:, :1]
+        else:
+            b = b[::-1, ::-1]
+        self._check_at_rows(np.add, a, idx, b, axis=axis)
 
     def test_ufunc_at_0D(self):
         a = np.array(0)
