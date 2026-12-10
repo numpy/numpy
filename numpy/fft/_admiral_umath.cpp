@@ -242,11 +242,28 @@ irfft_loop(char **args, npy_intp const *dimensions, npy_intp const *steps, void 
     assert(nout > 0);
 
     /*
-     * Admiral overwrites its spectrum input, so stage it. The imaginary
-     * components of the zero-frequency item and of the Nyquist frequency (even
-     * nout) cannot contribute to the real output: drop them.
+     * The imaginary components of the zero-frequency item and of the Nyquist
+     * frequency (even nout) cannot contribute to the real output. At rank 1,
+     * the float and double inverse of Admiral ignores them, reads the
+     * spectrum and leaves it unchanged. Contiguous spectra at whole-element
+     * distances with one scale factor, no two of them overlapping: one batch
+     * plan reads them in place, and the engine runs the row loop.
      */
     size_t nspec = nout / 2 + 1;
+    const npy_intp rs = (npy_intp)sizeof(T), cs = (npy_intp)sizeof(std::complex<T>);
+    if (!std::is_same<T, npy_longdouble>::value && step_in == cs && nin >= nspec &&
+            step_out == rs && sf == 0 && si >= 0 && si % cs == 0 && so >= 0 &&
+            so % rs == 0 &&
+            (n_outer == 1 ||
+             (si >= (npy_intp)nspec * cs && so >= (npy_intp)nout * rs))) {
+        admiral::plan_r2c<T> batch(nout, n_outer, (size_t)(so / rs),
+                                   (size_t)(si / cs), adm_options);
+        batch.inverse((std::complex<T> *)ip, (T *)op, *(T *)fp);
+        return;
+    }
+    /*
+     * Otherwise stage each spectrum and drop the two imaginary parts.
+     */
     admiral::plan_r2c<T> plan(nout, adm_options);
     auto buffered = (step_out != sizeof(T));
     std::vector<T> buff(buffered ? nout : 0);
