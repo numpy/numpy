@@ -579,6 +579,18 @@ def expand_dims(a, axis):
     array([[[1],
             [2]]])
 
+    The mask is preserved when a dimension is added to a masked array:
+
+    >>> a = np.ma.array([1, 2, 3], mask=[False, True, False])
+    >>> a
+    masked_array(data=[1, --, 3],
+             mask=[False,  True, False],
+       fill_value=999999)
+    >>> np.ma.expand_dims(a, axis=0)
+    masked_array(data=[[1, --, 3]],
+             mask=[[False,  True, False]],
+       fill_value=999999)
+
     Note that some examples may use ``None`` instead of ``np.newaxis``.  These
     are the same objects:
 
