@@ -4302,7 +4302,8 @@ cdef class RandomState:
         Parameters
         ----------
         n : int
-            Number of experiments.
+            Number of experiments. Floats are also accepted, but they will be
+            truncated to integers before validation.
         pvals : sequence of floats, length p
             Probabilities of each of the ``p`` different outcomes.  These
             must sum to 1 (however, the last element is always assumed to
