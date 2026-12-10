@@ -52,8 +52,8 @@ raw_array_assign_scalar(int ndim, npy_intp const *shape,
                                    npy_uint_alignment(dst_dtype->elsize)) &&
               raw_array_is_aligned(ndim, shape, dst_data, dst_strides,
                                    dst_dtype->alignment) &&
-              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize) &&
-              npy_is_aligned(src_data, src_dtype->alignment));
+              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
+              npy_is_aligned(src_data, src_dtype->alignment);
 
     /* Use raw iteration with no heap allocation */
     if (PyArray_PrepareOneRawArrayIter(
@@ -148,8 +148,8 @@ raw_array_wheremasked_assign_scalar(int ndim, npy_intp const *shape,
                                    npy_uint_alignment(dst_dtype->elsize)) &&
               raw_array_is_aligned(ndim, shape, dst_data, dst_strides,
                                    dst_dtype->alignment) &&
-              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize) &&
-              npy_is_aligned(src_data, src_dtype->alignment));
+              npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
+              npy_is_aligned(src_data, src_dtype->alignment);
 
     /* Use raw iteration with no heap allocation */
     if (PyArray_PrepareTwoRawArrayIter(

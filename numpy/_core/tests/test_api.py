@@ -409,6 +409,16 @@ def test_copyto_fromscalar():
     np.copyto(a.T, 4.5, where=mask)
     assert_equal(a, [[2.5, 4.5, 4.5], [4.5, 4.5, 3.5]])
 
+def test_copyto_fromscalar_unaligned():
+    # U2 has alignment 4 but is copied as a uint64, which the offset of 4
+    # leaves unaligned
+    src = np.array((b"", "ab"), dtype=[("pad", "S4"), ("f", "U2")])["f"]
+    # a single element is assigned directly, more go through a temporary
+    for size in [1, 2]:
+        a = np.zeros(size, dtype="U2")
+        np.copyto(a, src)
+        assert_equal(a, "ab")
+
 def test_copyto():
     a = np.arange(6, dtype='i4').reshape(2, 3)
 
