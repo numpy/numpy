@@ -2464,8 +2464,9 @@ class TestUfunc:
         a = view(rng.integers(-50, 50, (6, 10)).astype(dtype))
         idx = np.array([3, 0, 3, -1, 2, 3])
         # one row (or column) of values per index
-        b = rng.integers(-50, 50, np.take(a, idx, axis=axis).shape)
-        self._check_at_rows(ufunc, a, idx, b.astype(dtype), axis=axis)
+        b_shape = np.take(a, idx, axis=axis).shape
+        b = rng.integers(-50, 50, b_shape).astype(dtype)
+        self._check_at_rows(ufunc, a, idx, b, axis=axis)
 
     @pytest.mark.parametrize("dtype", _at_rows_dtypes)
     @pytest.mark.parametrize("axis", [0, 1])
@@ -2477,7 +2478,7 @@ class TestUfunc:
         self._check_at_rows(np.negative, a, idx, axis=axis)
 
     @pytest.mark.parametrize("values", ["scalar", "one row", "one column",
-                                        "negative strides"])
+                                        "not contiguous"])
     @pytest.mark.parametrize("axis", [0, 1])
     @pytest.mark.parametrize("view", _at_rows_views)
     def test_ufunc_at_rows_values_layout(self, values, axis, view):
@@ -2486,8 +2487,8 @@ class TestUfunc:
         rng = np.random.default_rng(0)
         a = view(rng.integers(-50, 50, (6, 10)).astype(np.float64))
         idx = np.array([3, 0, 3, -1, 2, 3])
-        b = rng.integers(-50, 50, np.take(a, idx, axis=axis).shape)
-        b = b.astype(np.float64)
+        b_shape = np.take(a, idx, axis=axis).shape
+        b = rng.integers(-50, 50, b_shape).astype(np.float64)
         if values == "scalar":
             b = np.float64(7)
         elif values == "one row":
@@ -2495,7 +2496,8 @@ class TestUfunc:
         elif values == "one column":
             b = b[:, :1]
         else:
-            b = b[::-1, ::-1]
+            b = np.concat((b, b), axis=1)
+            b = b[::-1, ::2]
         self._check_at_rows(np.add, a, idx, b, axis=axis)
 
     def test_ufunc_at_0D(self):
