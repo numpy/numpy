@@ -1015,12 +1015,12 @@ def _isin_sorting(ar1, ar2, assume_unique, invert):
         # sorting both arrays together. Equality fails for NaT, so it never
         # matches, as with the stable sort below. Floats keep the sort
         # below, because their binary search is slower.
-        # Cast both arrays to the dtype that concatenating them would give,
-        # so that the search compares values of the same dtype (and dtypes
-        # that cannot be compared raise the same error as before).
+        # Cast both arrays as concatenating them would, so that the search
+        # compares values of the same dtype and dtypes that cannot be
+        # compared (such as datetime and timedelta) raise the same error.
         dtype = np.result_type(ar1, ar2)
-        ar1 = ar1.astype(dtype, copy=False)
-        ar2 = ar2.astype(dtype, copy=False)
+        ar1 = ar1.astype(dtype, casting="same_kind", copy=False)
+        ar2 = ar2.astype(dtype, casting="same_kind", copy=False)
         if ar2.size == 0:
             return np.full(ar1.shape, invert, dtype=bool)
         ar2 = np.sort(ar2)

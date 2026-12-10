@@ -452,14 +452,18 @@ class TestSetOps:
         assert_array_equal(isin(a, b, kind=kind), expected)
         assert_array_equal(isin(a, b, kind=kind, invert=True), ~expected)
 
-    @pytest.mark.parametrize("dtype1, dtype2", [("M8[s]", "i8"), ("m8[s]", "u8")])
+    @pytest.mark.parametrize("dtype1, dtype2", [
+        ("M8[s]", "i8"), ("m8[s]", "u8"), ("M8[s]", "m8[s]"), ("m8[s]", "M8[s]"),
+    ])
     @pytest.mark.parametrize("size", [0, 5])
     def test_isin_mixed_dtypes_error(self, dtype1, dtype2, size):
         # Large enough `b` to use the sort path (not the comparison loop)
         a = np.arange(size).astype(dtype1)
         b = np.arange(1000).astype(dtype2)
-        with pytest.raises(np.exceptions.DTypePromotionError):
+        with pytest.raises(TypeError):
             isin(a, b, kind="sort")
+        with pytest.raises(TypeError):
+            isin(a, b)
 
     def test_isin_table_timedelta_fails(self):
         a = np.array([0, 1, 2], dtype="timedelta64[s]")
