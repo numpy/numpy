@@ -8934,6 +8934,33 @@ class TestMatmul(MatmulCommon):
         res = self.matmul(v, v)
         assert_(type(res) is F)
 
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="Python lacks refcounts")
+    def test_matmul_object_out_refcount(self):
+        old = object()
+        out = np.full((2, 2), old, dtype=object)
+        a = np.ones((2, 2), dtype=object)
+        before = sys.getrefcount(old)
+        np.matmul(a, a, out=out)
+        assert sys.getrefcount(old) == before - out.size
+
+        first = object()
+
+        class Mul:
+            def __init__(self, fail):
+                self.fail = fail
+
+            def __mul__(self, other):
+                if self.fail:
+                    raise ValueError
+                return first
+
+        a = np.array([[Mul(False)], [Mul(True)]])
+        out = np.empty((2, 1), dtype=object)
+        before = sys.getrefcount(first)
+        with pytest.raises(ValueError):
+            np.matmul(a, np.ones((1, 1), dtype=object), out=out)
+        assert sys.getrefcount(first) == before + 1
+
     def test_matmul_empty(self):
         a = np.empty((3, 0), dtype=object)
         b = np.empty((0, 3), dtype=object)
