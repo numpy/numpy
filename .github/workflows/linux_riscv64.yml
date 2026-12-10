@@ -57,8 +57,20 @@ jobs:
           restore-keys: |
             ccache-wheels-manylinux_riscv64-${{ matrix.python }}-
 
+      # The pre-installed version of pip on this runner doesn't recognize hashes in
+      # constraint files, which cibuildwheel requires
+      # (https://github.com/pypa/cibuildwheel/pull/3032). The cibuildwheel action would
+      # normally call setup-python, which automatically updates pip, but that doesn't
+      # work on riscv (https://github.com/pypa/cibuildwheel/pull/2990).
+      - name: Update pip
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install -U pip
+
       - name: Build wheels
         uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          python-path: venv/bin/python
         env:
           CIBW_BUILD: ${{ matrix.python }}-manylinux_riscv64
           CIBW_BEFORE_ALL_LINUX: |
