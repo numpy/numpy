@@ -1,7 +1,6 @@
 from _typeshed import Incomplete, StrPath, SupportsReadline
 from collections.abc import Buffer, Sequence
-from typing import IO, Any, Generic, Self, SupportsIndex, overload, override
-from typing_extensions import TypeVar
+from typing import IO, Any, Generic, Self, SupportsIndex, TypeVar, overload, override
 
 import numpy as np
 from numpy import _ByteOrder, _ToIndices
@@ -31,7 +30,6 @@ type _Ignored = object
 type _Names = str | Sequence[str]
 
 ###
-# mypy: disable-error-code=no-untyped-def
 
 class MaskedRecords(MaskedArray[_ShapeT_co, _DTypeT_co], Generic[_ShapeT_co, _DTypeT_co]):
     _mask: Any

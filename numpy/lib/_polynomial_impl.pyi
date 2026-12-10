@@ -12,11 +12,11 @@ from typing import (
     Self,
     SupportsIndex,
     SupportsInt,
+    TypeVar,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy import complex128, float64

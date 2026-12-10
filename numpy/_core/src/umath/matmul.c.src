@@ -417,7 +417,8 @@ OBJECT_matmul_inner_noblas(void *_ip1, npy_intp is1_m, npy_intp is1_n,
                 ip1 += is1_n;
             }
 
-            *((PyObject **)op) = sum_of_products;
+            Py_XSETREF(*((PyObject **)op), sum_of_products);
+            sum_of_products = NULL;
             ip1 -= ib1_n;
             ip2 -= ib2_n;
             op  +=  os_p;

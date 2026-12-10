@@ -1,8 +1,7 @@
 from _typeshed import Incomplete
 from collections.abc import Mapping, Sequence
 from types import EllipsisType
-from typing import Any, ClassVar, Literal as L, Self, SupportsIndex, overload
-from typing_extensions import TypeVar
+from typing import Any, ClassVar, Literal as L, Self, SupportsIndex, TypeVar, overload
 
 import numpy as np
 from numpy._typing import (

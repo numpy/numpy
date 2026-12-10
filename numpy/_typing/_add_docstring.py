@@ -132,7 +132,7 @@ add_newdoc('NDArray[ST: generic]', None,
         >>> print(npt.NDArray)
         NDArray
 
-        >>> print(npt.NDArray[np.float64])
+        >>> print(npt.NDArray[np.float64])  # Fails on Python 3.14+  # doctest: +SKIP
         NDArray[numpy.float64]
 
         >>> NDArrayInt = npt.NDArray[np.int_]

@@ -541,6 +541,17 @@ class TestAverage:
         a = np.array([Fraction(1, 5), Fraction(3, 5)])
         assert_equal(np.average(a), Fraction(2, 5))
 
+    def test_returned_object_dtype(self):
+        a = np.array([[1, 2], [3, 4]], dtype=object)
+        avg, scl = np.average(a, axis=1, returned=True)
+        assert_array_equal(avg, [1.5, 3.5])
+        assert_array_equal(scl, [2, 2])
+        assert avg.dtype == object
+        assert scl.dtype == object
+        avg, scl = np.average(a[0], weights=[1, 3], returned=True)
+        assert_equal(avg, 1.75)
+        assert_equal(scl, 4)
+
 
 class TestSelect:
     choices = [np.array([1, 2, 3]),
@@ -860,6 +871,13 @@ def test_cumulative_include_initial():
     assert_array_equal(
         np.cumulative_prod(np.array([2, 2]), include_initial=True), expected
     )
+
+    arr = np.array(['a', 'bc'], dtype='T')
+    expected = ['', 'a', 'abc']
+    assert_array_equal(np.cumulative_sum(arr, include_initial=True), expected)
+    out = np.empty(3, dtype='T')
+    np.cumulative_sum(arr, out=out, include_initial=True)
+    assert_array_equal(out, expected)
 
 
 class TestDiff:
@@ -1375,6 +1393,16 @@ class TestGradient:
         f = np.array([minint // 2, 0])
         dfdx = gradient(f, x)
         assert_array_equal(dfdx, [0.5, 0.5])
+
+    def test_integer_spacing_precision(self):
+        # Large integer offsets must not affect the spacing differences.
+        elapsed = np.array([0, 1, 3, 6], dtype=np.int64)
+        timestamps = 1767225600000000000 + elapsed
+        values = elapsed.astype(np.float64)
+
+        result = gradient(values, timestamps)
+
+        assert_array_equal(result, np.ones(4))
 
     def test_return_type(self):
         res = np.gradient(([1, 2], [2, 3]))
@@ -3370,7 +3398,28 @@ class TestBincount:
     @pytest.mark.parametrize('minlength', [0, 3])
     def test_empty_list(self, minlength):
         assert_array_equal(np.bincount([], minlength=minlength),
-                           np.zeros(minlength, dtype=int))
+                           np.zeros(minlength, dtype=np.intp), strict=True)
+
+    @pytest.mark.parametrize("x, kwargs, expected_length", [
+        ([], {"weights": []}, 0),
+        (np.array([], dtype=np.intp),
+         {"weights": np.array([], dtype=np.float64), "minlength": 3}, 3),
+        (np.array([], dtype=np.intp),
+         {"weights": np.array([], dtype=np.intp), "minlength": 3}, 3),
+    ], ids=["list", "float-weights", "int-weights"])
+    def test_empty_with_weights(self, x, kwargs, expected_length):
+        actual = np.bincount(x, **kwargs)
+        expected = np.zeros(expected_length, dtype=np.float64)
+        assert_array_equal(actual, expected, strict=True)
+
+    @pytest.mark.parametrize("weights, error", [
+        ([1.0], ValueError),
+        (np.empty((0, 1)), ValueError),
+        (np.array([], dtype=np.complex128), TypeError),
+    ], ids=["wrong-length", "2d", "complex"])
+    def test_empty_with_invalid_weights(self, weights, error):
+        with pytest.raises(error):
+            np.bincount([], weights=weights)
 
     def test_with_incorrect_minlength(self):
         x = np.array([], dtype=int)
@@ -4798,6 +4847,23 @@ class TestQuantile:
         # Check that we don't do accidental promotion either:
         value = np.quantile(a, np.float32(0.5), method=method)
         assert value.dtype == np.float32
+
+    @pytest.mark.parametrize(
+        "func, qs",
+        [
+            (np.nanpercentile, (10, 90, [10, 90])),
+            (np.percentile, (10, 90, [10, 90])),
+            (np.nanquantile, (0.1, 0.9, [0.1, 0.9])),
+            (np.quantile, (0.1, 0.9, [0.1, 0.9])),
+        ],
+    )
+    def test_all_masked(self, func, qs):
+        # gh-29117
+        a = np.ma.masked_array([1.0, 2.0, 3.0], mask=True)
+        for q in qs:
+            with pytest.warns(UserWarning, match="'partition' will ignore the 'mask'"):
+                res = func(a, q)
+            assert np.all(np.ma.getmaskarray(res))
 
 
 class TestLerp:

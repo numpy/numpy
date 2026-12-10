@@ -9,10 +9,12 @@ from typing import (
     Protocol,
     SupportsIndex,
     SupportsInt,
+    TypeIs,
+    TypeVar,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeIs, TypeVar, deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy import _OrderKACF
@@ -218,18 +220,6 @@ class vectorize(Generic[_ScalarT_co, _PyFuncT_co]):
     otypes: str | None
     excluded: set[int | str]
 
-    @overload  # decorator
-    def __init__(
-        self: vectorize[Never, _NoValueType],
-        /,
-        pyfunc: _NoValueType = ...,  # np._NoValue
-        *,
-        otypes: str | Iterable[DTypeLike] | None = None,
-        doc: str | None = None,
-        excluded: Iterable[int | str] | None = None,
-        cache: bool = False,
-        signature: str | None = None,
-    ) -> None: ...
     @overload  # ?, signature=<given>
     def __init__(
         self: vectorize[Any, Callable[[], object]],
@@ -386,6 +376,18 @@ class vectorize(Generic[_ScalarT_co, _PyFuncT_co]):
         excluded: Iterable[int | str] | None = None,
         cache: bool = False,
         signature: None = None,
+    ) -> None: ...
+    @overload  # decorator
+    def __init__(
+        self: vectorize[Never, _NoValueType],
+        /,
+        pyfunc: _NoValueType = ...,  # np._NoValue
+        *,
+        otypes: str | Iterable[DTypeLike] | None = None,
+        doc: str | None = None,
+        excluded: Iterable[int | str] | None = None,
+        cache: bool = False,
+        signature: str | None = None,
     ) -> None: ...
 
     #

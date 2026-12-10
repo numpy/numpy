@@ -449,11 +449,11 @@ static PyObject *
 
 /**begin repeat
  *
- * #NAME = CFLOAT, CDOUBLE, CLONGDOUBLE#
- * #type = npy_cfloat, npy_cdouble, npy_clongdouble#
- * #ftype = npy_float, npy_double, npy_longdouble#
- * #kind = CFloat, CDouble, CLongDouble#
- * #suffix = f, , l#
+ * #NAME = CFLOAT, CDOUBLE#
+ * #type = npy_cfloat, npy_cdouble#
+ * #ftype = npy_float, npy_double#
+ * #kind = CFloat, CDouble#
+ * #suffix = f, #
  */
 NPY_NO_EXPORT int
 @NAME@_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
@@ -528,6 +528,7 @@ NPY_NO_EXPORT int
 }
 
 /**end repeat**/
+
 
 static inline npy_longdouble
 string_to_long_double(PyObject*op)
@@ -628,6 +629,177 @@ LONGDOUBLE_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
     }
     // Support descr == NULL for scalarmath paths
     LONGDOUBLE_copyswap(
+        ov, &temp, descr != NULL && PyDataType_ISBYTESWAPPED(descr), NULL);
+    return 0;
+}
+
+static inline npy_clongdouble
+string_to_clong_double(PyObject *op)
+{
+    char *s;
+    char *start;
+    char *end;
+    npy_clongdouble temp;
+    npy_csetreall(&temp, 0);
+    npy_csetimagl(&temp, 0);
+    PyObject *b;
+
+    if (PyUnicode_Check(op)) {
+        b = PyUnicode_AsUTF8String(op);
+        if(!b) {
+            return temp;
+        }
+    }
+    else {
+        b = op;
+        Py_XINCREF(b);
+    }
+    s = PyBytes_AsString(b);
+    if (s) {
+        npy_bool has_brackets = NPY_FALSE;
+        start = s;
+
+        while (isspace((unsigned char) *s)) {
+            ++s;
+        }
+        if (*s == '(') {
+            has_brackets = NPY_TRUE;
+            s++;
+        }
+
+        errno = 0;
+        npy_longdouble real = NumPyOS_ascii_strtold(s, &end);
+        if (errno == ERANGE) {
+            if (PyErr_Warn(PyExc_RuntimeWarning,
+                    "overflow encountered in conversion from string") < 0) {
+                Py_XDECREF(b);
+                return temp;
+            }
+        }
+        else if (errno) {
+            goto parse_failure;
+        }
+
+        /* Nothing parsed */
+        if (end == s) {
+            goto parse_failure;
+        }
+
+        const char *p = end;
+        if (*p != '+' && *p != '-') {
+            // Case 1: Pure imaginary or pure real (e.g., "2j")
+            if(*p == 'j' || *p == 'J') {
+                p++;
+                npy_csetreall(&temp, 0);
+                npy_csetimagl(&temp, real);
+            } else {
+                npy_csetreall(&temp, real);
+                npy_csetimagl(&temp, 0);
+            }
+            end = (char *)p;
+        }
+        else {
+            // Case 2: Complex (e.g., "2+2j")
+            errno = 0;
+            npy_longdouble imag = NumPyOS_ascii_strtold(p, &end);
+            if (errno == ERANGE) {
+                if (PyErr_Warn(PyExc_RuntimeWarning,
+                      "overflow encountered in conversion from string") < 0) {
+                Py_XDECREF(b);
+                return temp;
+                }
+            }
+            else if (errno) {
+                goto parse_failure;
+            }
+
+            if (end == p) {
+                goto parse_failure;
+            }
+
+            if (*end != 'j' && *end != 'J') {
+                goto parse_failure;
+            }
+            end++;
+            npy_csetreall(&temp, real);
+            npy_csetimagl(&temp, imag);
+        }
+
+        while (*end != '\0' && isspace((unsigned char)*end)) {
+            end++;
+        }
+
+        if (has_brackets == NPY_TRUE) {
+            if (*end != ')') {
+                goto parse_failure;
+            }
+            end++;
+            while(isspace((unsigned char)*end)) {
+                end++;
+            }
+        }
+        
+        if (end != start + PyBytes_GET_SIZE(b)) {
+            goto parse_failure;
+        }
+        
+        Py_XDECREF(b);
+        return temp;
+    }
+    else {
+        PyErr_Clear();
+        Py_XDECREF(b);
+        return temp;
+    }
+
+parse_failure:
+    PyErr_Format(PyExc_ValueError,
+                "invalid literal for complex long double: %s",
+                start);
+    Py_XDECREF(b);
+    return temp;
+}
+
+NPY_NO_EXPORT int
+CLONGDOUBLE_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
+{
+    npy_clongdouble temp;
+
+    if (PyArray_IsZeroDim(op)) {
+        return convert_to_scalar_and_retry(descr, op, ov, CLONGDOUBLE_setitem);
+    }
+
+    if (PyArray_IsScalar(op, CLongDouble)) {
+        temp = PyArrayScalar_VAL(op, CLongDouble);
+    }
+    else {
+        if (op == Py_None) {
+            npy_csetreall(&temp, NPY_NAN);
+            npy_csetimagl(&temp, NPY_NAN);
+        }
+        else if (PyBytes_Check(op) || PyUnicode_Check(op)) {
+            temp = string_to_clong_double(op);
+        }
+        else if ((PyLong_Check(op) && !PyBool_Check(op))) {
+            npy_longdouble real = npy_longdouble_from_PyLong(op);
+            npy_csetreall(&temp, real);
+            npy_csetimagl(&temp, 0);
+        }
+        else {
+            Py_complex oop = PyComplex_AsCComplex(op);
+            if (error_converting(oop.real)) {
+                return -1;
+            }
+            npy_csetreall(&temp, (npy_longdouble) oop.real);
+            npy_csetimagl(&temp, (npy_longdouble) oop.imag);
+        }
+    }
+    if (PyErr_Occurred()) {
+        return -1;
+    }
+    
+    memcpy(ov, &temp, NPY_SIZEOF_CLONGDOUBLE);
+    CLONGDOUBLE_copyswap(
         ov, &temp, descr != NULL && PyDataType_ISBYTESWAPPED(descr), NULL);
     return 0;
 }
@@ -3125,30 +3297,58 @@ UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
 static int
 VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
 {
-    _PyArray_LegacyDescr *descr;
-    PyObject *names;
+    _PyArray_LegacyDescr *descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
+    PyArray_Descr *sub_base = NULL;
     PyArrayObject_fields dummy_struct;
     PyArrayObject *dummy = (PyArrayObject *)&dummy_struct;
     char *nip1, *nip2;
-    int i, res = 0, swap = 0;
+    npy_intp i, nfields;
+    int res = 0, swap = 0;
 
-    if (!PyArray_HASFIELDS(ap)) {
+    if (PyDataType_HASSUBARRAY(PyArray_DESCR(ap))) {
+        sub_base = descr->subarray->base;
+        if (sub_base->elsize == 0 || sub_base->type_num == NPY_UBYTE
+                || sub_base->type_num == NPY_STRING
+                || (sub_base->type_num == NPY_VOID && !PyDataType_HASFIELDS(sub_base)
+                    && !PyDataType_HASSUBARRAY(sub_base))) {
+            /* zero-size, or a base type that orders bytewise */
+            sub_base = NULL;
+        }
+    }
+    if (PyArray_HASFIELDS(ap)) {
+        nfields = PyTuple_GET_SIZE(descr->names);
+    }
+    else if (sub_base != NULL) {
+        /*
+         * We treat a subarray as multiple fields of the base type and
+         * compare element by element. Comparing the raw bytes is incorrect
+         * for most base types, e.g. sign bits for negative numbers or
+         * byteorder for little-endian multi-byte integers.
+         *
+         * This can potentially be made more elegant by comparing the
+         * subarray as a whole.
+         */
+        nfields = descr->elsize / sub_base->elsize;
+    }
+    else {
         return STRING_compare(ip1, ip2, ap);
     }
     PyObject *mem_handler = PyDataMem_GetHandler();
     if (mem_handler == NULL) {
         goto finish;
     }
-    descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
     /*
      * Compare on the first-field.  If equal, then
      * compare on the second-field, etc.
      */
-    names = descr->names;
-    for (i = 0; i < PyTuple_GET_SIZE(names); i++) {
+    for (i = 0; i < nfields; i++) {
         PyArray_Descr *new;
         npy_intp offset;
-        if (_unpack_field_index(descr, i, &new, &offset) < 0) {
+        if (sub_base != NULL) {
+            new = sub_base;
+            offset = i * sub_base->elsize;
+        }
+        else if (_unpack_field_index(descr, i, &new, &offset) < 0) {
             goto finish;
         }
         /* Set the fields needed by compare or copyswap */

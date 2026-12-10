@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12"]
+        python-version: ["3.13"]
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,7 +120,7 @@ jobs:
       matrix:
         include:
           - build_runner: [macos-15-intel, "macos_x86_64"]
-            version: "3.12"
+            version: "3.13"
           - build_runner: [macos-15, "macos_arm64"]
             version: "3.15t"
 

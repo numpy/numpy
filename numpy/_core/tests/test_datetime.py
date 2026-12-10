@@ -199,11 +199,46 @@ class TestDateTime:
             assert np.can_cast(larger_unit, smaller_unit, casting='safe')
             assert np.can_cast(smaller_unit, larger_unit, casting='safe')
 
+    @pytest.mark.parametrize("kind", ["M8", "m8"])
+    @pytest.mark.parametrize("larger_unit, smaller_unit", [
+        ("s", "1000ms"), ("ns", "1000ps"), ("2ns", "2000ps"),
+        ("us", "1000000ps"), ("ns", "1000000000as")])
+    def test_datetime_prefix_equivalence_symmetric(
+            self, kind, larger_unit, smaller_unit):
+        # gh-33454
+        larger = np.dtype(f"{kind}[{larger_unit}]")
+        smaller = np.dtype(f"{kind}[{smaller_unit}]")
+        assert larger == smaller
+        assert smaller == larger
+        assert np.can_cast(larger, smaller, casting='no')
+        assert np.can_cast(smaller, larger, casting='no')
+
+    @pytest.mark.parametrize("kind", ["M8", "m8"])
+    def test_datetime_prefix_equivalence_exact(self, kind):
+        # gh-33454: 2001 ps is not 2 ns
+        larger = np.dtype(f"{kind}[2ns]")
+        smaller = np.dtype(f"{kind}[2001ps]")
+        assert larger != smaller
+        assert smaller != larger
+        arr = np.array([1_000_000], dtype=smaller)
+        expected = arr.astype(f"{kind}[ps]").astype(larger)
+        assert_equal(np.asarray(arr, dtype=larger), expected)
+
     @pytest.mark.parametrize("unit", [
         "s", "ms", "us", "ns", "ps", "fs", "as"])
     def test_prohibit_negative_datetime(self, unit):
         with assert_raises(TypeError):
             np.array([1], dtype=f"M8[-1{unit}]")
+
+    @pytest.mark.parametrize("dtype", ["M8[0s]", "m8[0s]"])
+    def test_prohibit_zero_unit_multiplier(self, dtype):
+        with pytest.raises(TypeError):
+            np.dtype(dtype)
+
+    @pytest.mark.parametrize("dtype", ["m8[1s/0]", "M8[1s/-2]", "m8[1s/4294967298]"])
+    def test_prohibit_invalid_unit_divisor(self, dtype):
+        with pytest.raises(TypeError):
+            np.dtype(dtype)
 
     def test_compare_generic_nat(self):
         # regression tests for gh-6452
@@ -889,6 +924,14 @@ class TestDateTime:
             assert_equal(
                 np.datetime64(datetime.datetime(2000, 1, 1, 0, tzinfo=tz)),
                 np.datetime64('2000-01-01T08'))
+
+        class InvalidTimezone(datetime.tzinfo):
+            def utcoffset(self, dt):
+                return datetime.timedelta(seconds=np.iinfo(np.intc).max + 1)
+
+        with pytest.warns(UserWarning, match=msg), pytest.raises(
+                ValueError, match="timezone offset is out of range"):
+            np.datetime64(datetime.datetime(2000, 1, 1, tzinfo=InvalidTimezone()))
 
     def test_datetime_string_conversion(self):
         a = ['2011-03-16', '1920-01-01', '2013-05-19']
@@ -1794,6 +1837,9 @@ class TestDateTime:
                 check(np.timedelta64(1, "s"), f, nat)
                 check(np.timedelta64(0, "s"), f, nat)
                 check(nat, f, nat)
+            # out of the int64 range
+            check(np.timedelta64(2**63 - 1, "s"), 1.5, nat)
+            check(np.timedelta64(2**63 - 1, "s"), -1.5, nat)
 
     @pytest.mark.parametrize("op1, op2, exp", [
         # m8 same units round down
@@ -2054,6 +2100,8 @@ class TestDateTime:
                 assert_equal(np.timedelta64(0) / tp(0), nat)
                 assert_equal(nat / tp(0), nat)
                 assert_equal(nat / tp(2), nat)
+            # out of the int64 range
+            assert_equal(np.timedelta64(2**62, "s") / 0.25, nat)
             # Division by inf
             assert_equal(np.timedelta64(1) / float('inf'), np.timedelta64(0))
             assert_equal(np.timedelta64(0) / float('inf'), np.timedelta64(0))
