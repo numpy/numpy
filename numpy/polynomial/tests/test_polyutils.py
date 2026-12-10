@@ -1,6 +1,8 @@
 """Tests for polyutils module.
 
 """
+import pytest
+
 import numpy as np
 import numpy.polynomial.polyutils as pu
 from numpy.testing import assert_, assert_almost_equal, assert_equal, assert_raises
@@ -52,7 +54,9 @@ class TestMisc:
 
     def test_div_zerodiv(self):
         # c2[-1] == 0
-        assert_raises(ZeroDivisionError, pu._div, pu._div, (1, 2, 3), [0])
+        with pytest.raises(ZeroDivisionError,
+                           match="division by the zero polynomial"):
+            pu._div(pu._div, (1, 2, 3), [0])
 
     def test_pow_too_large(self):
         # power > maxpower
