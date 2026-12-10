@@ -100,7 +100,7 @@ jobs:
           fi
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         with:
           only: ${{ matrix.python }}-${{ matrix.buildplat[1] }}
 
@@ -127,13 +127,13 @@ jobs:
 
       # Together these take about 14 minutes, so share a runner and checkout.
       - name: Build iOS device wheel
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         with:
           only: cp314-ios_arm64_iphoneos
 
       - name: Build and test iOS simulator wheel
         if: ${{ !cancelled() }}
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         with:
           only: cp314-ios_arm64_iphonesimulator
 
