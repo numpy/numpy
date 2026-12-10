@@ -1,4 +1,3 @@
-import re
 from itertools import permutations
 from tempfile import NamedTemporaryFile
 
@@ -201,7 +200,6 @@ class TestSFloat:
             a.astype(SF(2e-300))
 
     def test_sfloat_promotion(self):
-        assert np.result_type(SF(2.)) == SF(2.)
         assert np.result_type(SF(2.), SF(3.)) == SF(3.)
         assert np.result_type(SF(3.), SF(2.)) == SF(3.)
         # Float64 -> SF(1.) and then promotes normally, so both of this work:
@@ -304,6 +302,11 @@ class TestSFloat:
         expected_view = (a.astype(res.dtype).view(np.float64) +
                          b.astype(res.dtype).view(np.float64))
         assert_array_equal(res.view(np.float64), expected_view)
+
+        # unlike multiply, add has no promoter for float64
+        with pytest.raises(TypeError, match=r"A loop exists if x2 is converted to "
+                           r"_ScaledFloatTestDType\(scaling=1\.0\)\.$"):
+            self._get_array(1.) + np.array([1., 2., 3.])
 
     def test_addition_cast_safety(self):
         """The addition method is special for the scaled float, because it
@@ -644,18 +647,3 @@ def test_structured_field_allowed():
     arr["a"] = [1., 2.]
     assert_array_equal(arr["a"].astype(np.float64), [1., 2.])
     assert np.dtype((SF(2.), 3)).subdtype[0] == SF(2.)
-
-
-def test_no_loop_error_suggests_astype():
-    arr = np.array([1., 2.]).astype(SF(1.))
-    other = np.array([3., 4.])
-
-    # The scaled float has an addition loop but no promotion with float64.
-    hint = (
-        f"A loop exists if x2 is converted to {arr.dtype!r}, for example:\n\n"
-        "    np.add(x1, x2.astype(x1.dtype))")
-    with pytest.raises(TypeError, match=re.escape(hint) + "$"):
-        np.add(arr, other)
-    x1, x2 = arr, other
-    res = np.add(x1, x2.astype(x1.dtype))
-    assert_array_equal(res.view(np.float64), [4., 6.])

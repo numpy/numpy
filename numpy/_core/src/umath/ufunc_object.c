@@ -2307,23 +2307,13 @@ PyUFunc_GenericFunctionInternal(PyUFuncObject *ufunc,
     }
 }
 
-/*
- * `_set_call_args` is called with CALL_ARGS_NFIXED objects, including the
- * error, followed by CALL_ARGS_PER_INPUT objects for each input.
- */
 #define CALL_ARGS_NFIXED 6
-#define CALL_ARGS_PER_INPUT 2
 
 /*
- * If the current error is a no loop error, pass the arguments of the call
- * that raised it to its `_set_call_args` method.  The error uses them to
- * describe the call and to suggest converting an input.
- *
- * `inputs` are the `nin` objects passed to `ufunc.<method>` and `operands`
- * are the arrays made from them, or NULL if the inputs are dtypes.  `dtype`
- * and `signature` are the keyword arguments of the call and `out` is the
- * output of a reduction, or NULL.  `has_other_args` is true if the call was
- * passed anything else.
+ * If the current error is a no-loop error, pass it the arguments of the failed call, from
+ * which it formats its message.  `operands` are the arrays made from `inputs`, or NULL if
+ * `inputs` are dtypes.  The message has a hint only if `has_other_args` is false, which
+ * only a call or `outer` with no arguments other than `dtype` passes.
  */
 static void
 set_call_args_on_no_loop_error(
@@ -2339,27 +2329,28 @@ set_call_args_on_no_loop_error(
 
     PyObject *exc = PyErr_GetRaisedException();
     PyObject *method_name = PyUnicode_FromString(method);
-    PyObject *res = NULL;
     if (method_name != NULL) {
-        PyObject *items[CALL_ARGS_NFIXED + CALL_ARGS_PER_INPUT * NPY_MAXARGS] = {
+        PyObject *items[CALL_ARGS_NFIXED + NPY_MAXARGS] = {
             exc, method_name, dtype != NULL ? dtype : Py_None,
             signature != NULL ? signature : Py_None,
-            out != NULL ? (PyObject *)out : Py_None,
+            out != NULL ? (PyObject *)PyArray_DESCR(out) : Py_None,
             has_other_args ? Py_True : Py_False};
         for (int i = 0; i < nin; i++) {
-            PyObject **item = items + CALL_ARGS_NFIXED + CALL_ARGS_PER_INPUT * i;
-            item[0] = inputs[i];
-            item[1] = operands != NULL ? (PyObject *)operands[i] : Py_None;
+            PyObject *arg = inputs[i];
+            if (PyLong_CheckExact(arg) || PyFloat_CheckExact(arg) || PyComplex_CheckExact(arg)) {
+                arg = (PyObject *)Py_TYPE(arg);
+            }
+            else if (operands != NULL) {
+                arg = (PyObject *)PyArray_DESCR(operands[i]);
+            }
+            items[CALL_ARGS_NFIXED + i] = arg;
         }
-        res = PyObject_VectorcallMethod(
+        PyObject *res = PyObject_VectorcallMethod(
                 _npy_module_state->interned_str._set_call_args,
-                items, CALL_ARGS_NFIXED + CALL_ARGS_PER_INPUT * nin, NULL);
+                items, CALL_ARGS_NFIXED + nin, NULL);
+        Py_XDECREF(res);
+        Py_DECREF(method_name);
     }
-    if (res == NULL) {
-        PyErr_Clear();
-    }
-    Py_XDECREF(res);
-    Py_XDECREF(method_name);
     PyErr_SetRaisedException(exc);
 }
 
@@ -5396,10 +5387,8 @@ ufunc_generic_fastcall(PyUFuncObject *ufunc,
             operand_DTypes, force_legacy_promotion,
             promoting_pyscalars, NPY_FALSE);
     if (ufuncimpl == NULL) {
-        /* `args` are the inputs before `outer` reshapes them */
         Py_ssize_t nkwargs = kwnames == NULL ? 0 : PyTuple_GET_SIZE(kwnames);
-        npy_bool has_other_args = (len_args != nin || nkwargs != (
-                dtype_obj != NULL || signature_obj != NULL));
+        npy_bool has_other_args = (len_args != nin || nkwargs != (dtype_obj != NULL));
         set_call_args_on_no_loop_error(
                 args, operands, nin, method, dtype_obj, signature_obj, NULL,
                 has_other_args);

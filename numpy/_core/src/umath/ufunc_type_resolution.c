@@ -2102,18 +2102,8 @@ linear_search_type_resolver(PyUFuncObject *self,
          * TODO: We should try again if the casting rule is same_kind
          *       or unsafe, and look for a function more liberally.
          */
-        PyObject *casting_value = npy_casting_to_py_object(input_casting);
-        if (casting_value == NULL) {
-            return -1;
-        }
-        PyObject *exc_value = PyTuple_Pack(2, self, casting_value);
-        Py_DECREF(casting_value);
-        if (exc_value == NULL) {
-            return -1;
-        }
         PyErr_SetObject(
-                _npy_module_state->static_pydata._UFuncLegacyNoLoopError, exc_value);
-        Py_DECREF(exc_value);
+                _npy_module_state->static_pydata._UFuncLegacyNoLoopError, (PyObject *)self);
     }
 
     return -1;

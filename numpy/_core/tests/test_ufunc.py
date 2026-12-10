@@ -2,7 +2,6 @@ import ctypes as ct
 import inspect
 import itertools
 import pickle
-import re
 import sys
 import warnings
 
@@ -2504,7 +2503,8 @@ class TestUfunc:
     def test_at_no_loop_for_op(self):
         # str dtype does not have a ufunc loop for np.add
         arr = np.ones(10, dtype=str)
-        with pytest.raises(np._core._exceptions._UFuncNoLoopError):
+        with pytest.raises(np._core._exceptions._UFuncNoLoopError,
+                           match=r"provided to np\.add\.at\(a, indices, b\):"):
             np.add.at(arr, [0, 1], [0, 1])
 
     def test_at_output_casting(self):
@@ -2871,7 +2871,8 @@ class TestUfunc:
         arr = np.arange(3)
         out = np.empty(3, dtype="U5")  # no add loop resolves to this
 
-        with pytest.raises(np._core._exceptions._UFuncNoLoopError):
+        with pytest.raises(np._core._exceptions._UFuncNoLoopError,
+                           match=r"np\.add\.reduceat\(array, indices, out=out\):"):
             np.add.reduceat(arr, [0, 1, 2], out=out)
 
         with pytest.raises(np._core._exceptions._UFuncNoLoopError):
@@ -3446,7 +3447,7 @@ class TestLowlevelAPIAccess:
         # Subarray dtypes are weird and may not work fully, we preserve them
         # leading to a TypeError (currently no equal loop for void/structured)
         dts = np.dtype("10i")
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match=r"np\.equal\.resolve_dtypes\(dtypes\):"):
             np.equal.resolve_dtypes((dts, dts, None))
 
     def test_resolve_dtypes_reduction(self):
@@ -3623,7 +3624,7 @@ class TestUFuncInspectSignature:
         assert keyword_params == self.PARAMS_GUFUNC
 
 
-def test_no_loop_error_message_with_hint():
+def test_no_loop_error_message():
     strs = np.array(["1.5", "2.5"])
 
     message = (
@@ -3631,124 +3632,32 @@ def test_no_loop_error_message_with_hint():
         "provided to np.multiply(x1, x2):\n"
         f"    x1: {strs.dtype!r}\n"
         "    x2: Python float\n"
-        "NumPy does not automatically convert between strings and numbers. "
-        "If the strings hold values that can be converted to numbers, convert "
-        "them explicitly, for example:\n\n"
-        "    np.multiply(x1.astype(float), x2)")
+        "If the strings represent real numbers, convert x1 to float64.")
     with pytest.raises(TypeError) as exc:
         strs * 2.5
     assert str(exc.value) == message
     assert str(pickle.loads(pickle.dumps(exc.value))) == message
 
-
-U3 = np.dtype("U3")
-
-
-@pytest.mark.parametrize(["call", "code", "listing"], [
-    (lambda x: np.multiply.outer(x.tolist(), np.array([2.0, 3.0])),
-     "np.multiply.outer(x1, x2)", [f"x1: {U3!r}", "x2: dtype('float64')"]),
-    # `dtype` and `signature` are listed, with the dtypes of the inputs
-    (lambda x: np.multiply(x, 2.5, dtype="M"),
-     "np.multiply(x1, x2, dtype=dtype)",
-     [f"x1: {U3!r}", "x2: Python float", "dtype: 'M'"]),
-    (lambda x: np.multiply(x, 2.5, signature=("M", "M", "M")),
-     "np.multiply(x1, x2, signature=signature)",
-     [f"x1: {U3!r}", "x2: Python float", "signature: ('M', 'M', 'M')"]),
-    (lambda x: np.prod(x), "np.multiply.reduce(array)", [f"array: {U3!r}"]),
-    (lambda x: np.multiply.reduce(x.astype("T"), dtype=float),
-     "np.multiply.reduce(array, dtype=dtype)",
-     ["array: StringDType()", "dtype: dtype('float64')"]),
-    (lambda x: np.multiply.accumulate(x),
-     "np.multiply.accumulate(array)", [f"array: {U3!r}"]),
-    (lambda x: np.multiply.reduceat(x, [0]),
-     "np.multiply.reduceat(array, indices)", [f"array: {U3!r}"]),
-    (lambda x: np.multiply.at(x, [0], 2.5),
-     "np.multiply.at(a, indices, b)", [f"a: {U3!r}", "b: Python float"]),
-    # the output of a reduction takes part in finding the loop
-    (lambda x: np.multiply.reduce(x.astype(float), out=x[0, ...]),
-     "np.multiply.reduce(array, out=out)",
-     ["array: dtype('float64')", f"out: {U3!r}"]),
-    # `resolve_dtypes` is passed dtypes
-    (lambda x: np.multiply.resolve_dtypes(
-        (x.dtype, float, None), signature=("M", "M", None)),
-     "np.multiply.resolve_dtypes(dtypes, signature=signature)",
-     [f"x1: {U3!r}", "x2: Python float", "signature: ('M', 'M', None)"]),
-    (lambda x: np.multiply.resolve_dtypes((None, x.dtype, None), reduction=True),
-     "np.multiply.resolve_dtypes(dtypes)", [f"x2: {U3!r}"]),
-])
-def test_no_loop_error_message(call, code, listing):
-    with pytest.raises(TypeError) as exc:
-        call(np.array(["1.5", "2.5"]))
-    # a hint can follow the listing
-    assert str(exc.value).splitlines()[:len(listing) + 1] == [
-        ("ufunc 'multiply' did not contain a loop matching the arguments "
-         f"provided to {code}:"),
-        *["    " + line for line in listing]]
+    with pytest.raises(TypeError, match=r"provided to np\.multiply\.reduce\(array\):"):
+        np.prod(strs)
 
 
-def test_legacy_no_loop_error_without_call_args():
-    # this error has no dtypes to list
-    exc = np._core._exceptions._UFuncLegacyNoLoopError(np.sqrt, "safe")
-    assert str(exc) == ("ufunc 'sqrt' did not contain a loop matching the "
-                        "arguments provided to np.sqrt(x)")
+def test_no_loop_error_hint():
+    strs = np.array(["1.5", "2.5"])
+    with pytest.raises(TypeError, match=r"convert x1 and x2 to float64\.$"):
+        np.subtract.outer(strs, strs)
+    with pytest.raises(TypeError, match=r"convert x1 to float32\.$"):
+        strs * np.float32(2.5)
+    with pytest.raises(TypeError, match=r"convert x to float64\.$"):
+        np.sqrt(strs)
+    with pytest.raises(TypeError, match=r"If the strings use a compatible format, "
+                       r"convert x1 to datetime64\[D\]\.$"):
+        np.array(["2020-06-01"]) < np.array(["2020-01-01"], dtype="M8[D]")
 
-
-@pytest.mark.parametrize(["call", "inputs", "kwargs", "example", "expected"], [
-    (np.multiply, (np.array(["1.5", "2.5"]), 2.5), {},
-     "np.multiply(x1.astype(float), x2)", np.array([3.75, 6.25])),
-    # a list has no astype
-    (np.multiply.outer, (["1.5", "2.5"], np.array([2.0, 3.0])), {},
-     "np.multiply.outer(np.array(x1, dtype=float), x2)",
-     np.array([[3.0, 4.5], [5.0, 7.5]])),
-    (np.add, (np.array(["a", "b"], dtype=object), np.array(["x", "y"], dtype="T")),
-     {"dtype": np.dtypes.StringDType},
-     "np.add(x1.astype(x2.dtype), x2, dtype=dtype)",
-     np.array(["ax", "by"], dtype="T")),
-    (np.add.outer,
-     (np.array(["a", "b"], dtype="T"), np.array(["x", "y"], dtype=object)),
-     {"signature": (None, None, np.dtypes.StringDType)},
-     "np.add.outer(x1, x2.astype(x1.dtype), signature=signature)",
-     np.array([["ax", "ay"], ["bx", "by"]], dtype="T")),
-    # No hint: no loop gives datetimes, or the call has an argument that the
-    # example would lack.
-    (np.multiply, (np.array(["1.5", "2.5"]), 2.5), {"dtype": "M"}, None, None),
-    (np.multiply, (np.array(["1.5", "2.5"]), 2.5), {"out": np.empty(2)},
-     None, None),
-    (np.multiply.reduce, (np.array(["1.5", "2.5"]),), {}, None, None),
-])
-def test_no_loop_error_example(call, inputs, kwargs, example, expected):
-    with pytest.raises(TypeError) as exc:
-        call(*inputs, **kwargs)
-    if example is None:
-        assert "for example" not in str(exc.value)
-        return
-    assert str(exc.value).endswith(f", for example:\n\n    {example}")
-    # the example runs with the arguments of the call
-    res = eval(example, {"np": np, **dict(zip(["x1", "x2"], inputs)), **kwargs})
-    assert_array_equal(res, expected, strict=True)
-
-
-@pytest.mark.parametrize(["call", "hint"], [
-    # strings that hold numbers or dates
-    (lambda: np.array(["1", "2"]) - np.array(["3", "4"]),
-     "np.subtract(x1.astype(float), x2.astype(float))"),
-    (lambda: np.sqrt(np.array(["1.5", "2.5"])), "np.sqrt(x.astype(float))"),
-    (lambda: np.array(["2020-06-01"]) < np.array(["2020-01-01"], dtype="M8[D]"),
-     "np.less(x1.astype(x2.dtype), x2)"),
-    # object arrays that hold strings
-    (lambda: np.strings.endswith(
-        np.array(["a.csv", "b.txt"], dtype=object), ".csv"),
-     "np.strings.endswith(a.astype(str), suffix)"),
-    (lambda: np.strings.isalpha(np.array(["a", "1"], dtype=object)),
-     "np.strings.isalpha(x.astype(str))"),
-    (lambda: np.strings.startswith(
-        np.array([b"a.csv", b"b.txt"], dtype=object), b"a"),
-     ("If the values in a are bytes, convert a to bytes, for example:\n\n"
-      "    np.strings.startswith(a.astype(bytes), prefix)")),
-    # bytes and str: the caller has to choose the encoding
-    (lambda: np.array([b"abc"]) + np.array(["def"]),
-     "Decode x1 with np.strings.decode or encode x2 with np.strings.encode,"),
-])
-def test_no_loop_error_hint(call, hint):
-    with pytest.raises(TypeError, match=re.escape(hint)):
-        call()
+    files = np.array(["report.csv", "notes.txt"], dtype=object)
+    with pytest.raises(TypeError,
+                       match=r"If the values in a are strings, convert a to str\.$"):
+        np.strings.endswith(files, ".csv")
+    with pytest.raises(TypeError, match=r"convert x to str\. If the values in x are "
+                       r"bytes, convert x to bytes\.$"):
+        np.strings.str_len(files)

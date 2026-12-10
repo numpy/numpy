@@ -198,10 +198,10 @@ This allows strict data validation in the same pass over the data NumPy uses to
 create the array. Setting ``coerce=True`` recovers the default behavior allowing
 coercion to strings.
 
-Coercion only happens when an array is created. An operation between a
-``StringDType`` array and an object array raises an error, even if the object
-array holds strings. The error says how to convert the object array, see
-:ref:`ufuncs.no-loop`.
+Ufuncs do not convert an object array to ``StringDType``. For example, adding
+an object array to a ``StringDType`` array raises an error, even if the object
+array holds strings. Convert the object array with ``astype(StringDType())``
+first (see also :ref:`ufuncs.no-loop`).
 
 Casting To and From Fixed-Width Strings
 ---------------------------------------

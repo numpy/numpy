@@ -1,9 +1,8 @@
 Calling ufuncs with unsupported dtypes gives clearer errors
 -----------------------------------------------------------
 The error raised when a ufunc does not support the dtypes of its arguments now
-describes the call and lists the dtype of each input. If the ufunc has a loop
-that would work after explicitly casting one or more of the inputs, the message
-also suggests the cast::
+describes the call and lists the dtype of each input. For some common
+mistakes, such as strings that hold numbers, it also suggests a conversion::
 
     >>> np.array(["1.5", "2.5"]) * 2.5
     Traceback (most recent call last):
@@ -12,10 +11,9 @@ also suggests the cast::
     contain a loop matching the arguments provided to np.multiply(x1, x2):
         x1: dtype('<U3')
         x2: Python float
-    NumPy does not automatically convert between strings and numbers. If the
-    strings hold values that can be converted to numbers, convert them
-    explicitly, for example:
+    If the strings represent real numbers, convert x1 to float64.
 
-        np.multiply(x1.astype(float), x2)
-
-All of these errors now share the ``did not contain a loop`` wording.
+Code that matches the message text may need an update. The old messages
+contained ``did not contain a loop with signature matching types``,
+``not supported for the input types`` or ``cannot use operands with types``.
+The new messages all contain ``did not contain a loop``.
