@@ -64,10 +64,13 @@ jobs:
       # work on riscv (https://github.com/pypa/cibuildwheel/pull/2990).
       - name: Update pip
         run: |
-          python3 -m pip install -U pip
+          python3 -m venv venv
+          venv/bin/pip install -U pip
 
       - name: Build wheels
         uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          python-path: venv/bin/python
         env:
           CIBW_BUILD: ${{ matrix.python }}-manylinux_riscv64
           CIBW_BEFORE_ALL_LINUX: |
