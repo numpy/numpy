@@ -15,13 +15,13 @@ endforeach
 # download. It builds PIC, so the static archive links straight into the
 # extension.
 # Dispatch builds the faster tiers next to the floor and picks one at run time:
-# x86-64 (sse2, v3, v4) and Linux aarch64 (NEON, SVE). Every other target
-# builds the floor only. A cross build or MSVC takes the floor too: Admiral's
-# CMake sees the build machine, and its MSVC flag for x86-64 is above the floor.
+# Linux x86-64 (sse2, v3, v4) and Linux aarch64 (NEON, SVE). Every other target
+# builds the floor only: off Linux the tier rename needs an objcopy that macOS
+# does not ship, and a cross build takes the floor because Admiral's CMake sees
+# the build machine.
 admiral_floors = {'x86_64': 'x86-64', 'aarch64': 'armv8-a'}
 admiral_arch = admiral_floors.get(host_machine.cpu_family(), 'none')
-if meson.is_cross_build() or cpp.get_id() == 'msvc' or \
-    (admiral_arch == 'armv8-a' and host_machine.system() != 'linux')
+if meson.is_cross_build() or host_machine.system() != 'linux'
   admiral_arch = 'none'
 endif
 admiral_dispatch = admiral_arch == 'none' ? 'OFF' : 'ON'
@@ -32,7 +32,7 @@ if admiral_dispatch == 'ON' and (
 endif
 
 admiral_lib = custom_target('libadmiral_static',
-  output: 'libadmiral.a',
+  output: cpp.get_argument_syntax() == 'msvc' ? 'admiral.lib' : 'libadmiral.a',
   console: true,
   command: [
     py, files('../_build_utils/build_admiral.py'),
@@ -47,13 +47,19 @@ admiral_lib = custom_target('libadmiral_static',
 # Admiral compiles with default visibility (its own shared library exports through a version
 # script). Linked into this module, every Admiral symbol is exported and each internal call
 # goes through the PLT. --exclude-libs hides the archive's symbols: calls bind directly.
+# ADM_STATIC_DEFINE: the archive is static, so on Windows the headers must not
+# declare the API dllimport. The archive goes in link_args, not link_with: Meson
+# gives a link_with custom target an $ORIGIN rpath, and meson-python removes it
+# with patchelf, which an iOS build host does not have.
 py.extension_module('_admiral_umath',
   ['_admiral_umath.cpp'],
   c_args: largefile_define,
+  cpp_args: ['-DADM_STATIC_DEFINE'],
   include_directories: 'admiral/include',
   dependencies: [np_core_dep, dependency('threads')],
-  link_with: admiral_lib,
-  link_args: cpp.get_supported_link_arguments('-Wl,--exclude-libs,ALL'),
+  link_args: [admiral_lib.full_path()] +
+    cpp.get_supported_link_arguments('-Wl,--exclude-libs,ALL'),
+  link_depends: admiral_lib,
   install: true,
   subdir: 'numpy/fft',
   limited_api: py_limited_api,

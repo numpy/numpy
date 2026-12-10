@@ -94,7 +94,14 @@ def main():
     subprocess.run(configure, check=True)
     subprocess.run(['cmake', '--build', args.build_dir, '--target', 'admiral_static',
                     '--parallel', str(build_jobs())], check=True)
-    shutil.copyfile(os.path.join(args.build_dir, 'src', 'libadmiral.a'), args.output)
+    # The archive is libadmiral.a, or admiral_static.lib where the import library of
+    # the shared Admiral takes admiral.lib (the MSVC ABI).
+    built = [p for p in (os.path.join(args.build_dir, 'src', name)
+                         for name in ('libadmiral.a', 'admiral_static.lib'))
+             if os.path.exists(p)]
+    if len(built) != 1:
+        raise RuntimeError(f'expected one Admiral archive, found {built}')
+    shutil.copyfile(built[0], args.output)
 
 
 if __name__ == "__main__":
