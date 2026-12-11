@@ -272,22 +272,23 @@ binary_resolve_descriptors(struct PyArrayMethodObject_tag *method,
     Py_INCREF(given_descrs[1]);
     loop_descrs[1] = given_descrs[1];
 
-    PyArray_Descr *out_descr = NULL;
+    for (int i = method->nin; i < method->nin + method->nout; i++) {
+        if (given_descrs[i] == NULL) {
+            loop_descrs[i] = (PyArray_Descr *)new_stringdtype_instance(
+                    out_na_object, out_coerce);
 
-    if (given_descrs[2] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                out_na_object, out_coerce);
-
-        if (out_descr == NULL) {
-            return (NPY_CASTING)-1;
+            if (loop_descrs[i] == NULL) {
+                for (int j = 0; j < i; j++) {
+                    Py_CLEAR(loop_descrs[j]);
+                }
+                return (NPY_CASTING)-1;
+            }
+        }
+        else {
+            Py_INCREF(given_descrs[i]);
+            loop_descrs[i] = given_descrs[i];
         }
     }
-    else {
-        Py_INCREF(given_descrs[2]);
-        out_descr = given_descrs[2];
-    }
-
-    loop_descrs[2] = out_descr;
 
     return NPY_NO_CASTING;
 }
@@ -481,6 +482,202 @@ minimum_maximum_strided_loop(PyArrayMethod_Context *context, char *const data[],
 fail:
     NpyString_release_allocators(3, allocators);
     return -1;
+}
+
+static int
+minimummaximum_strided_loop(PyArrayMethod_Context *context, char *const data[],
+                     npy_intp const dimensions[], npy_intp const strides[],
+                     NpyAuxData *NPY_UNUSED(auxdata))
+{
+    const char *ufunc_name = ((PyUFuncObject *)context->caller)->name;
+    PyArray_StringDTypeObject *in1_descr =
+            ((PyArray_StringDTypeObject *)context->descriptors[0]);
+    PyArray_StringDTypeObject *in2_descr =
+            ((PyArray_StringDTypeObject *)context->descriptors[1]);
+    npy_intp N = dimensions[0];
+    char *in1 = data[0];
+    char *in2 = data[1];
+    char *out1 = data[2];
+    char *out2 = data[3];
+    npy_intp in1_stride = strides[0];
+    npy_intp in2_stride = strides[1];
+    npy_intp out1_stride = strides[2];
+    npy_intp out2_stride = strides[3];
+
+    npy_string_allocator *allocators[4] = {};
+    NpyString_acquire_allocators(4, context->descriptors, allocators);
+    npy_string_allocator *in1_allocator = allocators[0];
+    npy_string_allocator *in2_allocator = allocators[1];
+    npy_string_allocator *out1_allocator = allocators[2];
+    npy_string_allocator *out2_allocator = allocators[3];
+
+    while (N--) {
+        const npy_packed_static_string *sin1 = (npy_packed_static_string *)in1;
+        const npy_packed_static_string *sin2 = (npy_packed_static_string *)in2;
+        npy_packed_static_string *sout1 = (npy_packed_static_string *)out1;
+        npy_packed_static_string *sout2 = (npy_packed_static_string *)out2;
+        int cmp;
+        if (_compare(in1, in2, in1_descr, in2_descr, &cmp) < 0) {
+            goto fail;
+        }
+        if (cmp == 0 && (in1 == out1 || in2 == out1) && (in1 == out2 || in2 == out2)) {
+            goto next_step;
+        }
+        if (cmp < 0) {
+            if (in1 != out1) {
+                if (copy_string(in1_allocator, out1_allocator, sin1, sout1,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+            if (in2 != out2) {
+                if (copy_string(in2_allocator, out2_allocator, sin2, sout2,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+        else {
+            if (in2 != out1) {
+                if (copy_string(in2_allocator, out1_allocator, sin2, sout1,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+            if (in1 != out2) {
+                if (copy_string(in1_allocator, out2_allocator, sin1, sout2,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+
+      next_step:
+        in1 += in1_stride;
+        in2 += in2_stride;
+        out1 += out1_stride;
+        out2 += out2_stride;
+    }
+
+    NpyString_release_allocators(4, allocators);
+    return 0;
+
+fail:
+    NpyString_release_allocators(4, allocators);
+    return -1;
+}
+
+static int
+minimummaximum_reduce_strided_loop(PyArrayMethod_Context *context, char *const data[],
+                     npy_intp const dimensions[], npy_intp const strides[],
+                     NpyAuxData *NPY_UNUSED(auxdata))
+{
+    const char *ufunc_name = ((PyUFuncObject *)context->caller)->name;
+    PyArray_StringDTypeObject *acc_min_descr =
+            ((PyArray_StringDTypeObject *)context->descriptors[0]);
+    PyArray_StringDTypeObject *acc_max_descr =
+            ((PyArray_StringDTypeObject *)context->descriptors[1]);
+    PyArray_StringDTypeObject *in_descr =
+            ((PyArray_StringDTypeObject *)context->descriptors[2]);
+    npy_intp N = dimensions[0];
+    char *acc_min = data[0];
+    char *acc_max = data[1];
+    char *in = data[2];
+    char *out_min = data[3];
+    char *out_max = data[4];
+    npy_intp acc_min_stride = strides[0];
+    npy_intp acc_max_stride = strides[1];
+    npy_intp in_stride = strides[2];
+    npy_intp out_min_stride = strides[3];
+    npy_intp out_max_stride = strides[4];
+
+    npy_string_allocator *allocators[5] = {};
+    NpyString_acquire_allocators(5, context->descriptors, allocators);
+    npy_string_allocator *acc_min_allocator = allocators[0];
+    npy_string_allocator *acc_max_allocator = allocators[1];
+    npy_string_allocator *in_allocator = allocators[2];
+    npy_string_allocator *out_min_allocator = allocators[3];
+    npy_string_allocator *out_max_allocator = allocators[4];
+
+    while (N--) {
+        const npy_packed_static_string *sacc_min = (npy_packed_static_string *)acc_min;
+        const npy_packed_static_string *sacc_max = (npy_packed_static_string *)acc_max;
+        const npy_packed_static_string *sin = (npy_packed_static_string *)in;
+        npy_packed_static_string *sout_min = (npy_packed_static_string *)out_min;
+        npy_packed_static_string *sout_max = (npy_packed_static_string *)out_max;
+        int cmp;
+        if (_compare(acc_min, in, acc_min_descr, in_descr, &cmp) < 0) {
+            goto fail;
+        }
+        // x equals the minimum, so it can't change the maximum either
+        if (cmp == 0 && acc_min == out_min && acc_max == out_max) {
+            goto next_step;
+        }
+        if (cmp < 0) {
+            if (acc_min != out_min) {
+                if (copy_string(acc_min_allocator, out_min_allocator, sacc_min, sout_min,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+        else {
+            if (in != out_min) {
+                if (copy_string(in_allocator, out_min_allocator, sin, sout_min,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+        if (_compare(acc_max, in, acc_max_descr, in_descr, &cmp) < 0) {
+            goto fail;
+        }
+        if (cmp < 0) {
+            if (in != out_max) {
+                if (copy_string(in_allocator, out_max_allocator, sin, sout_max,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+        else {
+            if (acc_max != out_max) {
+                if (copy_string(acc_max_allocator, out_max_allocator, sacc_max, sout_max,
+                                ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+
+      next_step:
+        acc_min += acc_min_stride;
+        acc_max += acc_max_stride;
+        in += in_stride;
+        out_min += out_min_stride;
+        out_max += out_max_stride;
+    }
+
+    NpyString_release_allocators(5, allocators);
+    return 0;
+
+fail:
+    NpyString_release_allocators(5, allocators);
+    return -1;
+}
+
+static int
+minimummaximum_get_reduction_loop(PyArrayMethod_Context *context,
+                                  int NPY_UNUSED(aligned),
+                                  int NPY_UNUSED(move_references),
+                                  const npy_intp *NPY_UNUSED(strides),
+                                  PyArrayMethod_StridedLoop **out_loop,
+                                  NpyAuxData **out_transferdata,
+                                  NPY_ARRAYMETHOD_FLAGS *flags)
+{
+    *out_loop = &minimummaximum_reduce_strided_loop;
+    *out_transferdata = NULL;
+    *flags = (NPY_ARRAYMETHOD_FLAGS)(context->method->flags & NPY_METH_RUNTIME_FLAGS);
+    return 0;
 }
 
 static int
@@ -1058,33 +1255,36 @@ fail:
 }
 
 static int
-all_strings_promoter(PyObject *NPY_UNUSED(ufunc),
+all_strings_promoter(PyObject *ufunc,
                      PyArray_DTypeMeta *const op_dtypes[],
                      PyArray_DTypeMeta *const signature[],
                      PyArray_DTypeMeta *new_op_dtypes[])
 {
-    if ((op_dtypes[0] != &PyArray_StringDType &&
-         op_dtypes[1] != &PyArray_StringDType &&
-         op_dtypes[2] != &PyArray_StringDType)) {
+    int nargs = ((PyUFuncObject *)ufunc)->nargs;
+    int has_string = 0;
+    int unicode_forced = 1;
+    for (int i = 0; i < nargs; i++) {
+        has_string |= op_dtypes[i] == &PyArray_StringDType;
+        unicode_forced &= signature[i] == &PyArray_UnicodeDType;
+    }
+    if (!has_string) {
         /*
          * This promoter was triggered with only unicode arguments, so use
          * unicode.  This can happen due to `dtype=` support which sets the
          * output DType/signature.
          */
-        new_op_dtypes[0] = NPY_DT_NewRef(&PyArray_UnicodeDType);
-        new_op_dtypes[1] = NPY_DT_NewRef(&PyArray_UnicodeDType);
-        new_op_dtypes[2] = NPY_DT_NewRef(&PyArray_UnicodeDType);
+        for (int i = 0; i < nargs; i++) {
+            new_op_dtypes[i] = NPY_DT_NewRef(&PyArray_UnicodeDType);
+        }
         return 0;
     }
-    if ((signature[0] == &PyArray_UnicodeDType &&
-         signature[1] == &PyArray_UnicodeDType &&
-         signature[2] == &PyArray_UnicodeDType)) {
+    if (unicode_forced) {
         /* Unicode forced, but didn't override a string input: invalid */
         return -1;
     }
-    new_op_dtypes[0] = NPY_DT_NewRef(&PyArray_StringDType);
-    new_op_dtypes[1] = NPY_DT_NewRef(&PyArray_StringDType);
-    new_op_dtypes[2] = NPY_DT_NewRef(&PyArray_StringDType);
+    for (int i = 0; i < nargs; i++) {
+        new_op_dtypes[i] = NPY_DT_NewRef(&PyArray_StringDType);
+    }
     return 0;
 }
 
@@ -2594,7 +2794,8 @@ init_ufunc(PyObject *umath, const char *ufunc_name, PyArray_DTypeMeta **dtypes,
            PyArrayMethod_StridedLoop *loop_func, int nin, int nout,
            NPY_CASTING casting, NPY_ARRAYMETHOD_FLAGS flags,
            void *static_data,
-           PyArrayMethod_GetReductionInitial *get_reduction_initial = NULL)
+           PyArrayMethod_GetReductionInitial *get_reduction_initial = NULL,
+           PyArrayMethod_GetLoop *get_reduction_loop = NULL)
 {
     PyObject *ufunc = PyObject_GetAttrString(umath, ufunc_name);
     if (ufunc == NULL) {
@@ -2618,6 +2819,7 @@ init_ufunc(PyObject *umath, const char *ufunc_name, PyArray_DTypeMeta **dtypes,
             {NPY_METH_strided_loop, (void *)loop_func},
             {_NPY_METH_static_data, static_data},
             {NPY_METH_get_reduction_initial, (void *)get_reduction_initial},
+            {NPY_METH_get_reduction_loop, (void *)get_reduction_loop},
             {0, NULL}};
 
     spec.slots = resolve_slots;
@@ -2875,6 +3077,21 @@ init_stringdtype_ufuncs(PyObject *umath)
         }
     }
 
+    PyArray_DTypeMeta *binary_2out_dtypes[] = {
+            &PyArray_StringDType,
+            &PyArray_StringDType,
+            &PyArray_StringDType,
+            &PyArray_StringDType,
+    };
+
+    if (init_ufunc(umath, "minimummaximum",
+                   binary_2out_dtypes, binary_resolve_descriptors,
+                   &minimummaximum_strided_loop, 2, 2, NPY_NO_CASTING,
+                   (NPY_ARRAYMETHOD_FLAGS) 0, NULL,
+                   NULL, minimummaximum_get_reduction_loop) < 0) {
+        return -1;
+    }
+
     if (init_ufunc(umath, "add", binary_dtypes, binary_resolve_descriptors,
                    &add_strided_loop, 2, 1, NPY_NO_CASTING,
                    (NPY_ARRAYMETHOD_FLAGS) 0, NULL,
@@ -2896,6 +3113,15 @@ init_stringdtype_ufuncs(PyObject *umath)
                                 string_tail, 1, 1, all_strings_promoter) < 0) {
             return -1;
         }
+    }
+
+    PyArray_DTypeMeta *string_2out_tail[] = {&PyArray_StringDType,
+                                             &PyArray_StringDType};
+
+    if (add_mixed_promoters(umath, "minimummaximum", 2,
+                            &PyArray_StringDType, &PyArray_UnicodeDType,
+                            string_2out_tail, 2, 1, all_strings_promoter) < 0) {
+        return -1;
     }
 
     INIT_MULTIPLY(PyArray_StringDType, Int64, int64);
