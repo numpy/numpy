@@ -599,6 +599,50 @@ minimummaximum_reduce_strided_loop(PyArrayMethod_Context *context, char *const d
     npy_string_allocator *out_min_allocator = allocators[3];
     npy_string_allocator *out_max_allocator = allocators[4];
 
+    // In a reduce, order each pair of elements first, then only the smaller
+    // one needs comparing with the minimum and the larger one with the
+    // maximum: three comparisons for two elements instead of four
+    if (acc_min == out_min && acc_max == out_max && acc_min_stride == 0 &&
+            acc_max_stride == 0 && out_min_stride == 0 && out_max_stride == 0) {
+        for (; N >= 2; N -= 2) {
+            char *x = in;
+            char *y = in + in_stride;
+            in += 2 * in_stride;
+            int cmp;
+            if (_compare(x, y, in_descr, in_descr, &cmp) < 0) {
+                goto fail;
+            }
+            // on ties keep the first one, like the loop below
+            char *lo = cmp <= 0 ? x : y;
+            char *hi = cmp < 0 ? y : x;
+            int pair_equal = cmp == 0;
+            if (_compare(acc_min, lo, acc_min_descr, in_descr, &cmp) < 0) {
+                goto fail;
+            }
+            // both equal the minimum, so they can't change the maximum either
+            if (cmp == 0 && pair_equal) {
+                continue;
+            }
+            if (cmp > 0) {
+                if (copy_string(in_allocator, out_min_allocator,
+                                (npy_packed_static_string *)lo,
+                                (npy_packed_static_string *)out_min, ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+            if (_compare(acc_max, hi, acc_max_descr, in_descr, &cmp) < 0) {
+                goto fail;
+            }
+            if (cmp < 0) {
+                if (copy_string(in_allocator, out_max_allocator,
+                                (npy_packed_static_string *)hi,
+                                (npy_packed_static_string *)out_max, ufunc_name) == -1) {
+                    goto fail;
+                }
+            }
+        }
+    }
+
     while (N--) {
         const npy_packed_static_string *sacc_min = (npy_packed_static_string *)acc_min;
         const npy_packed_static_string *sacc_max = (npy_packed_static_string *)acc_max;
