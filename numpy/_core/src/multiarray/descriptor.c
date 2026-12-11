@@ -2272,7 +2272,9 @@ arraydescr_name_get(PyArray_Descr *self, void *NPY_UNUSED(ignored))
             &state->runtime_imports._name_get) < 0) {
         return NULL;
     }
-    return PyObject_CallOneArg(state->runtime_imports._name_get, (PyObject *)self);
+    return PyObject_CallOneArg(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._name_get),
+            (PyObject *)self);
 }
 
 static PyObject *
