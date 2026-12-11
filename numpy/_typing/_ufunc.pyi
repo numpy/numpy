@@ -27,7 +27,7 @@ import numpy as np
 from numpy import _CastingKind, _OrderKACF, ufunc
 
 from ._array import NDArray
-from ._array_like import ArrayLike, _ArrayLikeBool_co, _ArrayLikeInt_co
+from ._array_like import ArrayLike, _ArrayLikeBool_co, _ArrayLikeInt, _ArrayLikeInt_co
 from ._dtype_like import DTypeLike
 from ._scalars import _ScalarLike_co
 from ._shape import _AnyShape, _Shape, _ShapeLike
@@ -589,73 +589,78 @@ class _PyFunc_Nin2_Nout1[ReturnT, IdentT](ufunc):  # type: ignore[misc]
         self,
         array: np.ndarray[ShapeT, Any],
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         out: EllipsisType | None = None,
-        initial: Incomplete = ...,
+        *,
+        initial: object = ...,
     ) -> _ObjectArray[ShapeT, ReturnT]: ...
     @overload  # 1d
     def segmented_reduce[ScalarT: _ScalarLike_co](
         self,
         array: list[ScalarT],
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         out: EllipsisType | None = None,
-        initial: Incomplete = ...,
+        *,
+        initial: object = ...,
     ) -> _ObjectArray[tuple[int], ReturnT]: ...
     @overload  # 2d
     def segmented_reduce[ScalarT: _ScalarLike_co](
         self,
         array: Sequence[list[ScalarT]],
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         out: EllipsisType | None = None,
-        initial: Incomplete = ...,
+        *,
+        initial: object = ...,
     ) -> _ObjectArray[tuple[int, int], ReturnT]: ...
     @overload  # ?d, out=T
     def segmented_reduce[OutT: np.ndarray](
         self,
         array: ArrayLike,
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         *,
         out: OutT | tuple[OutT],
-        initial: Incomplete = ...,
+        initial: object = ...,
     ) -> OutT: ...
     @overload  # ?d  (fallback)
     def segmented_reduce(
         self,
         array: ArrayLike,
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         out: EllipsisType | None = None,
-        initial: Incomplete = ...,
+        *,
+        initial: object = ...,
     ) -> NDArray[np.object_[ReturnT]]: ...
     @overload  # __array_ufunc__
     def segmented_reduce(
         self,
         array: _SupportsArrayUFunc,
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         out: np.ndarray | tuple[np.ndarray] | EllipsisType | None = None,
-        initial: Incomplete = ...,
+        *,
+        initial: object = ...,
     ) -> Any: ...
 
     #
