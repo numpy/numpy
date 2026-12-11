@@ -3665,7 +3665,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
     printf("\n");
 #endif
 
-    /* `out` must have the result's shape, the iterator would broadcast */
+    /* The iterator ignores extra `out` dimensions, they must have length one */
     for (int i = 0; i < nout; i++) {
         if (out[i] == NULL) {
             continue;
@@ -3682,24 +3682,15 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
                     ufunc_name, PyArray_NDIM(out[i]), ndim);
             goto fail;
         }
-        for (idim = 0; idim < ndim; idim++) {
-            npy_intp expected = (idim == axis) ? ind_size : PyArray_DIM(arr, idim);
-            if (PyArray_DIM(out[i], idim) != expected) {
-                PyErr_Format(PyExc_ValueError,
-                        "output parameter for reduction operation %s has the "
-                        "wrong length along axis %d: Found %" NPY_INTP_FMT
-                        " but expected %" NPY_INTP_FMT "%s",
-                        ufunc_name, idim, PyArray_DIM(out[i], idim), expected,
-                        (idim == axis) ? " (the number of segments)" : "");
-                goto fail;
-            }
-        }
     }
 
+    /* The result shape, so that the iterator does not broadcast to `out` */
+    npy_intp itershape[NPY_MAXDIMS];
     /* Set up the op_axes for the outer loop */
     for (idim = 0; idim < ndim; ++idim) {
         /* Use the i-th iteration dimension to match up ind */
         if (idim == axis) {
+            itershape[idim] = ind_size;
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = axis;    /* out_i */
             }
@@ -3707,6 +3698,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
             op_axes_arrays[nout + 1][idim] = 0;    /* ind */
         }
         else {
+            itershape[idim] = PyArray_DIM(arr, idim);
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = idim;    /* out_i */
             }
@@ -3770,7 +3762,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         iter = NpyIter_AdvancedNew(nout + 2, op, iter_flags,
                                    NPY_KEEPORDER, NPY_UNSAFE_CASTING,
                                    op_flags, op_dtypes,
-                                   ndim, op_axes, NULL, 0);
+                                   ndim, op_axes, itershape, 0);
         if (iter == NULL) {
             goto fail;
         }

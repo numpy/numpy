@@ -2844,7 +2844,7 @@ class TestUfunc:
             # the generic NpyIter (non-fast) path.
             out = out.astype(np.float64)
 
-        with pytest.raises(ValueError, match="(shape|size|length)"):
+        with pytest.raises(ValueError, match="(shape|size)"):
             np.add.reduceat(arr, [0, 3], out=out)
 
         with pytest.raises(ValueError, match="(shape|size)"):
@@ -2855,7 +2855,7 @@ class TestUfunc:
         # A single index must not be broadcast to fill a longer `out`.
         arr = np.arange(5)
         out = np.full(out_shape, -1)
-        with pytest.raises(ValueError, match="(length|dimensions)"):
+        with pytest.raises(ValueError, match="(shape|dimensions)"):
             np.add.reduceat(arr, [0], out=out)
         assert (out == -1).all()
 
@@ -2863,7 +2863,7 @@ class TestUfunc:
         # The input must not be broadcast to fill a larger `out` either.
         arr = np.ones((1, 5))
         out = np.full((3, 2), -1.)
-        with pytest.raises(ValueError, match="length along axis 0"):
+        with pytest.raises(ValueError, match="shape"):
             np.add.reduceat(arr, [0, 2], axis=1, out=out)
         assert (out == -1).all()
 
