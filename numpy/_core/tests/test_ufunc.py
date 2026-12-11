@@ -2712,6 +2712,15 @@ class TestUfunc:
         assert_array_equal(
             np.add.reduceat(arr_be, [1]), np.add.reduceat(arr_le, [1]))
 
+    def test_accumulate_reduceat_reject_mixed_loop(self):
+        # The addition loop needs a starting date and the inputs are durations.
+        deltas = np.array([1, 2], dtype="timedelta64[D]")
+        dates = np.empty(2, dtype="datetime64[D]")
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.accumulate(deltas, out=dates)
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.reduceat(deltas, [0], out=dates[:1])
+
     def test_reducelike_out_promotes(self):
         # Check that the out argument to reductions is considered for
         # promotion.  See also gh-20455.
