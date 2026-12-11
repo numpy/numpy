@@ -3670,10 +3670,15 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         if (out[i] == NULL) {
             continue;
         }
-        if (PyArray_NDIM(out[i]) != ndim) {
+        int out_ndim = PyArray_NDIM(out[i]);
+        while (out_ndim > ndim && PyArray_DIM(out[i], out_ndim - 1) == 1) {
+            out_ndim--;
+        }
+        if (out_ndim != ndim) {
             PyErr_Format(PyExc_ValueError,
                     "output parameter for reduction operation %s has the wrong "
-                    "number of dimensions: Found %d but expected %d",
+                    "number of dimensions: Found %d but expected %d "
+                    "(extra trailing dimensions must have length one)",
                     ufunc_name, PyArray_NDIM(out[i]), ndim);
             goto fail;
         }

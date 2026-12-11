@@ -2867,6 +2867,13 @@ class TestUfunc:
             np.add.reduceat(arr, [0, 2], axis=1, out=out)
         assert (out == -1).all()
 
+    @pytest.mark.parametrize("out_shape", [(2, 1), (2, 1, 1)])
+    def test_reduceat_out_trailing_length_one(self, out_shape):
+        # Extra trailing dimensions of length one in `out` are accepted.
+        out = np.empty(out_shape)
+        np.add.reduceat(np.arange(6.), [0, 3], out=out)
+        assert_array_equal(out.ravel(), [3, 12])
+
     @pytest.mark.parametrize("shape, out_shape", [
         ((0,), (1,)),       # Empty input must not bypass shape validation.
         ((1, 3), (2, 3)),   # The outer iterator must not broadcast the input.

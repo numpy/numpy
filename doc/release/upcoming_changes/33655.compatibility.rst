@@ -1,2 +1,11 @@
-* `numpy.ufunc.reduceat` now raises a ``ValueError`` when ``out`` does not have
-  the result's shape, instead of broadcasting the indices or the input into it.
+* `numpy.ufunc.reduceat` now raises a ``ValueError`` when ``out`` is larger
+  than the result.  Before, the indices or the input were broadcast to fill
+  ``out``, which left parts of it unwritten or repeated the result::
+
+    out = np.zeros(3)
+    np.add.reduceat(np.arange(4), [0], out=out)
+    # gave [6., 0., 0.]: only one result, the rest of `out` unchanged
+
+    out = np.zeros((3, 2))
+    np.add.reduceat(np.ones((1, 4)), [0, 2], axis=1, out=out)
+    # gave the single row of results, [2., 2.], three times
