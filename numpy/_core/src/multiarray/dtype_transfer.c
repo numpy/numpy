@@ -80,7 +80,11 @@ _safe_print(PyObject *obj)
 
 /*************************** COPY REFERENCES *******************************/
 
-/* Moves references from src to dst */
+/*
+ * Moves references from src to dst.
+ * TODO: Benchmark whether a specialized loop using npy_xmoveref is faster
+ * when both operands are aligned.
+ */
 NPY_NO_EXPORT int
 _strided_to_strided_move_references(
         PyArrayMethod_Context *NPY_UNUSED(context), char *const *args,

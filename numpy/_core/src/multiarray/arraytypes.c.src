@@ -1023,15 +1023,7 @@ OBJECT_getitem(void *ip, void *NPY_UNUSED(ap))
 static int
 OBJECT_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
 {
-    PyObject *obj;
-
-    memcpy(&obj, ov, sizeof(obj));
-
-    Py_INCREF(op);
-    memcpy(ov, &op, sizeof(op));
-    /* A newly created array/buffer may only be NULLed, so XDECREF */
-    Py_XDECREF(obj);
-
+    npy_xsetref_unaligned(ov, Py_NewRef(op));
     return PyErr_Occurred() ? -1 : 0;
 }
 
@@ -2398,15 +2390,10 @@ OBJECT_copyswapn(PyObject **dst, npy_intp dstride, PyObject **src,
         }
         else {
             unsigned char *dstp, *srcp;
-            PyObject *tmp;
             dstp = (unsigned char*)dst;
             srcp = (unsigned char*)src;
             for (i = 0; i < n; i++) {
-                memcpy(&tmp, srcp, sizeof(tmp));
-                Py_XINCREF(tmp);
-                memcpy(&tmp, dstp, sizeof(tmp));
-                memcpy(dstp, srcp, sizeof(tmp));
-                Py_XDECREF(tmp);
+                npy_xcopyref_unaligned(dstp, srcp);
                 dstp += dstride;
                 srcp += sstride;
             }
@@ -2427,12 +2414,7 @@ OBJECT_copyswap(PyObject **dst, PyObject **src, int NPY_UNUSED(swap),
             Py_XSETREF(*dst, Py_XNewRef(*src));
         }
         else {
-            PyObject *tmp;
-            memcpy(&tmp, (char *)src, sizeof(tmp));
-            Py_XINCREF(tmp);
-            memcpy(&tmp, (char *)dst, sizeof(tmp));
-            memcpy((char *)dst, (char *)src, sizeof(tmp));
-            Py_XDECREF(tmp);
+            npy_xcopyref_unaligned(dst, src);
         }
     }
 }

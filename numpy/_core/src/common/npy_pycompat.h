@@ -1,6 +1,8 @@
 #ifndef NUMPY_CORE_SRC_COMMON_NPY_PYCOMPAT_H_
 #define NUMPY_CORE_SRC_COMMON_NPY_PYCOMPAT_H_
 
+#include <string.h>
+
 #include "numpy/npy_3kcompat.h"
 #include "pythoncapi-compat/pythoncapi_compat.h"
 
@@ -19,7 +21,6 @@
         decref((PyObject *)_npy_old_dst);                               \
     } while (0)
 #else
-#include <string.h>
 #define NPY__SETREF(dst, src, decref)                                   \
     do {                                                                \
         PyObject **_npy_dst_ptr = (PyObject **)&(dst);                  \
@@ -44,6 +45,40 @@
 #define Py_END_CRITICAL_SECTION() }
 #endif
 #endif  /* Py_LIMITED_API */
+
+/*
+ * Move a reference between aligned slots. A finalizer must see the new
+ * destination and the cleared source when the old destination is released.
+ * Use Py_XMOVEREF if CPython adopts it
+ * (https://github.com/python/cpython/issues/163341).
+ */
+static inline void
+npy_xmoveref(PyObject **dst, PyObject **src)
+{
+    PyObject *old = *dst;
+    *dst = *src;
+    *src = NULL;
+    Py_XDECREF(old);
+}
+
+/* Like Py_XSETREF, but the destination slot may be unaligned. Steals *ref.* */
+static inline void
+npy_xsetref_unaligned(void *dst, PyObject *ref)
+{
+    PyObject *old;
+    memcpy(&old, dst, sizeof(old));
+    memcpy(dst, &ref, sizeof(ref));
+    Py_XDECREF(old);
+}
+
+/* Copy a reference between possibly unaligned slots, retaining the source. */
+static inline void
+npy_xcopyref_unaligned(void *dst, const void *src)
+{
+    PyObject *ref;
+    memcpy(&ref, src, sizeof(ref));
+    npy_xsetref_unaligned(dst, Py_XNewRef(ref));
+}
 
 #define Npy_HashDouble _Py_HashDouble
 
