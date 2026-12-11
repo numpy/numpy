@@ -1,0 +1,2 @@
+* `numpy.ufunc.reduceat` now raises a ``ValueError`` when ``out`` does not have
+  the result's shape, instead of broadcasting the indices or the input into it.
