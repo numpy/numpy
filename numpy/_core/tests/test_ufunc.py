@@ -2723,6 +2723,8 @@ class TestUfunc:
             np.add.accumulate(deltas, out=dates)
         with pytest.raises(TypeError, match="'no' casting rule"):
             np.add.reduceat(deltas, [0], out=dates[:1])
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.segmented_reduce(deltas, [0], [1], out=dates[:1])
 
     def test_reducelike_out_promotes(self):
         # Check that the out argument to reductions is considered for
@@ -3463,11 +3465,11 @@ class TestSegmentedReduce:
 
         assert count == sys.getrefcount(obj)
 
-    def test_dtypes_with_references_not_supported(self):
-        # Only object dtype is supported for dtypes holding references
-        arr = np.array(["a", "b", "c"], dtype="T")
-        with pytest.raises(TypeError, match="segmented_reduce"):
-            np.add.segmented_reduce(arr, [0], [3])
+    def test_stringdtype(self):
+        arr = np.array(["apple", "avocado", "banana", "blueberry", "cherry"],
+                       dtype="T")
+        res = np.maximum.segmented_reduce(arr, [0, 2, 3], [2, 2, 5], initial="")
+        assert res.tolist() == ["avocado", "", "cherry"]
 
     def test_array_ufunc_override(self):
         class MyArray:
