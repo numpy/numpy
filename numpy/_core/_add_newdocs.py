@@ -5462,6 +5462,10 @@ add_newdoc('numpy._core', 'ufunc', ('reduce',
         For a ufunc with a single output, a 1-element tuple is also
         accepted.
 
+        If the data type of the operation (see ``dtype``) cannot be cast
+        safely to that of ``out``, the result is calculated in a temporary
+        array of the same shape and cast to ``out`` at the end.
+
         .. versionadded:: 2.3
             Support for ``out=...`` was added.
 

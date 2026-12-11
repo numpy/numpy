@@ -1,6 +1,7 @@
 import ctypes as ct
 import inspect
 import itertools
+import operator
 import pickle
 import sys
 import warnings
@@ -27,7 +28,7 @@ from numpy.testing import (
     assert_no_warnings,
     assert_raises,
 )
-from numpy.testing._private.utils import requires_memory
+from numpy.testing._private.utils import requires_memory, run_with_memory_limit
 
 UNARY_UFUNCS = [obj for obj in np._core.umath.__dict__.values()
                     if isinstance(obj, np.ufunc)]
@@ -2737,7 +2738,7 @@ class TestUfunc:
 
     @pytest.mark.parametrize("bufsize", [32, 1024])
     @pytest.mark.parametrize("variant",
-                             ["plain", "initial", "keepdims", "where"])
+                             ["plain", "initial", "keepdims", "where", "axis"])
     def test_reduce_out_cast_keeps_computation_precision(self, variant,
                                                          bufsize):
         # With a `dtype=` wider than `out`, the running result used to be
@@ -2754,13 +2755,18 @@ class TestUfunc:
             kwargs["where"] = np.arange(x.size) % 2 == 0
         out = np.zeros((1,) if variant == "keepdims" else (),
                        dtype=np.float32)
+        if variant == "axis":
+            # More columns than fit in a buffer, so each row is a refill.
+            x = x.reshape(50, 2000)
+            kwargs["axis"] = 0
+            out = np.zeros(2000, dtype=np.float32)
 
         with np.errstate():
             np.setbufsize(bufsize)
             expected = np.add.reduce(x, dtype=np.float64, **kwargs)
             np.add.reduce(x, dtype=np.float64, out=out, **kwargs)
 
-        assert out == expected.astype(np.float32)
+        assert_array_equal(out, expected.astype(np.float32))
 
     def test_reduce_initial_not_cast_to_out(self):
         out = np.zeros((), dtype=np.int64)
@@ -2771,15 +2777,31 @@ class TestUfunc:
                initial=-np.inf, out=out)
         assert out == 2
 
-    def test_reduce_out_dtype_not_used_for_calculation(self):
-        # The year 1500 cannot be represented with nanosecond precision.
-        dates = np.array(["1500-01-01", "2020-01-01"], dtype="M8[D]")
-        out = np.zeros((), dtype="M8[ns]")
-        dates.max(out=out)
-        assert out == np.datetime64("2020-01-01")
-        out = np.zeros(2, dtype="M8[ns]")
-        np.maximum.accumulate(dates[::-1], out=out)
-        assert_array_equal(out, np.datetime64("2020-01-01"))
+    def test_reducelike_ignores_values_in_out(self):
+        # Casting NaN to an integer would give a RuntimeWarning. The cast to
+        # float32 is not safe, so reduce uses a temporary array as well.
+        arr = np.arange(4)
+        out = np.full((), np.nan, dtype=np.float32)
+        np.add.reduce(arr, dtype=int, out=out)
+        assert out == 6
+        out = np.full(4, np.nan, dtype=np.float32)
+        np.add.accumulate(arr, dtype=int, out=out)
+        assert_array_equal(out, [0, 1, 3, 6])
+        np.add.reduceat(arr, [0, 2], dtype=int, out=out[:2])
+        assert_array_equal(out[:2], [1, 5])
+
+    def test_reducelike_out_dtype_not_used_for_calculation(self):
+        StringDType = np.dtypes.StringDType
+        arr = np.array(["a", "b", "c"], dtype=StringDType(na_object=np.nan))
+        out = np.empty(3, dtype=StringDType())
+        np.add.accumulate(arr, out=out)
+        assert_array_equal(out, ["a", "ab", "abc"])
+        np.add.reduceat(arr, [0, 2], out=out[:2])
+        assert_array_equal(out[:2], ["ab", "c"])
+        # The two na_objects have no common StringDType.
+        out = np.empty((), dtype=StringDType(na_object=None))
+        np.add.reduce(arr, out=out)
+        assert out == "abc"
 
     @pytest.mark.parametrize("bufsize", [32, 128, 8192])
     @pytest.mark.parametrize("trailing", [1, 3, 7])
@@ -3224,6 +3246,23 @@ def test_reduce_casterrors(offset):
     # if the error happened immediately.
     # This does not define behaviour, the output is invalid and thus undefined
     assert out[()] < value * offset
+
+
+def _reduce_out_safe_cast_args():
+    arr = np.zeros((2, 2**22), dtype=np.float32)
+    packed = np.zeros(arr.shape[1], dtype=[("flag", "?"), ("total", "f4")])
+    outs = {"wider": np.zeros(arr.shape[1]), "unaligned": packed["total"]}
+    return {label: (np.add.reduce, arr, 0, np.float32, out)
+            for label, out in outs.items()}
+
+
+def test_reduce_out_safe_cast_memory_limit():
+    # A safe cast to out needs no temporary array for the result, which would
+    # be as large as one row of arr. Half a row leaves no room for one and is
+    # still far more than the buffers of the iterator need.
+    arr = _reduce_out_safe_cast_args()["wider"][1]
+    run_with_memory_limit(operator.call, _reduce_out_safe_cast_args,
+                          arr[0].nbytes // 2)
 
 
 @pytest.mark.skipif(not HAS_REFCOUNT, reason="Python lacks refcounts")

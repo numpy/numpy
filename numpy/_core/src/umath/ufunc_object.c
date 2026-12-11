@@ -3180,6 +3180,7 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
     /* The per-operand flags for the outer loop */
     for (int i = 0; i < nout; i++) {
         op_flags[i] = NPY_ITER_READWRITE |
+                      NPY_ITER_ACCUMULATOR |
                       NPY_ITER_NO_BROADCAST |
                       NPY_ITER_ALLOCATE |
                       NPY_ITER_NO_SUBTYPE;
@@ -3739,6 +3740,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
                           NPY_ITER_ALLOCATE|
                           NPY_ITER_NO_SUBTYPE|
                           NPY_ITER_UPDATEIFCOPY|
+                          NPY_ITER_ACCUMULATOR|
                           NPY_ITER_ALIGNED;
         }
         op_flags[nout] = NPY_ITER_READONLY|
