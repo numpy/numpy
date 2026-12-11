@@ -193,24 +193,27 @@ _PyArray_MapPyTypeToDType(
         }
     }
 
-    int res = PyDict_Contains(state->global_pytype_to_type_dict, (PyObject *)pytype);
-    if (res < 0) {
-        return -1;
-    }
-    else if (DType == &PyArray_StringDType) {
+    if (DType == &PyArray_StringDType) {
         // PyArray_StringDType's scalar is str which we allow because it doesn't
         // participate in DType inference, so don't add it to the
         // pytype to type mapping
         return 0;
     }
-    else if (res) {
+
+    /* Check and insert in one step, so only one of two concurrent calls wins */
+    PyObject *existing;
+    int res = PyDict_SetDefaultRef(state->global_pytype_to_type_dict,
+            (PyObject *)pytype, Dtype_obj, &existing);
+    if (res < 0) {
+        return -1;
+    }
+    Py_DECREF(existing);
+    if (res == 1) {
         PyErr_SetString(PyExc_RuntimeError,
                 "Can only map one python type to DType.");
         return -1;
     }
-
-    return PyDict_SetItem(state->global_pytype_to_type_dict,
-            (PyObject *)pytype, Dtype_obj);
+    return 0;
 }
 
 

@@ -27,11 +27,13 @@ maintainer email:  oliphant.travis@ieee.org
 #include <Python.h>
 #include <structmember.h>
 #include <stdio.h>
+#include <stdatomic.h>
 
 #include "numpy/arrayobject.h"
 #include "numpy/arrayscalars.h"
 
 #include "npy_config.h"
+#include "npy_pycompat.h"
 
 #include "common.h"
 
@@ -44,9 +46,54 @@ maintainer email:  oliphant.travis@ieee.org
 #include "convert_datatype.h"
 #include "dtype_traversal.h"
 #include "legacy_dtype_implementation.h"
+#include "array_coercion.h"
 
 
-NPY_NO_EXPORT _PyArray_LegacyDescr **userdescrs = NULL;
+/*
+ * Fixed size, so lock-free readers never see a reallocated table.  An entry is
+ * filled in only once fully built and then published by incrementing
+ * NPY_NUMUSERTYPES (release store), so readers never see a partial one.
+ * Registrations are serialized by `usertypes_mutex` on free-threaded builds
+ * and by the GIL otherwise (nothing in them releases it).
+ */
+NPY_NO_EXPORT _PyArray_LegacyDescr *userdescrs[NPY_MAX_USERTYPES] = {NULL};
+
+#ifdef Py_GIL_DISABLED
+static PyMutex usertypes_mutex = {0};
+#endif
+
+NPY_NO_EXPORT void
+npy_lock_usertypes(void)
+{
+#ifdef Py_GIL_DISABLED
+    PyMutex_Lock(&usertypes_mutex);
+#endif
+}
+
+NPY_NO_EXPORT void
+npy_unlock_usertypes(void)
+{
+#ifdef Py_GIL_DISABLED
+    PyMutex_Unlock(&usertypes_mutex);
+#endif
+}
+
+NPY_NO_EXPORT int
+npy_num_usertypes(void)
+{
+    return atomic_load_explicit(
+            (_Atomic(int) *)&NPY_NUMUSERTYPES, memory_order_acquire);
+}
+
+/* Must hold the lock, `descr` gets the next type number. */
+NPY_NO_EXPORT void
+npy_publish_usertype(_PyArray_LegacyDescr *descr)
+{
+    assert(descr->type_num == NPY_USERDEF + NPY_NUMUSERTYPES);
+    userdescrs[NPY_NUMUSERTYPES] = descr;
+    atomic_store_explicit((_Atomic(int) *)&NPY_NUMUSERTYPES,
+            NPY_NUMUSERTYPES + 1, memory_order_release);
+}
 
 static int
 _append_new(int **p_types, int insert)
@@ -194,46 +241,11 @@ _PyArray_LegacyDescrNewFromPrototype(
 }
 
 
-/*
-  returns typenum to associate with this type >=NPY_USERDEF.
-  needs the userdecrs table and PyArray_NUMUSER variables
-  defined in arraytypes.inc
-*/
-/*NUMPY_API
- * Register Data type
- *
- * Creates a new descriptor from a prototype one.
- *
- * The prototype is ABI compatible with NumPy 1.x and in 1.x would be used as
- * the actual descriptor.  However, since ABI changed, this cannot work on
- * 2.0 and we copy all fields into the new struct.
- *
- * Code must use `descr = PyArray_DescrFromType(num);` after successful
- * registration.  This is compatible with use in 1.x.
- *
- * This function copies all internal references on 2.x only.  This should be
- * irrelevant, since any internal reference is immortal.
-*/
-NPY_NO_EXPORT int
-PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
+static int
+validate_descr_proto(PyArray_DescrProto *descr_proto)
 {
-    int typenum;
-    int i;
     PyArray_ArrFuncs *f;
 
-    /* See if this type is already registered */
-    for (i = 0; i < NPY_NUMUSERTYPES; i++) {
-        if (userdescrs[i]->type_num == descr_proto->type_num) {
-            return descr_proto->type_num;
-        }
-    }
-    typenum = NPY_USERDEF + NPY_NUMUSERTYPES;
-    if (typenum >= NPY_VSTRING) {
-        PyErr_SetString(PyExc_ValueError,
-                "Too many user defined dtypes registered");
-        return -1;
-    }
-    descr_proto->type_num = -1;
     if (descr_proto->elsize == 0) {
         PyErr_SetString(PyExc_ValueError, "cannot register a " \
                         "flexible data-type");
@@ -257,7 +269,6 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
         return -1;
     }
 
-    int use_void_clearimpl = 0;
     if (descr_proto->flags & (NPY_ITEM_IS_POINTER | NPY_ITEM_REFCOUNT)) {
         /*
          * User dtype can't actually do reference counting, however, there
@@ -266,8 +277,6 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
          * so we have to support this. But such a structure must be constant
          * (i.e. fixed at registration time, this is the case for `xpress`).
          */
-        use_void_clearimpl = 1;
-
         if (descr_proto->names == NULL || descr_proto->fields == NULL ||
             !PyDict_CheckExact(descr_proto->fields)) {
             PyErr_Format(PyExc_ValueError,
@@ -281,13 +290,59 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
             return -1;
         }
     }
+    return 0;
+}
 
-    userdescrs = PyMem_RawRealloc(userdescrs,
-                         (NPY_NUMUSERTYPES+1)*sizeof(void *));
-    if (userdescrs == NULL) {
-        PyErr_SetString(PyExc_MemoryError, "RegisterDataType");
+
+/*
+ * Fails like mapping the scalar type would, but before a type number is used
+ * up.  A scalar type already mapped by this prototype is registered already.
+ */
+static int
+check_scalar_type_unmapped(PyArray_DescrProto *descr_proto)
+{
+    PyObject *dict = _npy_module_state->global_pytype_to_type_dict;
+    PyObject *DType;
+
+    if (dict == NULL) {
+        return 0;
+    }
+    int res = PyDict_GetItemRef(dict, (PyObject *)descr_proto->typeobj, &DType);
+    if (res <= 0) {
+        return res;
+    }
+    int same = ((PyArray_DTypeMeta *)DType)->type_num == descr_proto->type_num;
+    Py_DECREF(DType);
+    if (!same) {
+        PyErr_SetString(PyExc_RuntimeError,
+                "Can only map one python type to DType.");
         return -1;
     }
+    return 0;
+}
+
+
+/* Must hold the lock, `*published` is set if `descr` was registered. */
+static int
+register_data_type(PyArray_DescrProto *descr_proto,
+                   _PyArray_LegacyDescr *descr, int *published)
+{
+    int typenum;
+    int i;
+
+    /* See if this type is already registered */
+    for (i = 0; i < NPY_NUMUSERTYPES; i++) {
+        if (userdescrs[i]->type_num == descr_proto->type_num) {
+            return descr_proto->type_num;
+        }
+    }
+    typenum = NPY_USERDEF + NPY_NUMUSERTYPES;
+    if (typenum >= NPY_VSTRING) {
+        PyErr_SetString(PyExc_ValueError,
+                "Too many user defined dtypes registered");
+        return -1;
+    }
+    descr_proto->type_num = -1;
 
     /* Build a name for the dynamically created new DType class. */
     const char *scalar_name = descr_proto->typeobj->tp_name;
@@ -311,35 +366,16 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
 
     snprintf(name, name_length, "numpy.dtype[%s]", scalar_name);
 
-    /*
-     * Copy the user provided descriptor struct into a new one.  This is done
-     * in order to allow different layout between the two.
-     */
-    _PyArray_LegacyDescr *descr = _PyArray_LegacyDescrNewFromPrototype(
-            Py_TYPE(descr_proto), descr_proto, 1);
-    if (descr == NULL) {
-        PyMem_FREE(name);
-        return -1;
-    }
-
-    userdescrs[NPY_NUMUSERTYPES++] = descr;
-
     descr->type_num = typenum;
-    /* update prototype to notice duplicate registration */
-    descr_proto->type_num = typenum;
     PyArray_DTypeMeta *wrapped_dtype = dtypemeta_wrap_legacy_descriptor(
         descr, descr_proto->f, &PyArrayDescr_Type, name, NULL);
     PyMem_Free(name);
     if (wrapped_dtype == NULL) {
         descr->type_num = -1;
-        NPY_NUMUSERTYPES--;
-        /* Override the type, it might be wrong and then decref crashes */
-        Py_SET_TYPE(descr, &PyArrayDescr_Type);
-        Py_DECREF(descr);
         return -1;
     }
-    if (use_void_clearimpl) {
-        /* See comment where use_void_clearimpl is set... */
+    if (descr->flags & (NPY_ITEM_IS_POINTER | NPY_ITEM_REFCOUNT)) {
+        /* See comment in validate_descr_proto */
         NPY_DT_SLOTS(NPY_DTYPE(descr))->get_clear_loop = (
                 (PyArrayMethod_GetTraverseLoop *)&npy_get_clear_void_and_legacy_user_dtype_loop);
         /* Also use the void zerofill since there may be objects */
@@ -347,6 +383,70 @@ PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
                 (PyArrayMethod_GetTraverseLoop *)&npy_get_zerofill_void_and_legacy_user_dtype_loop);
     }
 
+    npy_publish_usertype(descr);
+    /* update prototype to notice duplicate registration */
+    descr_proto->type_num = typenum;
+    *published = 1;
+    return typenum;
+}
+
+
+/*
+  returns typenum to associate with this type >=NPY_USERDEF.
+  needs the userdecrs table and PyArray_NUMUSER variables
+  defined in arraytypes.inc
+*/
+/*NUMPY_API
+ * Register Data type
+ *
+ * Creates a new descriptor from a prototype one.
+ *
+ * The prototype is ABI compatible with NumPy 1.x and in 1.x would be used as
+ * the actual descriptor.  However, since ABI changed, this cannot work on
+ * 2.0 and we copy all fields into the new struct.
+ *
+ * Code must use `descr = PyArray_DescrFromType(num);` after successful
+ * registration.  This is compatible with use in 1.x.
+ *
+ * This function copies all internal references on 2.x only.  This should be
+ * irrelevant, since any internal reference is immortal.
+*/
+NPY_NO_EXPORT int
+PyArray_RegisterDataType(PyArray_DescrProto *descr_proto)
+{
+    int published = 0;
+
+    if (validate_descr_proto(descr_proto) < 0 ||
+            check_scalar_type_unmapped(descr_proto) < 0) {
+        return -1;
+    }
+    /*
+     * Copy the user provided descriptor struct into a new one.  This is done
+     * in order to allow different layout between the two.  Not under the
+     * lock, since copying the c_metadata runs user code, which could also
+     * release the GIL.
+     */
+    _PyArray_LegacyDescr *descr = _PyArray_LegacyDescrNewFromPrototype(
+            Py_TYPE(descr_proto), descr_proto, 1);
+    if (descr == NULL) {
+        return -1;
+    }
+    descr->type_num = -1;
+
+    npy_lock_usertypes();
+    int typenum = register_data_type(descr_proto, descr, &published);
+    npy_unlock_usertypes();
+    if (!published) {
+        /* Override the type, it might be wrong and then decref crashes */
+        Py_SET_TYPE(descr, &PyArrayDescr_Type);
+        Py_DECREF(descr);
+        return typenum;
+    }
+    /* Outside of the lock, since hashing the scalar type may run Python */
+    if (_PyArray_MapPyTypeToDType(
+            NPY_DTYPE(descr), descr->typeobj, NPY_TRUE) < 0) {
+        return -1;
+    }
     return typenum;
 }
 
