@@ -317,8 +317,8 @@ string_findlike_loop(PyArrayMethod_Context *context,
         npy_intp const strides[], NpyAuxData *NPY_UNUSED(auxdata))
 {
     findlike_function<enc> function = *(findlike_function<enc>)(context->method->static_data);
-    int elsize1 = context->descriptors[0]->elsize;
-    int elsize2 = context->descriptors[1]->elsize;
+    npy_intp elsize1 = context->descriptors[0]->elsize;
+    npy_intp elsize2 = context->descriptors[1]->elsize;
 
     char *in1 = data[0];
     char *in2 = data[1];
@@ -328,9 +328,18 @@ string_findlike_loop(PyArrayMethod_Context *context,
 
     npy_intp N = dimensions[0];
 
+    // Scalar patterns have the same padding for every input string.
+    if (N > 0 && strides[1] == 0) {
+        Buffer<enc> pattern(in2, elsize2);
+        pattern.trim_padding();
+        elsize2 = pattern.after - pattern.buf;
+    }
     while (N--) {
         Buffer<enc> buf1(in1, elsize1);
         Buffer<enc> buf2(in2, elsize2);
+        if (strides[1] != 0) {
+            buf2.trim_padding();
+        }
         npy_intp idx = function(buf1, buf2, *(npy_int64 *)in3, *(npy_int64 *)in4);
         if (idx == -2) {
             return -1;

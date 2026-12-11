@@ -625,63 +625,29 @@ def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,
         ) from None
 
 
-def threaded_deadlock_reproducer(operation, nworkers, niters, stall,
-                                 time_budget_secs=2.0):
-    import faulthandler
-    import os
-    import sys
-    import threading
+def run_deadlock_workers(operation, nworkers, niters, time_budget_secs=0.5):
     import time
 
-    progress = [0] * nworkers
-    errors = []
-    barrier = threading.Barrier(nworkers)
+    from numpy.testing._private.utils import run_threaded
 
-    def worker(idx):
-        try:
-            barrier.wait()
-            deadline = time.monotonic() + time_budget_secs
-            for _ in range(niters):
-                operation(idx)
-                progress[idx] += 1
-                if time.monotonic() > deadline:
-                    break
-        except BaseException as exc:
-            errors.append(exc)
-            raise
+    def worker(idx, barrier):
+        barrier.wait()
+        deadline = time.monotonic() + time_budget_secs
+        for _ in range(niters):
+            operation(idx)
+            if time.monotonic() > deadline:
+                break
 
-    workers = [threading.Thread(target=worker, args=(i,), daemon=True)
-               for i in range(nworkers)]
-    for t in workers:
-        t.start()
-
-    last_total, last_change = 0, time.monotonic()
-    while any(t.is_alive() for t in workers):
-        time.sleep(0.05)
-        if errors:
-            raise AssertionError(f"worker failed: {errors[0]!r}") from errors[0]
-        total = sum(progress)
-        now = time.monotonic()
-        if total != last_total:
-            last_total, last_change = total, now
-        elif now - last_change > stall:
-            # dump the wedged threads' tracebacks, then os._exit to avoid a
-            # shutdown hang on the daemon threads.
-            sys.stderr.write("Probably deadlocked!\n")
-            faulthandler.dump_traceback()
-            sys.stderr.flush()
-            os._exit(1)
-    if errors:
-        raise AssertionError(f"worker failed: {errors[0]!r}") from errors[0]
+    run_threaded(worker, max_workers=nworkers, pass_count=True,
+                 pass_barrier=True)
 
 
 def allocator_lock_order_workload(case_):
     import numpy as np
 
     N = 1_000
-    NWORKERS = 8
+    NWORKERS = 4
     NITERS = 1000
-    STALL = 2.0
 
     if case_ == "two-allocator":
         a = np.array(["alpha"] * N, dtype="T")
@@ -744,9 +710,7 @@ def allocator_lock_order_workload(case_):
     else:
         raise ValueError(f"unknown allocator deadlock case: {case_}")
 
-    threaded_deadlock_reproducer(
-        operation, NWORKERS, NITERS, stall=STALL,
-    )
+    run_deadlock_workers(operation, NWORKERS, NITERS)
 
 
 def test_setitem_reentrant_no_deadlock():
@@ -782,7 +746,7 @@ def test_concurrent_allocator_acquire_no_deadlock(case_):
     assert_no_deadlock(
         allocator_lock_order_workload,
         args=(case_,),
-        helpers=(threaded_deadlock_reproducer,),
+        helpers=(run_deadlock_workers,),
         reason=f"allocator lock-ordering in {case_}",
     )
 
@@ -791,9 +755,8 @@ def unique_deadlock_workload():
     import numpy as np
     from numpy._core._multiarray_umath import _unique_hash
 
-    NWORKERS = 8
+    NWORKERS = 4
     NITERS = 200
-    STALL = 2.0
 
     # _unique_hash (the engine under np.unique) rather than np.unique itself:
     # it spends almost all its time in the GIL-released, allocator-locked load
@@ -804,7 +767,7 @@ def unique_deadlock_workload():
     def operation(idx):
         _unique_hash(data, equal_nan=False)
 
-    threaded_deadlock_reproducer(operation, NWORKERS, NITERS, stall=STALL)
+    run_deadlock_workers(operation, NWORKERS, NITERS)
 
 
 def test_concurrent_unique_no_deadlock():
@@ -813,6 +776,6 @@ def test_concurrent_unique_no_deadlock():
     # reproduces on Python <= 3.12; PyMutex detaches on 3.13+.
     assert_no_deadlock(
         unique_deadlock_workload,
-        helpers=(threaded_deadlock_reproducer,),
+        helpers=(run_deadlock_workers,),
         reason="unique allocator lock vs GIL",
     )

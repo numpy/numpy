@@ -2496,6 +2496,31 @@ class TestMethods:
             arr = rand.view(dt)
             arr[::-1].sort()
 
+    @pytest.mark.parametrize(["dt", "values"], [
+        ("<i4", [-257, -1, 0, 1, 256]),
+        (">i4", [-257, -1, 0, 1, 256]),
+        ("<f8", [-np.inf, -1.5, 0.0, 2.5, np.inf, np.nan]),
+        (">f4", [-np.inf, -1.5, 0.0, 2.5, np.inf, np.nan]),
+        ("S2", [b"", b"a", b"ab", b"b", b"\xff"]),
+        ("U2", ["", "a", "ab", "\xff", "\u0100"]),
+    ])
+    @pytest.mark.parametrize("nested", [False, True])
+    @pytest.mark.parametrize("offset", [0, 1])
+    def test_void_sort_subarray(self, dt, values, nested, offset):
+        rng = np.random.default_rng(0)
+        sub = ([("x", dt, (2,))], (2,)) if nested else (dt, (2, 2))
+
+        a = np.zeros(
+            50, dtype={"names": ["s"], "formats": [sub], "offsets": [offset]})
+
+        vals = rng.choice(values, size=(50, 4))
+        elems = a["s"]["x"] if nested else a["s"]
+        elems[...] = vals.reshape(50, 2, 2)
+
+        idx = np.argsort(a, kind="stable")
+        expected = np.lexsort(vals.transpose()[::-1])
+        assert_array_equal(idx, expected)
+
     def test_sort_raises(self):
         # gh-9404
         arr = np.array([0, datetime.now(), 1], dtype=object)
@@ -12756,11 +12781,7 @@ class TestSubinterpreterTeardown:
         interp = interpreters.create()
         try:
             with pytest.raises(interpreters.ExecutionFailed) as exc:
-                # Ensure that the full site path of the parent interpreter
-                # is preserved in the subinterpreter. This is an issue on
-                # iOS, which can't install into the system site-packages.
-                interp.prepare_main(sys_path=tuple(sys.path))
-                interp.exec("import sys; sys.path[:] = sys_path; import numpy")
+                interp.exec("import numpy")
             # numpy rewraps every C-extension ImportError in a generic
             # message, so the type alone would also pass for a broken build.
             msg = exc.value.excinfo.msg
