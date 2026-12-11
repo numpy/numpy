@@ -3006,7 +3006,11 @@ PyUFunc_Reduce(PyUFuncObject *ufunc,
 
 /*
  * Both methods start each result by copying an element from the stream.
- * The resolved descriptors are [accumulators..., stream, outputs...].
+ *
+ * Descriptor layout produced by the resolver (2*nout+1 entries):
+ *     [acc_0 .. acc_{nout-1}, stream, out_0 .. out_{nout-1}]
+ * with acc_i == out_i (same descriptor).  For a single-output ufunc this
+ * collapses to the classic [acc, stream, out] triplet.
  * The caller owns these descriptors on success.
  */
 static int
@@ -3036,6 +3040,7 @@ init_accumulator_context(PyArrayMethod_Context *context,
         return -1;
     }
 
+    /* acc_i and out_i must be interchangeable. The stream may differ. */
     for (int i = 0; i < nout; i++) {
         assert(PyArray_EquivTypes(descrs[i], descrs[nout + 1 + i]));
     }
@@ -3059,6 +3064,7 @@ get_reduction_and_copy_loops(PyArrayMethod_Context *context,
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
     int nout = context->method->nout;
+    /* The loop descriptors borrow from the final iterator/array operands. */
     PyArray_Descr *stream = PyArray_DESCR(op[nout]);
     loop_descrs[nout] = stream;
     for (int i = 0; i < nout; i++) {
@@ -3071,10 +3077,17 @@ get_reduction_and_copy_loops(PyArrayMethod_Context *context,
         return -1;
     }
 
+    /*
+     * When the stream and an output dtype differ (only possible for
+     * multi-output loops) or the output holds references, set up a transfer
+     * to copy the first element (of each segment for reduceat).  Otherwise,
+     * a plain memmove is used.
+     */
     for (int i = 0; i < nout; i++) {
         PyArray_Descr *dst = loop_descrs[nout + 1 + i];
         if (PyDataType_REFCHK(dst) || !PyArray_EquivTypes(stream, dst)) {
             NPY_ARRAYMETHOD_FLAGS copy_flags;
+            /* Setup guarantees aligned here. */
             if (PyArray_GetDTypeTransferFunction(
                     1, fixed_strides[nout], fixed_strides[i], stream, dst, 0,
                     &copy_info[i], &copy_flags) == NPY_FAIL) {
