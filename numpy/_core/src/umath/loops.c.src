@@ -2590,7 +2590,7 @@ OBJECT@suffix@_@kind@(char **args, npy_intp const *dimensions, npy_intp const *s
             *((npy_bool *)op1) = (npy_bool)ret;
         }
 #else
-        *((PyObject **)op1) = ret_obj;
+        Py_XSETREF(*(PyObject **)op1, ret_obj);
 #endif
     }
 }

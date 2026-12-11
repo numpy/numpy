@@ -691,6 +691,8 @@ class TestAssignment:
         pytest.param("O", lambda a: np.conjugate(1, out=a, dtype="O"),
                      id="O_O_method"),
         pytest.param("O", lambda a: np.add(1, 1, out=a, dtype="O"), id="OO_O"),
+        pytest.param("O", lambda a: np.equal(1, 1, out=a, dtype="O"),
+                     id="object_comparison"),
         pytest.param("O", lambda a: np.fmod(SimpleNamespace(fmod=id), 1, out=a),
                      id="OO_O_method"),
         pytest.param("O", lambda a: np.clip(1, 0, 1, out=a, dtype="O"), id="OOO_O"),
