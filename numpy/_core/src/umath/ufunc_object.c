@@ -3551,13 +3551,13 @@ reduceat_segments_impl(PyArrayMethod_Context *context, int nout,
             }
         }
         dataptr_copy[nout] = x0;
-        if (seeds == NULL) {
-            --count;
-            dataptr_copy[nout] += stride;
-        }
+        /* Seeding with the first element uses it up */
+        npy_intp used = (seeds == NULL);
 
-        if (count > 0) {
+        if (count > used) {
             /* Inner loop like REDUCE */
+            count -= used;
+            dataptr_copy[nout] += stride * used;
             NPY_UF_DBG_PRINT1("iterator loop count %d\n", (int)count);
             int res = strided_loop(context,
                     dataptr_copy, &count, fixed_strides, auxdata);
@@ -3577,6 +3577,22 @@ reduceat_segments(PyArrayMethod_Context *context,
         const npy_intp *starts, const npy_intp *stops, npy_intp ind_size,
         npy_intp red_axis_size, char *const *initials, char *const *empty_initials)
 {
+    /* Literal NULLs let the compiler drop the segmented_reduce paths */
+    if (stops == NULL) {
+        if (context->method->nout == 1) {
+            return reduceat_segments_impl(context, 1, strided_loop, auxdata,
+                    copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                    starts, NULL, ind_size, red_axis_size, NULL, NULL);
+        }
+        if (context->method->nout == 2) {
+            return reduceat_segments_impl(context, 2, strided_loop, auxdata,
+                    copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                    starts, NULL, ind_size, red_axis_size, NULL, NULL);
+        }
+        return reduceat_segments_impl(context, context->method->nout,
+                strided_loop, auxdata, copy_info, seed_info, dataptr, out_strides,
+                fixed_strides, starts, NULL, ind_size, red_axis_size, NULL, NULL);
+    }
     /* A literal nout lets the compiler specialize one and two outputs */
     if (context->method->nout == 1) {
         return reduceat_segments_impl(context, 1, strided_loop, auxdata,
