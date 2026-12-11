@@ -1999,6 +1999,61 @@ class TestVectorize:
         assert_equal(r.dtype, np.dtype('float64'))
         assert_array_equal(r, [1, 2, 3])
 
+    @pytest.mark.parametrize("s, otypes", [
+        ("x", None), ("x", "U"), ("x", [str]), ("x", ["<U10"]),
+        (b"y", None), (b"y", "S"),
+    ])
+    def test_signature_string_output(self, s, otypes):
+        f = vectorize(lambda n: s * n, signature="()->()", otypes=otypes)
+        r = f([1, 3, 5])
+        expected = np.array([s, s * 3, s * 5])
+        assert_array_equal(r, expected)
+        assert_equal(r.dtype, expected.dtype)
+
+    def test_signature_string_output_multiple(self):
+        f = vectorize(lambda x: ("".join(map(str, x)), np.mean(x)),
+                      signature="(n)->(),()", otypes=["U", float])
+        s, m = f([[10, 20, 30], [1, 2, 3]])
+        assert_array_equal(s, ["102030", "123"])
+        assert_equal(s.dtype, np.dtype("U6"))
+        assert_array_equal(m, [20., 2.])
+
+    def test_signature_string_output_reused(self):
+        buf = np.empty((), dtype="U1")
+
+        def f(n):
+            buf[()] = str(n)
+            return buf
+
+        r = vectorize(f, signature="()->()")([1, 2, 3])
+        assert_array_equal(r, ["1", "2", "3"])
+
+    def test_signature_string_output_0d_array(self):
+        f = vectorize(lambda n: np.array(b"y" * n), signature="()->()")
+        r = f([1, 3])
+        assert_array_equal(r, [b"y", b"yyy"])
+        assert_equal(r.dtype, np.dtype("S3"))
+
+    @pytest.mark.parametrize("s", ["x", b"y"])
+    def test_signature_string_output_core_dim(self, s):
+        f = vectorize(lambda n: np.array([s * n, s]), signature="()->(k)")
+        r = f([1, 3])
+        expected = np.array([[s, s], [s * 3, s]])
+        assert_array_equal(r, expected)
+        assert_equal(r.dtype, expected.dtype)
+
+    def test_signature_string_output_size_0(self):
+        f = vectorize(lambda n: np.empty(0, dtype="U5"), signature="()->(k)")
+        assert_equal(f([1, 3]).dtype, np.dtype("U5"))
+
+    @pytest.mark.filterwarnings(r"ignore:\w+ chararray \w+:DeprecationWarning")
+    def test_signature_string_output_chararray(self):
+        f = vectorize(lambda n: np.char.array(["x" * n, "z"]),
+                      signature="()->(k)")
+        r = f([1, 3])
+        assert_(isinstance(r, np.char.chararray))
+        assert_array_equal(r, [["x", "z"], ["xxx", "z"]])
+
     def test_signature_invalid_inputs(self):
         f = vectorize(operator.add, signature='(n),(n)->(n)')
         with assert_raises_regex(TypeError, 'wrong number of positional'):

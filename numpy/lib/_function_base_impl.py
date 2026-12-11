@@ -10,6 +10,7 @@ import numpy as np
 import numpy._core.numeric as _nx
 from numpy._core import overrides, transpose
 from numpy._core._multiarray_umath import _array_converter
+from numpy._core.defchararray import chararray
 from numpy._core.fromnumeric import any, mean, nonzero, partition, ravel, sum
 from numpy._core.multiarray import (
     _place,
@@ -2691,10 +2692,23 @@ class vectorize:
                 for result, core_dims in zip(results, output_core_dims):
                     _update_dim_sizes(dim_sizes, result, core_dims)
 
-                outputs = _create_arrays(broadcast_shape, dim_sizes,
-                                         output_core_dims, otypes, results)
+                # Strings go into object arrays until their length is known.
+                dtypes = [None] * nout if otypes is None else list(otypes)
+                kinds = [asarray(r).dtype.kind if t is None else _nx.dtype(t).kind
+                         for t, r in zip(dtypes, results)]
+                dtypes = [object if k in 'SU' and asarray(r).size > 0 else t
+                          for t, k, r in zip(dtypes, kinds, results)]
+                # A chararray cannot hold objects.
+                is_chararray = [k in 'SU' and isinstance(r, chararray)
+                                for k, r in zip(kinds, results)]
+                outputs = _create_arrays(
+                    broadcast_shape, dim_sizes, output_core_dims, dtypes,
+                    [r.view(ndarray) if c else r
+                     for r, c in zip(results, is_chararray)])
 
-            for output, result in zip(outputs, results):
+            for output, result, k in zip(outputs, results, kinds):
+                if k in 'SU' and isinstance(result, ndarray) and result.ndim == 0:
+                    result = result[()]
                 output[index] = result
 
         if outputs is None:
@@ -2710,6 +2724,11 @@ class vectorize:
                                  'inputs')
             outputs = _create_arrays(broadcast_shape, dim_sizes,
                                      output_core_dims, otypes)
+        else:
+            outputs = tuple(o.astype(k) if k in 'SU' else o
+                            for o, k in zip(outputs, kinds))
+            outputs = tuple(o.view(chararray) if c else o
+                            for o, c in zip(outputs, is_chararray))
 
         return outputs[0] if nout == 1 else outputs
 
