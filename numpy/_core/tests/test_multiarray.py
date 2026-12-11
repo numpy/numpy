@@ -2315,6 +2315,44 @@ class TestMethods:
         check_round(np.array([4.5 + 1.5j]), [4 + 2j])
         check_round(np.array([12.5 + 15.5j]), [10 + 20j], -1)
 
+    @pytest.mark.parametrize('dt', np.typecodes['AllInteger'])
+    def test_round_int_negative_decimals(self, dt):
+        info = np.iinfo(dt)
+        vals = [0, 4, 5, 6, 14, 15, 16, 25, 35, 45, 95, info.max]
+        if info.min < 0:
+            vals += [-v for v in vals[1:]] + [info.min]
+        arr = np.array(vals, dtype=dt)
+        for decimals in [-1, -2]:
+            expected = [round(v, decimals) for v in vals]
+            ok = [info.min <= e <= info.max for e in expected]
+            res = arr.round(decimals)
+            assert res.dtype == arr.dtype
+            assert_equal(res[ok], np.array(expected, dtype=object)[ok])
+
+    @pytest.mark.parametrize('dt', [np.int64, np.uint64])
+    def test_round_int_negative_decimals_exact(self, dt):
+        # gh-33461
+        info = np.iinfo(dt)
+        vals = [1_700_000_000_123_456_789, 2**53 + 1, 2**63 - 6,
+                info.max // 10 * 10 + 5]
+        if info.min < 0:
+            vals += [-v for v in vals] + [info.min]
+        else:
+            vals += [2**63 + 7, 2**64 - 6]
+        arr = np.array(vals, dtype=dt)
+        for decimals in range(-1, -19, -1):
+            expected = [round(v, decimals) for v in vals]
+            ok = [info.min <= e <= info.max for e in expected]
+            assert_equal(arr.round(decimals)[ok],
+                         np.array(expected, dtype=object)[ok])
+            for v, e, o in zip(vals, expected, ok):
+                if o:
+                    assert dt(v).round(decimals) == e
+                    assert np.array(v, dtype=dt).round(decimals) == e
+            out = np.zeros_like(arr)
+            assert arr.round(decimals, out=out) is out
+            assert_equal(out[ok], np.array(expected, dtype=object)[ok])
+
     @pytest.mark.parametrize('dt', ['uint8', int, float, complex])
     def test_round_copies(self, dt):
         a = np.arange(3, dtype=dt)
