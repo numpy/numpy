@@ -138,7 +138,6 @@ enum NPY_TYPECHAR {
          * New non-legacy DTypes
          */
         NPY_VSTRINGLTR = 'T',
-        NPY_BFLOAT16LTR = 'E',
 
         /*
          * Note, we removed `NPY_INTPLTR` due to changing its definition

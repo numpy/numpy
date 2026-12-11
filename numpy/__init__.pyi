@@ -972,7 +972,7 @@ type _DTypeChar = L[
     "m",  # timedelta64
     "c",  # bytes_ (S1)
     "T",  # StringDType
-    "E",  # bfloat16
+    "\x00",  # bfloat16
 ]
 type _DTypeNum = L[
     0,  # bool

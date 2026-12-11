@@ -390,7 +390,6 @@ _buffer_format_string(PyArray_Descr *descr, _tmp_string_t *str,
         case NPY_LONGLONG:     if (_append_char(str, 'q') < 0) return -1; break;
         case NPY_ULONGLONG:    if (_append_char(str, 'Q') < 0) return -1; break;
         case NPY_HALF:         if (_append_char(str, 'e') < 0) return -1; break;
-        case NPY_BFLOAT16:     if (_append_char(str, 'E') < 0) return -1; break;
         case NPY_FLOAT:        if (_append_char(str, 'f') < 0) return -1; break;
         case NPY_DOUBLE:       if (_append_char(str, 'd') < 0) return -1; break;
         case NPY_LONGDOUBLE:   if (_append_char(str, 'g') < 0) return -1; break;
@@ -1093,7 +1092,6 @@ _pep3118_letter_to_type(char letter, int native, int is_complex)
     case 'n': return native ? NPY_INTP : -1;
     case 'N': return native ? NPY_UINTP : -1;
     case 'e': return NPY_HALF;
-    case 'E': return NPY_BFLOAT16;
     case 'f': return is_complex ? NPY_CFLOAT : NPY_FLOAT;
     case 'd': return is_complex ? NPY_CDOUBLE : NPY_DOUBLE;
     case 'g': return native ? (is_complex ? NPY_CLONGDOUBLE : NPY_LONGDOUBLE) : -1;

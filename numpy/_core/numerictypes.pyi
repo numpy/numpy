@@ -161,12 +161,12 @@ class _TypeCodes(TypedDict):
     Character: L["c"]
     Integer: L["bhilqnp"]
     UnsignedInteger: L["BHILQNP"]
-    Float: L["Eefdg"]
+    Float: L["efdg"]
     Complex: L["FDG"]
     AllInteger: L["bBhHiIlLqQnNpP"]
-    AllFloat: L["EefdgFDG"]
+    AllFloat: L["efdgFDG"]
     Datetime: L["Mm"]
-    All: L["?bhilqnpBHILQNPEefdgFDGSUVOMm"]
+    All: L["?bhilqnpBHILQNPefdgFDGSUVOMm"]
 
 def isdtype(dtype: dtype | type, kind: DTypeLike | tuple[DTypeLike, ...]) -> py_bool: ...
 
