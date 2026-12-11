@@ -86,6 +86,7 @@ enum NPY_TYPES {    NPY_BOOL=0,
                      * future.
                      */
                     NPY_VSTRING=2056,
+                    NPY_BFLOAT16=2057,
 };
 
 
@@ -137,6 +138,7 @@ enum NPY_TYPECHAR {
          * New non-legacy DTypes
          */
         NPY_VSTRINGLTR = 'T',
+        NPY_BFLOAT16LTR = 'E',
 
         /*
          * Note, we removed `NPY_INTPLTR` due to changing its definition
@@ -1732,11 +1734,13 @@ PyArray_CLEARFLAGS(PyArrayObject *arr, int flags)
 
 #define PyTypeNum_ISFLOAT(type) ((((type) >= NPY_FLOAT) && \
                               ((type) <= NPY_LONGDOUBLE)) || \
-                              ((type) == NPY_HALF))
+                              ((type) == NPY_HALF) || \
+                              ((type) == NPY_BFLOAT16))
 
 #define PyTypeNum_ISNUMBER(type) (((type) >= 0) && \
                                   (((type) <= NPY_CLONGDOUBLE) || \
-                                   ((type) == NPY_HALF)))
+                                   ((type) == NPY_HALF) || \
+                                   ((type) == NPY_BFLOAT16)))
 
 #define PyTypeNum_ISSTRING(type) (((type) == NPY_STRING) ||    \
                                   ((type) == NPY_UNICODE))

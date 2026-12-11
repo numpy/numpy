@@ -44,6 +44,7 @@ __all__ = [
     "ULongDType",
     "LongLongDType",
     "ULongLongDType",
+    "BFloat16DType",
     "Float16DType",
     "Float32DType",
     "Float64DType",
@@ -374,6 +375,18 @@ class ULongLongDType(  # type: ignore[misc]
     def str(self) -> L["<u8", ">u8"]: ...
 
 # Floats:
+
+@final
+class BFloat16DType(  # type: ignore[misc]
+    _TypeCodes[L["f"], L["E"], L[2057]],
+    _NativeOrder,
+    _NBit[L[2], L[2]],
+    _FloatingLiteralDType[np.bfloat16],
+):
+    @property
+    def name(self) -> L["bfloat16"]: ...
+    @property
+    def str(self) -> L["<bfloat16", ">bfloat16"]: ...
 
 @final
 class Float16DType(  # type: ignore[misc]

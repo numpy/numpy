@@ -283,6 +283,9 @@ extern PyArray_DTypeMeta *_Void_dtype;
 // we can refer to, so no need for the indirection we use for the built-in
 // dtypes.
 extern PyArray_DTypeMeta PyArray_StringDType;
+extern NPY_NO_EXPORT PyArray_DTypeMeta *_BFloat16_dtype;
+#define PyArray_BFloat16DType (*(_BFloat16_dtype))
+extern NPY_NO_EXPORT PyTypeObject PyBFloat16ArrType_Type;
 /* Datetime/Timedelta */
 #define PyArray_DatetimeDType (*(_Datetime_dtype))
 #define PyArray_TimedeltaDType (*(_Timedelta_dtype))

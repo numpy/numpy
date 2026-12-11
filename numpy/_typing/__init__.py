@@ -34,6 +34,7 @@ from ._array_like import (
 
 #
 from ._char_codes import (
+    _BFloat16Codes as _BFloat16Codes,
     _BoolCodes as _BoolCodes,
     _BytesCodes as _BytesCodes,
     _CharacterCodes as _CharacterCodes,

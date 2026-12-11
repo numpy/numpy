@@ -176,6 +176,7 @@ from .multiarray import (
 )
 from .numerictypes import (
     ScalarType,
+    bfloat16,
     bool,
     bool_,
     busday_count,
@@ -378,6 +379,7 @@ __all__ = [
     "asfortranarray",
     "astype",
     "base_repr",
+    "bfloat16",
     "binary_repr",
     "bitwise_and",
     "bitwise_count",
