@@ -80,7 +80,11 @@ _safe_print(PyObject *obj)
 
 /*************************** COPY REFERENCES *******************************/
 
-/* Moves references from src to dst */
+/*
+ * Moves references from src to dst.
+ * TODO: Benchmark whether a specialized loop using npy_xmoveref is faster
+ * when both operands are aligned.
+ */
 NPY_NO_EXPORT int
 _strided_to_strided_move_references(
         PyArrayMethod_Context *NPY_UNUSED(context), char *const *args,
@@ -96,15 +100,14 @@ _strided_to_strided_move_references(
         memcpy(&src_ref, src, sizeof(src_ref));
         memcpy(&dst_ref, dst, sizeof(dst_ref));
 
-        /* Release the reference in dst */
-        NPY_DT_DBG_REFTRACE("dec dst ref", dst_ref);
-        Py_XDECREF(dst_ref);
         /* Move the reference */
         NPY_DT_DBG_REFTRACE("move src ref", src_ref);
         memcpy(dst, &src_ref, sizeof(src_ref));
         /* Set the source reference to NULL */
         src_ref = NULL;
         memcpy(src, &src_ref, sizeof(src_ref));
+        NPY_DT_DBG_REFTRACE("dec dst ref", dst_ref);
+        Py_XDECREF(dst_ref);
 
         src += src_stride;
         dst += dst_stride;
@@ -210,10 +213,11 @@ _strided_to_strided_any_to_object(
     char *orig_src = src;
     int res = 0;
     while (N > 0) {
-        memcpy(&dst_ref, dst, sizeof(dst_ref));
-        Py_XDECREF(dst_ref);
+        PyObject *old_ref;
         dst_ref = data->getitem(src, &data->arr_fields);
+        memcpy(&old_ref, dst, sizeof(old_ref));
         memcpy(dst, &dst_ref, sizeof(PyObject *));
+        Py_XDECREF(old_ref);
 
         if (dst_ref == NULL) {
             res = -1;
@@ -330,8 +334,8 @@ strided_to_strided_object_to_any(
         }
 
         if (data->move_references && src_ref != NULL) {
-            Py_DECREF(src_ref);
             memset(src, 0, sizeof(src_ref));
+            Py_DECREF(src_ref);
         }
 
         N--;
@@ -688,9 +692,9 @@ _aligned_strided_to_strided_cast_decref_src(
         }
         /* After casting, decrement the source ref and set it to NULL */
         memcpy(&src_ref, src, sizeof(src_ref));
-        Py_XDECREF(src_ref);
         memset(src, 0, sizeof(PyObject *));
         NPY_DT_DBG_REFTRACE("dec src ref (cast object -> not object)", src_ref);
+        Py_XDECREF(src_ref);
 
         dst += dst_stride;
         src += src_stride;

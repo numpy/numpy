@@ -85,7 +85,7 @@ reduction loop registered, so calling its methods raises an error::
    >>> np.divmod.reduce([1, 2, 3])
    Traceback (most recent call last):
        ...
-   TypeError: divmod.reduce is not supported: the resolved loop does not register a reduction loop
+   numpy._core._exceptions._UFuncNoReductionLoopError: divmod.reduce is not supported: the resolved loop does not register a reduction loop
 
 For a ufunc with more than one output whose loop *does* register a reduction
 loop, :meth:`~numpy.ufunc.reduce`, :meth:`~numpy.ufunc.reduceat`, and
