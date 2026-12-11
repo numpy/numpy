@@ -378,7 +378,7 @@ class ULongLongDType(  # type: ignore[misc]
 
 @final
 class BFloat16DType(  # type: ignore[misc]
-    _TypeCodes[L["f"], L["E"], L[2057]],
+    _TypeCodes[L["f"], L["\x00"], L[2057]],
     _NativeOrder,
     _NBit[L[2], L[2]],
     _FloatingLiteralDType[np.bfloat16],

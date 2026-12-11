@@ -23,8 +23,7 @@ type _ULongLongCodes = Literal["ulonglong", "Q", "|Q", "=Q", "<Q", ">Q"]
 type _UIntPCodes = Literal["uintp", "uint", "N", "|N", "=N", "<N", ">N"]
 
 type _BFloat16Codes = Literal[
-    "bfloat16", "|bfloat16", "=bfloat16", "<bfloat16", ">bfloat16",
-    "E", "|E", "=E", "<E", ">E",
+    "bfloat16", "|bfloat16", "=bfloat16", "<bfloat16", ">bfloat16"
 ]
 type _Float16Codes = Literal["float16", "half", "e", "f2", "|f2", "=f2", "<f2", ">f2"]
 type _Float32Codes = Literal["float32", "single", "f", "f4", "|f4", "=f4", "<f4", ">f4"]

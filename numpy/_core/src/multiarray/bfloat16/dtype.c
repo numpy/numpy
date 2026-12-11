@@ -689,13 +689,18 @@ bfloat16_scalar_getbuffer(PyObject *self, Py_buffer *view, int flags)
         PyErr_SetString(PyExc_BufferError, "scalar buffer is readonly");
         return -1;
     }
+    if ((flags & PyBUF_FORMAT) == PyBUF_FORMAT) {
+        PyErr_SetString(PyExc_ValueError,
+                        "cannot include dtype 'numpy.dtypes.BFloat16DType' in a buffer");
+        return -1;
+    }
     view->buf = &((PyBFloat16ScalarObject *)self)->obval;
     view->obj = Py_NewRef(self);
     view->len = sizeof(npy_bfloat16);
     view->itemsize = sizeof(npy_bfloat16);
     view->readonly = 1;
     view->ndim = 0;
-    view->format = (flags & PyBUF_FORMAT) ? "E" : NULL;
+    view->format = NULL;
     view->shape = NULL;
     view->strides = NULL;
     view->suboffsets = NULL;
@@ -720,7 +725,6 @@ NPY_NO_EXPORT PyTypeObject PyBFloat16ArrType_Type = {
     .tp_doc = "bfloat16(x=0, /)\n--\n\n"
               "Brain floating-point 16-bit scalar type (bfloat16).\n"
               "\n"
-              "Character code: ``'E'``.\n"
               "1 sign bit, 8 exponent bits, 7 mantissa bits.",
     .tp_richcompare = bfloat16_scalar_richcompare,
     .tp_methods = bfloat16_scalar_methods,
@@ -737,7 +741,7 @@ new_bfloat16_descr(char byteorder)
     }
     /* PyArrayDescr_Type.tp_new already set and INCREF'd descr->typeobj */
     descr->kind = 'f';
-    descr->type = NPY_BFLOAT16LTR;
+    descr->type = '\0';
     descr->byteorder = byteorder;
     descr->flags = 0;
     descr->type_num = NPY_BFLOAT16;

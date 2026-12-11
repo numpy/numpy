@@ -55,6 +55,7 @@ class TestBFloat16TypeAndDType:
         assert dt.itemsize == 2
         assert dt.alignment == 2
         assert dt.kind == "f"
+        assert dt.char == "\x00"
         assert dt.name == "bfloat16"
         assert dt.byteorder == "="
         assert dt.str in ("<bfloat16", ">bfloat16")
@@ -67,16 +68,18 @@ class TestBFloat16TypeAndDType:
         assert dt != np.float32
         assert np.dtype(np.bfloat16, copy=True) is not dt
 
-        assert "E" in np.typecodes["Float"]
-        assert "E" in np.typecodes["AllFloat"]
-        assert "E" in np.typecodes["All"]
+        assert "E" not in np.typecodes["Float"]
+        assert "E" not in np.typecodes["AllFloat"]
+        assert "E" not in np.typecodes["All"]
 
     def test_dtype_string_roundtrips(self):
-        assert np.dtype("E") == np.dtype(np.bfloat16)
-        assert np.dtype("<E") == np.dtype("<bfloat16")
-        assert np.dtype(">E") == np.dtype(">bfloat16")
+        assert np.dtype("bfloat16") == np.dtype(np.bfloat16)
         assert np.dtype("=bfloat16") == np.dtype(np.bfloat16)
-        assert np.sctypeDict["E"] is np.bfloat16
+        assert np.dtype("|bfloat16") == np.dtype(np.bfloat16)
+        assert np.dtype("<bfloat16") != np.dtype(">bfloat16")
+        assert np.sctypeDict["bfloat16"] is np.bfloat16
+        with pytest.raises(TypeError):
+            np.dtype("E")
 
         st = np.dtype([("x", np.bfloat16), ("y", ">bfloat16")])
         assert np.dtype(eval(repr(st), {"dtype": np.dtype})) == st
@@ -594,11 +597,11 @@ class TestBFloat16Ufuncs:
         # Incompatible explicit signatures must raise TypeError, not
         # overwrite fixed slots
         with pytest.raises(TypeError):
-            np.add(a, b, signature=("E", "E", "f4"))
+            np.add(a, b, signature=("bfloat16", "bfloat16", "f4"))
         with pytest.raises(TypeError):
             np.divmod(a, b, signature=(None, None, "f4", "f8"))
         with pytest.raises(TypeError):
-            np.equal(a, b, signature=("E", "f4", "?"))
+            np.equal(a, b, signature=("bfloat16", "f4", "?"))
 
 
 class TestBFloat16PromotionAndCasting:
@@ -799,9 +802,9 @@ class TestBFloat16SortFinfoInterop:
         assert np.isnan(unpickled[3])
 
         arr_sw = arr.astype(dt_sw)
-        for proto, expected_dt in ((4, dt), (5, dt_sw)):
+        for proto in (4, 5):
             unpickled_sw = pickle.loads(pickle.dumps(arr_sw, protocol=proto))
-            assert unpickled_sw.dtype == expected_dt
+            assert unpickled_sw.dtype == dt
             assert_array_equal(
                 unpickled_sw[:3].astype(np.float32), arr[:3].astype(np.float32)
             )
@@ -841,11 +844,12 @@ class TestBFloat16SortFinfoInterop:
         assert type(v.astype(object)[0]) is float
         assert json.loads(json.dumps(v.tolist())) == [1.0, -2.5]
 
-        mv = memoryview(v)
-        assert mv.format == "E" and mv.itemsize == 2
-        mv_s = memoryview(np.bfloat16(1.5))
-        assert mv_s.format == "E" and mv_s.itemsize == 2
-        assert np.asarray(mv_s) == np.bfloat16(1.5)
+        with pytest.raises(ValueError, match="cannot include dtype"):
+            memoryview(v)
+        with pytest.raises(ValueError, match="cannot include dtype"):
+            memoryview(np.bfloat16(1.5))
+        assert len(v.tobytes()) == 4
+        assert len(np.bfloat16(1.5).tobytes()) == 2
 
         f = np.fft.fft(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.bfloat16))
         assert f.dtype == np.complex64

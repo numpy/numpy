@@ -75,7 +75,6 @@ _extra_aliases = {
     "int": "int_",
     "str": "str_",
     "unicode": "str_",
-    "E": "bfloat16",
 }
 
 for k, v in _extra_aliases.items():
