@@ -825,7 +825,7 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
  *          npy_byte, npy_short, npy_int, npy_long, npy_longlong,
  *          _npy_half, npy_float, npy_double, npy_longdouble,
  *          npy_float, npy_double, npy_longdouble#
- * #type2max = 0,
+ * #type2max = 1,
  *          UCHAR_MAX, USHRT_MAX, UINT_MAX, ULONG_MAX, ULLONG_MAX,
  *          SCHAR_MAX,  SHRT_MAX,  INT_MAX,  LONG_MAX,  LLONG_MAX,
  *          65500.0f, FLT_MAX, DBL_MAX, LDBL_MAX,
@@ -958,7 +958,6 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
         npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@"); \
         return -1
 
-#if !@is_bool2@
 /*
  * Check various modes of failure to accurately cast src_value to dst
  */
@@ -1020,7 +1019,6 @@ static GCC_CAST_OPT_LEVEL int
 #   endif  /* __GNUC__ */
     return 0;
 }
-#endif
 
 /*
  * Use a declaration instead of moving the function definition to here to make reviewing
@@ -1033,13 +1031,11 @@ static GCC_CAST_OPT_LEVEL int
         const npy_intp *dimensions, const npy_intp *strides,
         NpyAuxData *NPY_UNUSED(data));
 
-#if !@is_bool2@
 static GCC_CAST_OPT_LEVEL int
 @prefix@_cast_@name1@_to_@name2@_same_value(
         PyArrayMethod_Context *context, char *const *args,
         const npy_intp *dimensions, const npy_intp *strides,
         NpyAuxData *NPY_UNUSED(data));
-#endif
 
 /*
  * This is the entry point function called outside this file
@@ -1051,16 +1047,13 @@ static GCC_CAST_OPT_LEVEL int
         const npy_intp *dimensions, const npy_intp *strides,
         NpyAuxData *data)
 {
-#if !@is_bool2@
     int same_value_casting = ((context->flags & NPY_SAME_VALUE_CONTEXT_FLAG) == NPY_SAME_VALUE_CONTEXT_FLAG);
     if (same_value_casting) {
         return @prefix@_cast_@name1@_to_@name2@_same_value(context, args, dimensions, strides, data);
     } else {
-#else
-    {
-#endif
         return @prefix@_cast_@name1@_to_@name2@_no_same_value(context, args, dimensions, strides, data);
-}}
+    }
+}
 
 /**begin repeat3
  * #func_name = no_same_value,same_value#
@@ -1068,7 +1061,6 @@ static GCC_CAST_OPT_LEVEL int
  */
 
 
-#if !(@is_bool2@ && @same_value@)
 static GCC_CAST_OPT_LEVEL int
 @prefix@_cast_@name1@_to_@name2@_@func_name@(
         PyArrayMethod_Context *context, char *const *args,
@@ -1128,31 +1120,31 @@ static GCC_CAST_OPT_LEVEL int
        dst_value = _CONVERT_FN(src_value[0]) || _CONVERT_FN(src_value[1]);
 #    else
        dst_value = _CONVERT_FN(src_value[0]);
-#      if @same_value@
-            if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
-                return -1;
-            }
-            if (src_value[1] != 0) {
-                npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
-                return -1;
-            }
-#      endif //same_value
 #    endif
+#    if @same_value@
+        if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
+            return -1;
+        }
+        if (src_value[1] != 0) {
+            npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
+            return -1;
+        }
+#    endif //same_value
 #  else
 #    if @is_bool2@
        *(_TYPE2 *)dst = _CONVERT_FN(src_value[0]) || _CONVERT_FN(src_value[1]);
 #    else
        *(_TYPE2 *)dst = _CONVERT_FN(src_value[0]);
-#      if @same_value@
-            if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
-                return -1;
-            }
-            if (src_value[1] != 0) {
-                npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
-                return -1;
-            }
-#      endif //same_value
 #    endif
+#    if @same_value@
+        if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
+            return -1;
+        }
+        if (src_value[1] != 0) {
+            npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
+            return -1;
+        }
+#    endif //same_value
 #  endif
 #else // @is_complex1@
 #  if @is_complex2@
@@ -1174,22 +1166,18 @@ static GCC_CAST_OPT_LEVEL int
     dst_value[1] = 0;
 #  elif !@aligned@
     dst_value = _CONVERT_FN(src_value);
-#   if !@is_bool2@
-#     if @same_value@
+#   if @same_value@
         if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value) < 0) {
             return -1;
         }
-#     endif //same_value
-#   endif // @is_bool2@
+#   endif //same_value
 #  else
     *(_TYPE2 *)dst = _CONVERT_FN(*(_TYPE1 *)src);
-#   if !@is_bool2@
-#     if @same_value@
+#   if @same_value@
         if (@prefix@_check_same_value_@name1@_to_@name2@(((@rtype1@ *)src)) < 0) {
             return -1;
         }
-#     endif //same_value
-#   endif // @is_bool2@
+#   endif //same_value
 #  endif
 #endif
 
@@ -1212,7 +1200,6 @@ static GCC_CAST_OPT_LEVEL int
     }
     return 0;
 }
-#endif // !@is_bool2@
 
 /**end repeat3**/
 

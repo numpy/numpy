@@ -1,0 +1,1 @@
+* Casting to ``bool`` with ``casting="same_value"`` now raises ``ValueError`` for values other than ``0`` and ``1``, instead of silently accepting lossy casts such as converting ``2.3`` to ``True``; only ``0`` and ``1`` round trip through ``bool``.

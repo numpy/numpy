@@ -962,6 +962,8 @@ class TestCasting:
             np.array([value], dtype=np.complex64).astype(np.int64, casting='same_value')
         with pytest.raises(ValueError):
             np.array([value], dtype=np.float32).astype(np.int64, casting='same_value')
+        with pytest.raises(ValueError):
+            np.array([value], dtype=np.float32).astype(np.bool_, casting='same_value')
 
     @pytest.mark.filterwarnings("ignore::numpy.exceptions.ComplexWarning")
     def test_same_value_complex(self):
@@ -971,6 +973,14 @@ class TestCasting:
         # Casting with a non-zero imag part fails
         with pytest.raises(ValueError):
             arr.astype(np.float32, casting='same_value')
+        # Complex to bool: only 0 and 1 with a zero imag part round trip
+        assert_array_equal(
+            np.array([0 + 0j, 1 + 0j]).astype(np.bool_, casting='same_value'),
+            np.array([False, True]))
+        with pytest.raises(ValueError):
+            np.array([1 + 1j]).astype(np.bool_, casting='same_value')
+        with pytest.raises(ValueError):
+            np.array([2 + 0j]).astype(np.bool_, casting='same_value')
 
     def test_same_value_scalar(self):
         i = np.array(123, dtype=np.int64)
@@ -984,6 +994,26 @@ class TestCasting:
 
         inside = np.floor(np.nextafter(np.longdouble(2**63), np.longdouble(0)))
         assert int(inside.astype(np.int64, casting="same_value")) == int(inside)
+
+        # Only 0 and 1 can round trip through bool (gh-33608)
+        for dtype in [np.int64, np.float64]:
+            assert_array_equal(
+                np.array([0, 1], dtype=dtype).astype(
+                    np.bool_, casting="same_value"),
+                np.array([False, True]))
+            for bad in [2, -1]:
+                with pytest.raises(ValueError, match="same_value"):
+                    np.array([bad], dtype=dtype).astype(
+                        np.bool_, casting="same_value")
+        for bad in [0.5, 2.3]:
+            with pytest.raises(ValueError, match="same_value"):
+                np.array([bad]).astype(np.bool_, casting="same_value")
+        # Unaligned source as well
+        aligned = np.empty(9, 'uint8')
+        unaligned = aligned[1:].view(np.float64)
+        unaligned[:] = [2.3]
+        with pytest.raises(ValueError, match="same_value"):
+            unaligned.astype(np.bool_, casting="same_value")
 
 
 def test_print_new_cast_table(capsys):
