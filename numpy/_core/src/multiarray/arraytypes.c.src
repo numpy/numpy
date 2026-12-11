@@ -4557,6 +4557,9 @@ PyArray_DescrFromType(int type)
     else if  (is_stringdtype) {
         ret = (PyArray_Descr *)new_stringdtype_instance(NULL, 1);
     }
+    else if (type == NPY_BFLOAT16 || type == NPY_BFLOAT16LTR) {
+        ret = PyArray_BFloat16DType.singleton;
+    }
     // builtin legacy dtypes
     else if (type < NPY_NTYPES_LEGACY) {
         ret = (PyArray_Descr *)_builtin_descrs[type];

@@ -4438,7 +4438,7 @@ _get_dtype(PyObject *dtype_obj) {
             return NULL;
         }
         PyArray_DTypeMeta *out = NPY_DTYPE(descr);
-        if (NPY_UNLIKELY(!NPY_DT_is_legacy(out))) {
+        if (NPY_UNLIKELY(!NPY_DT_is_legacy(out) && out->type_num != NPY_BFLOAT16)) {
             /* TODO: this path was unreachable when added. */
             PyErr_SetString(PyExc_TypeError,
                     "Cannot pass a new user DType instance to the `dtype` or "

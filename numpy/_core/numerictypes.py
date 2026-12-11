@@ -523,12 +523,12 @@ del key
 typecodes = {'Character': 'c',
              'Integer': 'bhilqnp',
              'UnsignedInteger': 'BHILQNP',
-             'Float': 'efdg',
+             'Float': 'Eefdg',
              'Complex': 'FDG',
              'AllInteger': 'bBhHiIlLqQnNpP',
-             'AllFloat': 'efdgFDG',
+             'AllFloat': 'EefdgFDG',
              'Datetime': 'Mm',
-             'All': '?bhilqnpBHILQNPefdgFDGSUVOMm'}
+             'All': '?bhilqnpBHILQNPEefdgFDGSUVOMm'}
 
 # backwards compatibility --- deprecated name
 # Formal deprecation: Numpy 1.20.0, 2020-10-19 (see numpy/__init__.py)

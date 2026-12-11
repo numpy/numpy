@@ -3,6 +3,7 @@ from typing import Any, Final, Literal as L, TypedDict, type_check_only
 
 import numpy as np
 from numpy import (
+    bfloat16,
     bool,
     bool_,
     byte,
@@ -107,6 +108,7 @@ __all__ = [
     "signedinteger",
     "floating",
     "bool",
+    "bfloat16",
     "float16",
     "float32",
     "float64",
@@ -159,12 +161,12 @@ class _TypeCodes(TypedDict):
     Character: L["c"]
     Integer: L["bhilqnp"]
     UnsignedInteger: L["BHILQNP"]
-    Float: L["efdg"]
+    Float: L["Eefdg"]
     Complex: L["FDG"]
     AllInteger: L["bBhHiIlLqQnNpP"]
-    AllFloat: L["efdgFDG"]
+    AllFloat: L["EefdgFDG"]
     Datetime: L["Mm"]
-    All: L["?bhilqnpBHILQNPefdgFDGSUVOMm"]
+    All: L["?bhilqnpBHILQNPEefdgFDGSUVOMm"]
 
 def isdtype(dtype: dtype | type, kind: DTypeLike | tuple[DTypeLike, ...]) -> py_bool: ...
 
@@ -183,6 +185,7 @@ ScalarType: Final[
         type[complex128],
         type[complex128 | complex192 | complex256],
         type[float16],
+        type[bfloat16],
         type[float32],
         type[float64],
         type[float64 | float96 | float128],

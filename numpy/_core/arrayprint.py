@@ -1573,7 +1573,7 @@ def dtype_short_repr(dtype):
     >>> dt = np.int64([1, 2]).dtype
     >>> assert eval(dtype_short_repr(dt)) == dt
     """
-    if not type(dtype)._legacy:
+    if not type(dtype)._legacy and dtype.type is not _nt.bfloat16:
         # TODO: Custom repr for user DTypes, logic should likely move.
         return repr(dtype)
     if dtype.names is not None:
