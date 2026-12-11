@@ -181,6 +181,8 @@ jobs:
 
       - name: Build NumPy with ThreadSanitizer
         run: |
+          # numpy/fft builds Admiral with CMake. The OpenBLAS step installs cmake only on a cache miss.
+          pip install cmake
           export PKG_CONFIG_PATH=$GITHUB_WORKSPACE/openblas-tsan/lib/pkgconfig
           export CC="ccache ${CC:-clang}" CXX="ccache ${CXX:-clang++}"
           export LDFLAGS="-fsanitize=thread"
