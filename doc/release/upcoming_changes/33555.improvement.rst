@@ -1,0 +1,4 @@
+``datetime64`` accepts NumPy integers
+-------------------------------------
+
+``datetime64`` now accepts NumPy integer scalars and zero-dimensional integer arrays as input. This brings its handling of NumPy integer scalars in line with ``timedelta64``.
