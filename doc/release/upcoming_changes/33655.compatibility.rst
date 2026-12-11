@@ -1,11 +1,30 @@
-* `numpy.ufunc.reduceat` now raises a ``ValueError`` when ``out`` is larger
-  than the result.  Before, the indices or the input were broadcast to fill
-  ``out``, which left parts of it unwritten or repeated the result::
+``ufunc.reduceat`` rejects an ``out`` larger than the result
+------------------------------------------------------------
+`numpy.ufunc.reduceat` now raises a ``ValueError`` when ``out`` is larger than
+the result.  Before, the indices or the input were broadcast to fill ``out``::
 
-    out = np.zeros(3)
-    np.add.reduceat(np.arange(4), [0], out=out)
-    # gave [6., 0., 0.]: only one result, the rest of `out` unchanged
+    >>> out = np.zeros(3)
+    >>> np.add.reduceat(np.arange(4), [0], out=out)
+    array([6., 0., 0.])
 
-    out = np.zeros((3, 2))
-    np.add.reduceat(np.ones((1, 4)), [0, 2], axis=1, out=out)
-    # gave the single row of results, [2., 2.], three times
+Only the first entry of ``out`` was written. The other two kept their
+original values.
+
+An oversized output could also cause extra writes. This input has one
+row, so it produces one sum::
+
+    >>> a = np.array([[2, 3]])
+    >>> np.add.reduceat(a, [0], axis=1)
+    array([[5]])
+
+Previously, passing a two-row output overwrote the second row's value
+of 99 with a copy of the first row's sum::
+
+    >>> totals = np.array([[-1], [99]])
+    >>> np.add.reduceat(a, [0], axis=1, out=totals)
+    array([[5],
+           [5]])
+
+If you need to keep the previous behavior of repeating the result across
+rows, use ``totals[...] = np.add.reduceat(a, [0], axis=1)``. This works
+with both older and newer NumPy versions.
