@@ -353,6 +353,23 @@ calculation. Error handling is controlled on a per-thread basis,
 and can be configured using the functions :func:`numpy.seterr` and
 :func:`numpy.seterrcall`.
 
+To change the error handling for only a block of code, use the
+:func:`numpy.errstate` context manager. For example, you can ignore
+divide-by-zero and invalid value warnings::
+
+   >>> a = np.array([1.0, 0.0, -1.0])
+   >>> with np.errstate(divide='ignore', invalid='ignore'):
+   ...     a / 0.0
+   array([ inf,  nan, -inf])
+
+or raise an exception instead::
+
+   >>> with np.errstate(divide='raise'):
+   ...     np.divide(1.0, 0.0)
+   Traceback (most recent call last):
+       ...
+   FloatingPointError: divide by zero encountered in divide
+
 
 .. _ufuncs.overrides:
 
