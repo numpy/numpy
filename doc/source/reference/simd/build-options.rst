@@ -465,18 +465,18 @@ Runtime Dispatch
 Importing NumPy triggers a scan of the available CPU features from the set of
 dispatchable features configured via ``cpu-dispatch`` during the build. The
 feature names follow :ref:`opt-supported-features`. You can override what gets
-used at runtime with the following environment variables (set before Python
-starts, and only one may be active at a time):
+used at runtime with the following environment variables (set before importing
+NumPy, and only one may be active at a time):
 
 ``NPY_DISABLE_CPU_FEATURES``
     Excludes specific dispatchable features even if the CPU reports supporting
     them. The value is parsed as a comma-, tab-, or space-separated list. On
     ``x86_64`` this will avoid using AVX-512 implementations::
 
-        NPY_DISABLE_CPU_FEATURES="X86_V4,AVX512_ICL"
+        NPY_DISABLE_CPU_FEATURES="X86_V4,AVX512_ICL,AVX512_SPR"
 
-    Attempting to disable baseline features will lead to ``ImportError``. When the
-    requested feature was not included in ``cpu-dispatch`` a warning is emitted
+    Attempting to disable baseline features will lead to ``RuntimeError``. When
+    the requested feature was not included in ``cpu-dispatch`` a warning is emitted
     and the entry is ignored. Features that are unavailable on the current CPU
     are simply skipped.
 
@@ -489,12 +489,16 @@ starts, and only one may be active at a time):
 
         NPY_ENABLE_CPU_FEATURES="X86_V3"
 
-    Enabling features that were not compiled in or are not supported by the CPU
-    results in an ``ImportError``.
+    Enabling features that are not supported by the CPU results in a
+    ``RuntimeError``. Features that were not compiled in are ignored with a
+    warning, and baseline features are ignored silently.
 
 Trying to set both variables simultaneously raises an ``ImportError`` during
 import. If NumPy was built without dispatched features, the variables are
-ignored and an ``ImportWarning`` is going to be emitted.
+ignored and a ``UserWarning`` is going to be emitted.
+
+.. versionchanged:: 2.6
+    The warnings above were ``ImportWarning`` before NumPy 2.6.
 
 Tracking Dispatched Functions
 -----------------------------

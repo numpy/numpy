@@ -52,8 +52,9 @@ SIMD feature selection
 ----------------------
 
 NumPy chooses the SIMD implementation to use at import time based on the CPU
-features that were enabled when NumPy was built. The selection can be tuned at
-runtime by setting the following environment variables before importing NumPy:
+features that were enabled when NumPy was built or provided by the CPU itself.
+The selection can be tuned at runtime by setting the following environment
+variables before importing NumPy:
 
 ``NPY_DISABLE_CPU_FEATURES``
     Accepts a comma-, tab-, or space-separated list of SIMD feature names (see
@@ -64,8 +65,9 @@ runtime by setting the following environment variables before importing NumPy:
 ``NPY_ENABLE_CPU_FEATURES``
     Allows enabling only a subset of the dispatchable features. All features
     that are not listed are implicitly disabled, while the CPU baseline remains
-    active. Attempting to enable a feature that was not built, or that the CPU
-    does not provide, raises an ``ImportError``.
+    active. Attempting to enable a feature that the CPU does not provide raises
+    a ``RuntimeError``, while features that were not built are ignored with a
+    warning.
 
 Only one of these variables may be set at a time. See
 :ref:`runtime-simd-dispatch` for more details and usage examples.
