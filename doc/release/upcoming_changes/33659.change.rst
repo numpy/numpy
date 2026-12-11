@@ -1,0 +1,6 @@
+``np.emath`` keeps float16 and longdouble precision in complex results
+----------------------------------------------------------------------
+When an ``np.emath`` function such as ``sqrt`` or ``log`` needs a complex
+result, ``float16`` input now gives ``complex64`` instead of ``complex128``,
+and ``longdouble`` and ``clongdouble`` input now gives ``clongdouble``
+instead of being cast down to ``complex128``.
