@@ -24,6 +24,7 @@ from contextlib import contextmanager
 # Need to test an object that does not fully implement math interface
 from datetime import datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -675,6 +676,67 @@ class TestArrayConstruction:
 
 
 class TestAssignment:
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
+    @pytest.mark.parametrize("dtype, assign", [
+        pytest.param("O", lambda a: a.__setitem__(0, None), id="setitem"),
+        pytest.param("O", lambda a: a.__setitem__(..., np.arange(1)), id="cast"),
+        *[pytest.param(dt, lambda a: a.__setitem__(0, np.zeros_like(a)[0]), id=name)
+          for dt, name in [("i8,O", "copyswap"), ("u1,O", "copyswap_unaligned"),
+                           ("i8,(2,)O", "copyswapn"),
+                           ("u1,(2,)O", "copyswapn_unaligned")]],
+        # The unaligned output is buffered and the result moved into place.
+        pytest.param("u1,O", lambda a: np.negative(1, out=a["f1"], dtype="O"),
+                     id="buffered_move"),
+        pytest.param("O", lambda a: np.negative(1, out=a, dtype="O"), id="O_O"),
+        pytest.param("O", lambda a: np.conjugate(1, out=a, dtype="O"),
+                     id="O_O_method"),
+        pytest.param("O", lambda a: np.add(1, 1, out=a, dtype="O"), id="OO_O"),
+        pytest.param("O", lambda a: np.equal(1, 1, out=a, dtype="O"),
+                     id="object_comparison"),
+        pytest.param("O", lambda a: np.fmod(SimpleNamespace(fmod=id), 1, out=a),
+                     id="OO_O_method"),
+        pytest.param("O", lambda a: np.clip(1, 0, 1, out=a, dtype="O"), id="OOO_O"),
+        pytest.param("O", lambda a: np.sign(1, out=a, dtype="O"), id="sign"),
+        pytest.param("O", lambda a: np.frompyfunc(id, 1, 1)(1, out=a),
+                     id="frompyfunc"),
+        pytest.param("O", lambda a: np.frompyfunc(divmod, 2, 2)(1, 1, out=(a, None)),
+                     id="frompyfunc_nout2"),
+    ])
+    def test_object_assignment_replaces_reference_before_decref(self, dtype, assign):
+        arr = np.empty(1, dtype=dtype)
+        item = arr["f1"] if arr.dtype.names else arr
+        item[...] = set()
+        observed = []
+        # Snapshot the slot without taking a reference to the object being freed.
+        weakref.finalize(item.flat[0], lambda: observed.append(item.tobytes()))
+
+        assign(arr)
+        assert observed == [item.tobytes()]
+
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
+    def test_object_clear_nulls_slot_before_decref(self):
+        arr = np.empty(1, dtype=object)
+        arr[0] = set()
+        observed = []
+        weakref.finalize(arr[0], lambda: observed.append(arr.tobytes()))
+
+        arr.resize(0, refcheck=False)
+        assert observed == [bytes(arr.itemsize)]
+
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
+    def test_object_einsum_replaces_reference_before_decref(self):
+        out = np.empty((), dtype=object)
+        partial_sums = [set()]
+        observed = []
+        weakref.finalize(partial_sums[0], lambda: observed.append(out.tobytes()))
+
+        class Acc:
+            def __radd__(self, other):
+                return partial_sums.pop() if partial_sums else None
+
+        np.einsum("i->", np.array([Acc(), Acc()]), out=out)
+        assert observed == [out.tobytes()]
+
     def test_assignment_broadcasting(self):
         a = np.arange(6).reshape(2, 3)
 
@@ -2495,6 +2557,31 @@ class TestMethods:
             rand = np.random.randint(256, size=4000, dtype=np.uint8)
             arr = rand.view(dt)
             arr[::-1].sort()
+
+    @pytest.mark.parametrize(["dt", "values"], [
+        ("<i4", [-257, -1, 0, 1, 256]),
+        (">i4", [-257, -1, 0, 1, 256]),
+        ("<f8", [-np.inf, -1.5, 0.0, 2.5, np.inf, np.nan]),
+        (">f4", [-np.inf, -1.5, 0.0, 2.5, np.inf, np.nan]),
+        ("S2", [b"", b"a", b"ab", b"b", b"\xff"]),
+        ("U2", ["", "a", "ab", "\xff", "\u0100"]),
+    ])
+    @pytest.mark.parametrize("nested", [False, True])
+    @pytest.mark.parametrize("offset", [0, 1])
+    def test_void_sort_subarray(self, dt, values, nested, offset):
+        rng = np.random.default_rng(0)
+        sub = ([("x", dt, (2,))], (2,)) if nested else (dt, (2, 2))
+
+        a = np.zeros(
+            50, dtype={"names": ["s"], "formats": [sub], "offsets": [offset]})
+
+        vals = rng.choice(values, size=(50, 4))
+        elems = a["s"]["x"] if nested else a["s"]
+        elems[...] = vals.reshape(50, 2, 2)
+
+        idx = np.argsort(a, kind="stable")
+        expected = np.lexsort(vals.transpose()[::-1])
+        assert_array_equal(idx, expected)
 
     def test_sort_raises(self):
         # gh-9404
@@ -12756,11 +12843,7 @@ class TestSubinterpreterTeardown:
         interp = interpreters.create()
         try:
             with pytest.raises(interpreters.ExecutionFailed) as exc:
-                # Ensure that the full site path of the parent interpreter
-                # is preserved in the subinterpreter. This is an issue on
-                # iOS, which can't install into the system site-packages.
-                interp.prepare_main(sys_path=tuple(sys.path))
-                interp.exec("import sys; sys.path[:] = sys_path; import numpy")
+                interp.exec("import numpy")
             # numpy rewraps every C-extension ImportError in a generic
             # message, so the type alone would also pass for a broken build.
             msg = exc.value.excinfo.msg

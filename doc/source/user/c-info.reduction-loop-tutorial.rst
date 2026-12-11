@@ -59,7 +59,9 @@ The three cases look like this::
     >>> np.divmod.reduce([1.0, 2.0, 3.0])  # 2 inputs, 2 outputs
     Traceback (most recent call last):
         ...
-    TypeError: divmod.reduce is not supported: the resolved loop does not register a reduction loop
+    numpy._core._exceptions._UFuncNoReductionLoopError: np.divmod.reduce(array)
+    is not supported because the resolved loop does not register a reduction loop:
+        array: dtype('float64')
 
 The first two behaviours are unchanged by this feature. :func:`numpy.modf`
 takes a single input, so it can never be reduced. Only the third case is

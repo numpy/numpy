@@ -112,9 +112,9 @@ class _NoLoopMessage:
     For ``np.array(["1.5", "2.5"]) * 2.5`` the message is as follows, with
     the first line wrapped and the method that writes each part on the left:
 
-        listing             ufunc 'multiply' did not contain a loop matching
+        message             ufunc 'multiply' did not contain a loop matching
                             the arguments provided to np.multiply(x1, x2):
-                                x1: dtype('<U3')
+        listing                 x1: dtype('<U3')
                                 x2: Python float
         parse_strings_hint  If the strings represent real numbers, convert
                             x1 to float64.
@@ -141,9 +141,9 @@ class _NoLoopMessage:
         elif method == "at":
             names = ["a", "b"]
         # the parameters in the first line, if they are not the input names
-        self.params = {"at": ["a", "indices", "b"][:ufunc.nin + 1],
-                       "reduceat": ["array", "indices"],
-                       "resolve_dtypes": ["dtypes"]}.get(method, names)
+        params = {"at": ["a", "indices", "b"][:ufunc.nin + 1],
+                  "reduceat": ["array", "indices"],
+                  "resolve_dtypes": ["dtypes"]}.get(method, names)
         if method != "__call__" and self.call is not None:
             self.call += f".{method}"
         self.inputs = [_NoLoopHintInput(name, dt)
@@ -155,6 +155,7 @@ class _NoLoopMessage:
         self.kwarg = {name: value for name, value in [
             ("out", out_dtype), ("signature", signature), ("dtype", dtype)]
             if value is not None}
+        self.params = ", ".join([*params, *(f"{k}={k}" for k in self.kwarg)])
 
     def message(self):
         hint = None
@@ -164,15 +165,15 @@ class _NoLoopMessage:
             except Exception:
                 # an error while looking for a hint must not hide this one
                 pass
-        return f"{self.listing()}\n{hint}" if hint else self.listing()
-
-    def listing(self):
-        params = ", ".join([*self.params, *(f"{k}={k}" for k in self.kwarg)])
         header = (f"ufunc {self.ufunc.__name__!r} did not contain a loop "
                   "matching the arguments")
         # the names are needed for the lines below, also without a public name
-        header += (f" ({params})" if self.call is None
-                   else f" provided to {self.call}({params})")
+        header += (f" ({self.params})" if self.call is None
+                   else f" provided to {self.call}({self.params})")
+        listing = self.listing(header)
+        return f"{listing}\n{hint}" if hint else listing
+
+    def listing(self, header):
         lines = [f"    {x.name}: {x.dtype!r}" if x.is_array
                  else f"    {x.name}: Python {x.dtype.__name__}"
                  for x in self.inputs]
@@ -352,6 +353,24 @@ class _UFuncLegacyNoLoopError(_UFuncCallError):
     an object array.  Merging the classes requires the handlers to check
     that the error comes from their own ufunc call.
     """
+
+
+@_display_as_base
+class _UFuncNoReductionLoopError(_UFuncNoLoopError):
+    """ Thrown when a ufunc reduction loop cannot be found """
+    def __init__(self, ufunc, dtypes, method):
+        super().__init__(ufunc, dtypes)
+        self.method = method
+
+    def __str__(self):
+        call = f"{self.ufunc.__name__}.{self.method}"
+        reason = "the resolved loop does not register a reduction loop"
+        if self._call_args is None:
+            return f"{call} is not supported: {reason}"
+        # A forward loop was found, so do not suggest casting the inputs.
+        msg = _NoLoopMessage(self.ufunc, *self._call_args)
+        return msg.listing(
+            f"{msg.call or call}({msg.params}) is not supported because {reason}")
 
 
 @_display_as_base
