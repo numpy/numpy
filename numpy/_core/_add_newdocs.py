@@ -5793,7 +5793,7 @@ add_newdoc('numpy._core', 'ufunc', ('segmented_reduce',
     `array`, and they may be empty, in which case the result of the segment
     is `initial` (or the identity of the ufunc, see the Notes).
 
-    .. versionadded:: 2.6.0
+    .. versionadded:: 2.7.0
 
     Parameters
     ----------

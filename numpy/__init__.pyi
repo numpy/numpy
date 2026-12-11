@@ -16236,13 +16236,13 @@ class ufunc:
         self,
         array: ArrayLike,
         /,
-        starts: _ArrayLikeInt_co,
-        stops: _ArrayLikeInt_co,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
         axis: SupportsIndex = 0,
         dtype: DTypeLike | None = None,
         out: ndarray | EllipsisType | None = None,
-        # `initial` is passed through `kwargs` (like it is for `reduce`)
-        **kwargs: Incomplete,
+        *,
+        initial: _ScalarLike_co = ...,
     ) -> NDArray[Incomplete]: ...
     def outer(self, A: ArrayLike, B: ArrayLike, /, **kwargs: Incomplete) -> NDArray[Incomplete]: ...
 
