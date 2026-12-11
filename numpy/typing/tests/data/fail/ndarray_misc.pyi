@@ -5,6 +5,7 @@ More extensive tests are performed for the methods'
 function-based counterpart in `../from_numeric.py`.
 
 """
+
 from typing import Any, Never
 
 import numpy as np
