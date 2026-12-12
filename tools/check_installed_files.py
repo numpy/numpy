@@ -84,9 +84,14 @@ def get_files(dir_to_check, kind='test'):
         relpath = os.path.relpath(path, dir_to_check)
         files[relpath] = path
 
-    # ignore python files in vendored pythoncapi-compat submodule
+    # ignore python files in vendored submodules: pythoncapi-compat and the
+    # submodules of numpy/fft
+    vendored = ['pythoncapi-compat'] + [
+        os.path.join('fft', name, '')
+        for name in ('admiral', 'poet', 'snmalloc', 'xsimd')
+    ]
     files = {
-        k: v for k, v in files.items() if 'pythoncapi-compat' not in k
+        k: v for k, v in files.items() if not any(s in k for s in vendored)
     }
 
     return files

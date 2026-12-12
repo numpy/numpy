@@ -3,6 +3,7 @@ build-backend = "mesonpy"
 requires = [
     "meson-python>=0.21.1", # keep in sync with version check in meson.build, and the `build` dependency group below
     "Cython>=3.1.0",  # keep in sync with version check in meson.build, and the `build` dependency group below
+    "cmake>=3.25; sys_platform != 'ios'",  # iOS has no cmake wheel: xbuild-tools gives the host cmake
 ]
 
 [project]
@@ -47,7 +48,7 @@ classifiers = [
 #         - libgfortran : GPL-3.0-with-GCC-exception                (all except arm64 macOS>=14)
 #         The licenses for these vendored components are dynamically included
 #         in the build process for PyPI wheels.
-license = 'BSD-3-Clause AND 0BSD AND MIT AND CC0-1.0'
+license = 'BSD-3-Clause AND BSD-3-Clause-Attribution AND 0BSD AND MIT AND CC0-1.0'
 license-files = [
     'LICENSE.txt',                                       # BSD-3-Clause
     'numpy/_core/src/common/pythoncapi-compat/COPYING',  # 0BSD
@@ -55,7 +56,11 @@ license-files = [
     'numpy/_core/src/multiarray/dragon4_LICENSE.txt',    # MIT
     'numpy/_core/src/npysort/x86-simd-sort/LICENSE.md',  # BSD-3-Clause
     'numpy/_core/src/umath/svml/LICENSE',                # BSD-3-Clause
-    'numpy/fft/pocketfft/LICENSE.md',                    # BSD-3-Clause
+    'numpy/fft/admiral/LICENSE',                         # BSD-3-Clause-Attribution
+    'numpy/fft/admiral/NOTICE',                          # Admiral authorship notice
+    'numpy/fft/poet/LICENSE',                            # MIT
+    'numpy/fft/snmalloc/LICENSE',                        # MIT
+    'numpy/fft/xsimd/LICENSE',                           # BSD-3-Clause
     'numpy/ma/LICENSE',                                  # BSD-3-Clause
     'numpy/linalg/lapack_lite/LICENSE.txt',              # BSD-3-Clause
     'numpy/random/LICENSE.md',                           # BSD-3-Clause
@@ -108,6 +113,7 @@ build = [
     "meson-python>=0.21.1",
     "Cython>=3.1.0",
     "ninja",
+    "cmake>=3.25",
 ]
 
 dev-cli = [
@@ -328,7 +334,7 @@ config-settings = "setup-args=-Duse-ilp64=true setup-args=-Dallow-noblas=false b
 # On older iOS versions, use the following configuration
 # config-settings = "setup-args=-Dallow-noblas=false build-dir=build"
 before-build = []
-xbuild-tools = ["ninja"]
+xbuild-tools = ["ninja", "cmake"]
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
