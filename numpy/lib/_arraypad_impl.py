@@ -808,10 +808,10 @@ def pad(array, pad_width, mode='constant', **kwargs):
         seq = [(0, 0)] * array.ndim
         for axis, width in pad_width.items():
             match width:
-                case int(both):
-                    seq[axis] = both, both
-                case tuple((int(before), int(after))):
-                    seq[axis] = before, after
+                case int() | np.integer() as both:
+                    seq[axis] = int(both), int(both)
+                case (int() | np.integer() as before, int() | np.integer() as after):
+                    seq[axis] = int(before), int(after)
                 case _ as invalid:
                     typing.assert_never(invalid)
         pad_width = seq

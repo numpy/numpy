@@ -1484,6 +1484,8 @@ def test_dtype_persistence(dtype, mode):
     ((3, 4, 5), {0: (5, 2)}, (3 + 5 + 2, 4, 5)),
     ((3, 4, 5), {0: (5, 2), -1: (3, 4)}, (3 + 5 + 2, 4, 5 + 3 + 4)),
     ((3, 4, 5), {1: 5}, (3, 4 + 2 * 5, 5)),
+    ((3, 4, 5), {1: np.int64(5)}, (3, 4 + 2 * 5, 5)),
+    ((3, 4, 5), {-2: (np.int32(1), np.int64(3))}, (3, 4 + 1 + 3, 5)),
 ])
 def test_pad_dict_pad_width(input_shape, pad_width, expected_shape):
     a = np.zeros(input_shape)
