@@ -70,6 +70,7 @@ from numpy._typing import (  # type: ignore[deprecated]
     _Int16Codes,
     _Int32Codes,
     _Int64Codes,
+    _BFloat16Codes,
     _Float16Codes,
     _Float32Codes,
     _Float64Codes,
@@ -727,7 +728,7 @@ __all__ = [
     "datetime_data", "datetime_as_string", "busday_offset", "busday_count", "is_busday",
     "busdaycalendar", "isdtype",
     "complexfloating", "character", "unsignedinteger", "inexact", "generic", "floating",
-    "integer", "signedinteger", "number", "flexible", "bool", "float16", "float32",
+    "integer", "signedinteger", "number", "flexible", "bool", "bfloat16", "float16", "float32",
     "float64", "longdouble", "complex64", "complex128", "clongdouble",
     "bytes_", "str_", "void", "object_", "datetime64", "timedelta64", "int8", "byte",
     "uint8", "ubyte", "int16", "short", "uint16", "ushort", "int32", "intc", "uint32",
@@ -971,6 +972,7 @@ type _DTypeChar = L[
     "m",  # timedelta64
     "c",  # bytes_ (S1)
     "T",  # StringDType
+    "\x00",  # bfloat16
 ]
 type _DTypeNum = L[
     0,  # bool
@@ -1000,6 +1002,7 @@ type _DTypeNum = L[
     25,  # no type
     256,  # user-defined
     2056,  # StringDType
+    2057,  # bfloat16
 ]
 type _DTypeBuiltinKind = L[0, 1, 2]
 
@@ -1532,6 +1535,15 @@ class dtype(Generic[_ScalarT_co], metaclass=_DTypeMeta):
     ) -> dtype[int32 | int64]: ...
 
     # `floating` string-based representations and ctypes
+    @overload
+    def __new__(
+        cls,
+        dtype: _BFloat16Codes,
+        align: py_bool = False,
+        copy: py_bool = False,
+        *,
+        metadata: dict[py_str, Any] = ...,
+    ) -> dtype[bfloat16]: ...
     @overload
     def __new__(
         cls,
@@ -14569,6 +14581,23 @@ class floating(_RealMixin, _RoundMixin, inexact[_NBitT, float]):
     def __rdivmod__(self, other: integer | floating, /) -> _2Tuple[floating]: ...
     @overload
     def __rdivmod__(self, other: float, /) -> _2Tuple[Self]: ...
+
+@disjoint_base
+class bfloat16(floating[_16Bit]):
+    @property
+    def itemsize(self) -> L[2]: ...
+    @property
+    def nbytes(self) -> L[2]: ...
+
+    #
+    def is_integer(self, /) -> py_bool: ...
+    def as_integer_ratio(self, /) -> tuple[int, int]: ...
+    def hex(self, /) -> py_str: ...
+    @classmethod
+    def fromhex(cls, string: py_str, /) -> Self: ...
+    def __trunc__(self, /) -> int: ...
+    def __floor__(self, /) -> int: ...
+    def __ceil__(self, /) -> int: ...
 
 @disjoint_base
 class float16(floating[_16Bit]):

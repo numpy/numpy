@@ -21,6 +21,7 @@
 
 #include "common.h"
 #include "module_state.h"
+#include "bfloat16/dtype.h"
 
 static PyArray_Descr *
 _descr_from_subtype(PyObject *type)
@@ -61,6 +62,7 @@ scalar_value(PyObject *scalar, PyArray_Descr *descr)
         CASE(LONGLONG, LongLong);
         CASE(ULONGLONG, ULongLong);
         CASE(HALF, Half);
+        CASE(BFLOAT16, BFloat16);
         CASE(FLOAT, Float);
         CASE(DOUBLE, Double);
         CASE(LONGDOUBLE, LongDouble);

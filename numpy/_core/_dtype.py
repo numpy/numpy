@@ -134,6 +134,11 @@ def _scalar_str(dtype, short):
     elif dtype.type is str:
         return "'T'"
 
+    elif dtype.type == np.bfloat16:
+        if dtype.byteorder in ('=', '|'):
+            return "'bfloat16'"
+        return f"'{byteorder}bfloat16'"
+
     elif not type(dtype)._legacy:
         return f"'{byteorder}{type(dtype).__name__}{dtype.itemsize * 8}'"
 
@@ -350,6 +355,10 @@ def _name_get(dtype):
     if builtin == 2:
         # user dtypes don't promise to do anything special
         return scalar_type.__name__
+
+    if scalar_type == np.bfloat16:
+        _class_names[type(dtype)] = "bfloat16"
+        return "bfloat16"
 
     dtype_type = type(dtype)
     if dtype_type._legacy:

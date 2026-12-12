@@ -31,6 +31,7 @@
 #include "npy_buffer.h"
 #include "dtypemeta.h"
 #include "stringdtype/dtype.h"
+#include "bfloat16/dtype.h"
 #include "array_coercion.h"
 
 #ifndef PyDictProxy_Check
@@ -1989,14 +1990,23 @@ _convert_from_str(PyObject *obj, int align)
                 return NULL;
             }
 
-            goto fail;
+            if (len == 8 && strcmp(type, "bfloat16") == 0) {
+                ret = PyArray_DescrFromType(NPY_BFLOAT16);
+                if (ret == NULL) {
+                    return NULL;
+                }
+            }
+            else {
+                goto fail;
+            }
         }
-
-        /*
-         * Probably only ever dispatches to `_convert_from_type`, but who
-         * knows what users are injecting into `np.typeDict`.
-         */
-        return _convert_from_any(item, align);
+        else {
+            /*
+             * Probably only ever dispatches to `_convert_from_type`, but who
+             * knows what users are injecting into `np.typeDict`.
+             */
+            return _convert_from_any(item, align);
+        }
     }
 
     if (PyDataType_ISUNSIZED(ret) && ret->elsize != elsize) {
@@ -2010,6 +2020,11 @@ _convert_from_str(PyObject *obj, int align)
         endian = '=';
     }
     if (endian != '=' && ret->byteorder != '|' && ret->byteorder != endian) {
+        if (ret->type_num == NPY_BFLOAT16) {
+            PyArray_Descr *swapped = bfloat16_newbyteorder(ret, endian);
+            Py_DECREF(ret);
+            return swapped;
+        }
         PyArray_DESCR_REPLACE(ret);
         if (ret == NULL) {
             return NULL;
@@ -2044,6 +2059,19 @@ NPY_NO_EXPORT PyArray_Descr *
 PyArray_DescrNew(PyArray_Descr *base_descr)
 {
     if (!PyDataType_ISLEGACY(base_descr)) {
+        if (base_descr->type_num == NPY_BFLOAT16) {
+            PyArray_Descr *newdescr = PyObject_New(PyArray_Descr, Py_TYPE(base_descr));
+            if (newdescr == NULL) {
+                return NULL;
+            }
+            memcpy((char *)newdescr + offsetof(PyArray_Descr, typeobj),
+                   (char *)base_descr + offsetof(PyArray_Descr, typeobj),
+                   sizeof(PyArray_Descr) - offsetof(PyArray_Descr, typeobj));
+            Py_XINCREF(newdescr->typeobj);
+            Py_XINCREF(newdescr->metadata);
+            newdescr->hash = -1;
+            return newdescr;
+        }
         /*
          * The main use of this function is mutating strings, so probably
          * disallowing this is fine in practice.
@@ -2112,6 +2140,7 @@ arraydescr_dealloc(PyArray_Descr *self)
     Py_XDECREF(self->typeobj);
     if (!PyDataType_ISLEGACY(self)) {
         /* non legacy dtypes must not have fields, etc. */
+        Py_XDECREF(self->metadata);
         Py_TYPE(self)->tp_free((PyObject *)self);
         return;
     }
@@ -2215,6 +2244,13 @@ NPY_NO_EXPORT PyObject *
 arraydescr_protocol_typestr_get(PyArray_Descr *self, void *NPY_UNUSED(ignored))
 {
     if (!PyDataType_ISLEGACY(self)) {
+        if (self->type_num == NPY_BFLOAT16) {
+            char endian = self->byteorder;
+            if (endian == '=' || endian == '|') {
+                endian = NPY_NATBYTE;
+            }
+            return PyUnicode_FromFormat("%cbfloat16", endian);
+        }
         return (PyObject *) Py_TYPE(self)->tp_str((PyObject *)self);
     }
 
@@ -2708,7 +2744,7 @@ arraydescr_new(PyTypeObject *subtype,
         return NULL;
     }
 
-    if (!PyDataType_ISLEGACY(conv)) {
+    if (!PyDataType_ISLEGACY(conv) && conv->type_num != NPY_BFLOAT16) {
         if (metadata != NULL) {
             PyErr_SetString(PyExc_TypeError,
                     "cannot attach metadata to new style DType");
@@ -2719,10 +2755,13 @@ arraydescr_new(PyTypeObject *subtype,
     }
 
     /*
-     * Copy shared legacy singletons when requested.  Unpickling restores
-     * state with __setstate__, which must not modify the shared descriptor.
+     * Copy shared singletons (including bfloat16's swapped singleton, which
+     * is not stored in NPY_DTYPE(conv)->singleton) when requested.  Unpickling
+     * restores state with __setstate__, which must not modify the shared
+     * descriptor.
      */
-    if (copy && conv == NPY_DTYPE(conv)->singleton) {
+    if (copy && (conv == NPY_DTYPE(conv)->singleton ||
+                 conv->type_num == NPY_BFLOAT16)) {
         PyArray_DESCR_REPLACE(conv);
         if (conv == NULL) {
             return NULL;
@@ -3440,6 +3479,9 @@ PyArray_DescrNewByteorder(PyArray_Descr *oself, char newendian)
 {
     char endian;
 
+    if (oself->type_num == NPY_BFLOAT16) {
+        return bfloat16_newbyteorder(oself, newendian);
+    }
     if (!PyDataType_ISLEGACY(oself)) {
         PyErr_SetString(PyExc_TypeError,
             "Cannot use DescrNewByteOrder for this new style DTypes.");

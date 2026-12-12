@@ -165,6 +165,7 @@ else:
         atleast_2d,
         atleast_3d,
         base_repr,
+        bfloat16,
         binary_repr,
         bitwise_and,
         bitwise_count,

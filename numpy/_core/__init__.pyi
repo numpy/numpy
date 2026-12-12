@@ -154,6 +154,7 @@ from .numeric import (  # type: ignore[deprecated]
 )
 from .numerictypes import (
     ScalarType,
+    bfloat16,
     bool,
     bool_,
     busday_count,
@@ -392,6 +393,7 @@ __all__ = [
     "atleast_3d",
     "base_repr",
     "binary_repr",
+    "bfloat16",
     "bitwise_and",
     "bitwise_count",
     "bitwise_invert",

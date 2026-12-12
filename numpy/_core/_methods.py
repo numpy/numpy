@@ -109,31 +109,29 @@ def _clip(a, min=None, max=None, out=None, **kwargs):
 def _mean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
     arr = asanyarray(a)
 
-    is_float16_result = False
+    is_narrow_float_result = False
 
     rcount = _count_reduce_items(arr, axis, keepdims=keepdims, where=where)
     if rcount == 0 if where is True else umr_any(rcount == 0, axis=None):
         warnings.warn("Mean of empty slice", RuntimeWarning, stacklevel=2)
 
-    # Cast bool, unsigned int, and int to float64 by default
+    # Accumulate bool/int in float64 and 16-bit floats in float32 by default
     if dtype is None:
         if issubclass(arr.dtype.type, (nt.integer, nt.bool)):
             dtype = mu.dtype('f8')
-        elif issubclass(arr.dtype.type, nt.float16):
+        elif issubclass(arr.dtype.type, (nt.float16, nt.bfloat16)):
             dtype = mu.dtype('f4')
-            is_float16_result = True
+            is_narrow_float_result = True
 
     ret = umr_sum(arr, axis, dtype, out, keepdims, where=where)
     if isinstance(ret, mu.ndarray):
         ret = um.true_divide(
                 ret, rcount, out=ret, casting='unsafe', subok=False)
-        if is_float16_result and out is None:
+        if is_narrow_float_result and out is None:
             ret = arr.dtype.type(ret)
     elif hasattr(ret, 'dtype'):
-        if is_float16_result:
-            ret = arr.dtype.type(ret / rcount)
-        else:
-            ret = ret.dtype.type(ret / rcount)
+        ret = (arr.dtype.type if is_narrow_float_result else ret.dtype.type)(
+                ret / rcount)
     else:
         ret = ret / rcount
 
@@ -149,12 +147,19 @@ def _var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *,
         warnings.warn("Degrees of freedom <= 0 for slice", RuntimeWarning,
                       stacklevel=2)
 
-    # Cast bool, unsigned int, and int to float64 by default
-    if dtype is None and issubclass(arr.dtype.type, (nt.integer, nt.bool)):
-        dtype = mu.dtype('f8')
+    is_bfloat16_result = False
+    # Accumulate bool/int in float64 and bfloat16 in float32 by default
+    if dtype is None:
+        if issubclass(arr.dtype.type, (nt.integer, nt.bool)):
+            dtype = mu.dtype('f8')
+        elif issubclass(arr.dtype.type, nt.bfloat16):
+            dtype = mu.dtype('f4')
+            is_bfloat16_result = True
 
     if mean is not None:
         arrmean = mean
+        if is_bfloat16_result:
+            arrmean = asanyarray(arrmean).astype(dtype, copy=False)
     else:
         # Compute the mean.
         # Note that if dtype is not of inexact type then arraymean will
@@ -201,8 +206,11 @@ def _var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *,
     if isinstance(ret, mu.ndarray):
         ret = um.true_divide(
                 ret, rcount, out=ret, casting='unsafe', subok=False)
+        if is_bfloat16_result and out is None:
+            ret = arr.dtype.type(ret)
     elif hasattr(ret, 'dtype'):
-        ret = ret.dtype.type(ret / rcount)
+        ret = (arr.dtype.type if is_bfloat16_result else ret.dtype.type)(
+                ret / rcount)
     else:
         ret = ret / rcount
 

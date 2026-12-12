@@ -76,6 +76,7 @@ NPY_NO_EXPORT int NPY_NUMUSERTYPES = 0;
 #include "lowlevel_strided_loops.h"
 #include "dtype_transfer.h"
 #include "stringdtype/dtype.h"
+#include "bfloat16/dtype.h"
 
 #include "get_attr_string.h"
 #include "textreading/readtext.h"  /* _readtext_from_file_object */
@@ -5739,6 +5740,10 @@ _multiarray_umath_exec_impl(PyObject *m, multiarray_umath_state *state) {
         return -1;
     }
 
+    if (init_bfloat16_dtype() < 0) {
+        return -1;
+    }
+
     /*
      * Initialize the default PyDataMem_Handler capsule singleton.
      */
@@ -5821,6 +5826,38 @@ _multiarray_umath_exec_impl(PyObject *m, multiarray_umath_state *state) {
         return -1;
     }
     PyDict_SetItemString(d, "StringDType", (PyObject *)&PyArray_StringDType);
+
+    {
+        PyObject *bf_helper_res = PyObject_CallFunction(
+                state->runtime_imports._add_dtype_helper,
+                "Os", (PyObject *)&PyArray_BFloat16DType, NULL);
+        if (bf_helper_res == NULL) {
+            return -1;
+        }
+        Py_DECREF(bf_helper_res);
+    }
+    if (PyDict_SetItemString(d, "BFloat16DType", (PyObject *)&PyArray_BFloat16DType) < 0) {
+        return -1;
+    }
+    if (PyDict_SetItemString(d, "bfloat16", (PyObject *)&PyBFloat16ArrType_Type) < 0) {
+        return -1;
+    }
+    {
+        PyObject *infodict = NULL;
+        int res = PyDict_GetItemStringRef(d, "typeinfo", &infodict);
+        if (res < 0) {
+            return -1;
+        }
+        if (res > 0) {
+            int set_res = PyDict_SetItemString(
+                    infodict, "bfloat16",
+                    (PyObject *)PyArray_BFloat16DType.singleton);
+            Py_DECREF(infodict);
+            if (set_res < 0) {
+                return -1;
+            }
+        }
+    }
 
     // initialize static reference to a zero-like array
     state->static_pydata.zero_pyint_like_arr = PyArray_ZEROS(

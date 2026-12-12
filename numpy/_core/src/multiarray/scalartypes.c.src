@@ -5019,7 +5019,8 @@ static scalar_type typeobjects[] = {
     {&PyVoidArrType_Type, NPY_VOID},
     {&PyDatetimeArrType_Type, NPY_DATETIME},
     {&PyTimedeltaArrType_Type, NPY_TIMEDELTA},
-    {&PyHalfArrType_Type, NPY_HALF}
+    {&PyHalfArrType_Type, NPY_HALF},
+    {&PyBFloat16ArrType_Type, NPY_BFLOAT16}
 };
 
 static int compare_types(const void * a_, const void * b_)

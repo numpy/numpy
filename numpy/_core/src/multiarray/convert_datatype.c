@@ -1157,7 +1157,7 @@ PyArray_PromoteTypes(PyArray_Descr *type1, PyArray_Descr *type2)
              * Short-cut for legacy/builtin dtypes except void, since void has
              * no reliable byteorder.  Note: This path preserves metadata!
              */
-            && NPY_DT_is_legacy(NPY_DTYPE(type1))
+            && (NPY_DT_is_legacy(NPY_DTYPE(type1)) || type1->type_num == NPY_BFLOAT16)
             && PyArray_ISNBO(type1->byteorder) && type1->type_num != NPY_VOID) {
         Py_INCREF(type1);
         return type1;
