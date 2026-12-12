@@ -300,16 +300,7 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
             goto fail;
         }
 
-        if (arrays_overlap(out, self)) {
-            flags |= NPY_ARRAY_ENSURECOPY;
-        }
-
-        if (clipmode == NPY_RAISE) {
-            /*
-             * we need to make sure and get a copy
-             * so the input array is not changed
-             * before the error is called
-             */
+        if (arrays_overlap(out, self) || arrays_overlap(out, indices)) {
             flags |= NPY_ARRAY_ENSURECOPY;
         }
         dtype = PyArray_DESCR(self);
