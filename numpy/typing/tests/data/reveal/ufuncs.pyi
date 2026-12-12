@@ -3961,6 +3961,8 @@ assert_type(np.maximum.reduce(_T_1d), np.ndarray[tuple[Any, ...], np.dtypes.Stri
 assert_type(np.maximum.reduce(_T_1d, axis=None), str)
 assert_type(np.maximum.reduce(_T_1d, keepdims=True), np.ndarray[tuple[Any, ...], np.dtypes.StringDType])
 
+assert_type(np.maximum.reduceat(_T_1d, (0,)), np.ndarray[tuple[int], np.dtypes.StringDType])
+
 assert_type(np.maximum.accumulate(_T_1d), np.ndarray[tuple[int], np.dtypes.StringDType])
 
 ###
@@ -4457,6 +4459,7 @@ assert_type(np.add.reduceat(_f64_nd, (1,)), npt.NDArray[np.float64])
 assert_type(np.add.reduceat(_c64_nd, (1,)), npt.NDArray[np.complex64])
 assert_type(np.add.reduceat(_c128_nd, (1,)), npt.NDArray[np.complex128])
 assert_type(np.add.reduceat(_td_ns_nd, (1,)), npt.NDArray[np.timedelta64[int]])
+assert_type(np.add.reduceat(_T_1d, (1,)), np.ndarray[tuple[int], np.dtypes.StringDType])
 assert_type(np.add.reduceat(_obj_nd, (1,)), npt.NDArray[np.object_[int]])
 assert_type(np.add.reduceat(_py_i_1d, (0,), dtype=np.int16), npt.NDArray[np.int16])
 assert_type(np.add.reduceat(_py_i_1d, (0,), dtype="i2"), npt.NDArray[Any])
