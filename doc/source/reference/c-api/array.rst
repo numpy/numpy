@@ -1239,7 +1239,7 @@ User-defined data types
             #endif
 
         for 1.x compatibility.  Further, the struct will *not* be the actual
-        descriptor anymore, only it's type number will be updated.
+        descriptor anymore, only its type number will be updated.
         After successful registration, you must thus fetch the actual
         dtype with::
 
