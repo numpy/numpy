@@ -5690,7 +5690,9 @@ add_newdoc('numpy._core', 'ufunc', ('reduceat',
         argument, can be Ellipses (``out=...``, which has the same effect
         as None as an array is always returned), or a tuple with one entry
         per output. For a ufunc with a single output, a 1-element tuple is
-        also accepted.
+        also accepted. An output array must have the shape of the result,
+        which is the shape of ``array`` with ``len(indices)`` along `axis`,
+        optionally followed by dimensions of length one.
 
     Returns
     -------
