@@ -457,21 +457,14 @@ NumPyOS_ascii_strncasecmp(const char* s1, const char* s2, size_t len)
  * PyOS_ascii_strtod work-alike, with no enhanced features,
  * for forward compatibility with Python >= 2.7
  */
+/* In npy_from_chars.cpp; needs no GIL, so text parsing can run threaded. */
+NPY_NO_EXPORT double
+npy_from_chars_double(const char *s, char **endptr);
+
 static double
 NumPyOS_ascii_strtod_plain(const char *s, char** endptr)
 {
-    double result;
-    NPY_ALLOW_C_API_DEF;
-    NPY_ALLOW_C_API;
-    result = PyOS_string_to_double(s, endptr, NULL);
-    if (PyErr_Occurred()) {
-        if (endptr) {
-            *endptr = (char*)s;
-        }
-        PyErr_Clear();
-    }
-    NPY_DISABLE_C_API;
-    return result;
+    return npy_from_chars_double(s, endptr);
 }
 
 /*
