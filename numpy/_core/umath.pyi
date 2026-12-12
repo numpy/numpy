@@ -19308,6 +19308,17 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         *,
         out: None = None,
     ) -> npt.NDArray[ScalarT]: ...
+    @overload  # Nd ~str
+    def reduceat[ShapeT: _Shape, DTypeT: np.dtypes.StringDType[Any]](
+        self: _ufunc_21_extremum[str],
+        array: np.ndarray[ShapeT, DTypeT],
+        /,
+        indices: _ArrayLikeInt,
+        axis: int = 0,
+        dtype: None = None,
+        *,
+        out: None = None,
+    ) -> np.ndarray[ShapeT, DTypeT]: ...
     @overload  # ~bool
     def reduceat(
         self,
@@ -21699,6 +21710,17 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         *,
         out: None = None,
     ) -> npt.NDArray[np.complex128]: ...
+    @overload  # Nd ~str
+    def reduceat[ShapeT: _Shape, DTypeT: np.dtypes.StringDType[Any]](
+        self,
+        array: np.ndarray[ShapeT, DTypeT],
+        /,
+        indices: _ArrayLikeInt,
+        axis: int = 0,
+        dtype: None = None,
+        *,
+        out: None = None,
+    ) -> np.ndarray[ShapeT, DTypeT]: ...
     @overload  # dtype=<known>
     def reduceat[ScalarT: np.generic](
         self,
