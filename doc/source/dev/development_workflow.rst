@@ -217,28 +217,18 @@ these fragments in each commit message of a PR:
 Test building wheels
 ~~~~~~~~~~~~~~~~~~~~
 
-NumPy currently uses `cibuildwheel <https://cibuildwheel.readthedocs.io/en/stable/>`_
-in order to build wheels through continuous integration services. To save resources, the
-cibuildwheel wheel builders are not run by default on every single PR or commit to main.
+The `Wheel builder workflow
+<https://github.com/numpy/numpy/blob/main/.github/workflows/wheels.yml>`__
+uses `cibuildwheel <https://cibuildwheel.readthedocs.io/en/stable/>`__ to build
+and, where supported, test wheels for pull requests targeting ``main`` or
+maintenance branches. It skips pull requests that only change ``.rst``,
+``.md`` or ``.pyi`` files. Maintainers can also trigger it manually.
 
-If you would like to test that your pull request do not break the wheel builders,
-you can do so by appending ``[wheel build]`` to the first line of the commit
-message of the newest commit in your PR. Please only do so for build-related
-PRs, because running all wheel builds is slow and expensive.
+Wheels from successful builds are available as artifacts on the Summary page
+of the Wheel builder run, linked from the pull request's Checks tab.
 
-The wheels built via github actions (including 64-bit Linux, x86-64 macOS, and
-32/64-bit Windows) will be uploaded as artifacts in zip files. You can access
-them from the Summary page of the "Wheel builder" action. The aarch64 Linux and
-arm64 macOS wheels built via Cirrus CI are not available as artifacts.
-Additionally, the wheels will be uploaded to
-https://anaconda.org/scientific-python-nightly-wheels/ on the following conditions:
-
-- by a weekly cron job or
-- if the GitHub Actions or Cirrus build has been manually triggered, which
-  requires appropriate permissions
-
-The wheels will be uploaded to https://anaconda.org/multibuild-wheels-staging/
-if the build was triggered by a tag to the repo that begins with ``v``
+Release and nightly wheels are built in
+`numpy-release <https://github.com/numpy/numpy-release>`__.
 
 
 .. _workflow_mailing_list:
