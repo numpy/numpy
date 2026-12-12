@@ -341,6 +341,25 @@ def test_broadcast_shapes_succeeds():
     # regression tests for gh-5862
     assert_equal(broadcast_shapes(*([(2,)] * 32)), (2,))
 
+    # Broadcasting shapes must be independent of argument order,
+    # even when the shape is too large for a nonzero-size dtype.
+    max_size = np.iinfo(np.intp).max
+    scalar_itemsize = np.asarray(0).dtype.itemsize
+    large_shape = (max_size // scalar_itemsize + 1,)
+
+    assert_equal(broadcast_shapes(large_shape), large_shape)
+
+    scalar_shapes = [()] * 64
+
+    assert_equal(
+        broadcast_shapes(large_shape, *scalar_shapes),
+        large_shape,
+    )
+    assert_equal(
+        broadcast_shapes(*scalar_shapes, large_shape),
+        large_shape,
+    )
+
 
 def test_broadcast_shapes_raises():
     # tests public broadcast_shapes

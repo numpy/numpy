@@ -529,7 +529,7 @@ def _broadcast_shape(*args):
         # ironically, np.broadcast does not properly handle np.broadcast
         # objects (it treats them as scalars)
         # use broadcasting to avoid allocating the full array
-        b = broadcast_to(0, b.shape)
+        b = broadcast_to(np.empty((), dtype=_size0_dtype), b.shape)
         b = np.broadcast(b, *args[pos:(pos + 63)])
     return b.shape
 
