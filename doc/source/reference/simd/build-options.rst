@@ -472,7 +472,7 @@ For instance, on ``x86_64`` this will disable ``X86_V4``::
     NPY_DISABLE_CPU_FEATURES="X86_V4"
 
 This will raise an error if parsing fails or if the feature was not enabled through the ``cpu-dispatch`` build option.
-If the feature is supported by the build but not available on the current CPU, a warning will be emitted instead.
+If the feature is supported by the build but not available on the current CPU, it is ignored.
 
 Tracking Dispatched Functions
 -----------------------------
