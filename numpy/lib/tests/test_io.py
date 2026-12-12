@@ -25,6 +25,7 @@ from numpy.lib._iotools import ConversionWarning, ConverterError
 from numpy.ma.testutils import assert_equal
 from numpy.testing import (
     HAS_REFCOUNT,
+    HAS_SUBPROCESSES,
     IS_PYPY,
     IS_WASM,
     assert_,
@@ -655,6 +656,7 @@ class TestSaveTxt:
     @pytest.mark.slow
     @requires_memory(free_bytes=7e9)
     @pytest.mark.thread_unsafe(reason="crashes with low memory")
+    @pytest.mark.skipif(not HAS_SUBPROCESSES, reason="platform cannot call fork")
     def test_large_zip(self):
         def check_large_zip(memoryerror_raised):
             memoryerror_raised.value = False

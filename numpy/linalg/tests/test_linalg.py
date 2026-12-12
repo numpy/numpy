@@ -2102,6 +2102,7 @@ def test_generalized_raise_multiloop():
 @pytest.mark.skipif(
     NOGIL_BUILD,
     reason="Cannot safely use fork in tests on the free-threaded build")
+@pytest.mark.skipif(not HAS_SUBPROCESSES, reason="platform cannot call fork")
 def test_xerbla_override():
     # Check that our xerbla has been successfully linked in. If it is not,
     # the default xerbla routine is called, which prints a message to stdout
