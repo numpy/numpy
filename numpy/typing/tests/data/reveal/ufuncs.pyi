@@ -4476,6 +4476,7 @@ assert_type(np.add.reduceat(_py_i_1d, (0,), dtype="i2"), npt.NDArray[Any])
 # segmented_reduce is equivalent to reduceat, except for the extra `stops` and `initial`
 assert_type(np.add.segmented_reduce(_f64_1d, (1,), (2,), initial=0.0), npt.Array1D[np.float64])
 assert_type(np.add.segmented_reduce(_py_i_1d, (1,), (2,), initial=0), npt.NDArray[np.int_])
+assert_type(np.add.segmented_reduce(_T_1d, (1,), (2,), initial=""), np.ndarray[tuple[int], np.dtypes.StringDType])
 
 assert_type(np.add.accumulate(_py_b_1d), npt.NDArray[np.int_])
 assert_type(np.add.accumulate(_py_i_1d), npt.NDArray[np.int_])

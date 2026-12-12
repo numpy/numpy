@@ -20626,6 +20626,19 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         out: None = None,
         initial: _NumTimeLike_co = ...,
     ) -> npt.NDArray[ScalarT]: ...
+    @overload  # Nd ~str
+    def segmented_reduce[ShapeT: _Shape, DTypeT: np.dtypes.StringDType[Any]](
+        self: _ufunc_21_extremum[str],
+        array: np.ndarray[ShapeT, DTypeT],
+        /,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
+        axis: int = 0,
+        dtype: None = None,
+        *,
+        out: None = None,
+        initial: str = ...,
+    ) -> np.ndarray[ShapeT, DTypeT]: ...
     @overload  # ~bool
     def segmented_reduce(
         self,
@@ -23195,6 +23208,19 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         out: None = None,
         initial: _NumericLike_co = ...,
     ) -> npt.NDArray[np.complex128]: ...
+    @overload  # Nd ~str
+    def segmented_reduce[ShapeT: _Shape, DTypeT: np.dtypes.StringDType[Any]](
+        self,
+        array: np.ndarray[ShapeT, DTypeT],
+        /,
+        starts: _ArrayLikeInt,
+        stops: _ArrayLikeInt,
+        axis: int = 0,
+        dtype: None = None,
+        *,
+        out: None = None,
+        initial: str = ...,
+    ) -> np.ndarray[ShapeT, DTypeT]: ...
     @overload  # dtype=<known>
     def segmented_reduce[ScalarT: np.generic](
         self,
