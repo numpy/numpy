@@ -339,7 +339,7 @@ def info(object=None, maxwidth=76, output=None, toplevel='numpy'):
         output = sys.stdout
 
     if object is None:
-        info(info)
+        info(info, maxwidth=maxwidth, output=output, toplevel=toplevel)
     elif isinstance(object, ndarray):
         _info(object, output=output)
     elif isinstance(object, str):
@@ -357,7 +357,7 @@ def info(object=None, maxwidth=76, output=None, toplevel='numpy'):
                 else:
                     objlist.append(id(obj))
                     print(f"     *** Found in {namestr} ***", file=output)
-                    info(obj)
+                    info(obj, maxwidth=maxwidth, output=output, toplevel=toplevel)
                     print("-" * maxwidth, file=output)
                 numfound += 1
             except KeyError:

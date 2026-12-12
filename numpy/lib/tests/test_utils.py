@@ -31,6 +31,17 @@ def test_info_method_heading():
     assert not _has_method_heading(NoPublicMethods)
 
 
+def test_info_output_parameter():
+    # info(None, output=f) and info("name", output=f) should write to f
+    out = StringIO()
+    np.info(None, output=out)
+    assert "Get help information" in out.getvalue()
+
+    out = StringIO()
+    np.info("polyval", output=out)
+    assert "Evaluate a polynomial" in out.getvalue()
+
+
 def test_drop_metadata():
     def _compare_dtypes(dt1, dt2):
         return np.can_cast(dt1, dt2, casting='no')
