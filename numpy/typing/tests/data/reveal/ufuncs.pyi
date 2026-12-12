@@ -23,6 +23,15 @@ def test_divmod_reduceat_invalid() -> None:
 def test_matmul_reduceat_invalid() -> None:
     assert_type(np.matmul.reduceat(AR_f8, AR_i8), NoReturn)  # type: ignore[arg-type]
 
+def test_absolute_segmented_reduce_invalid() -> None:
+    assert_type(np.absolute.segmented_reduce(AR_f8, AR_i8, AR_i8), NoReturn)  # type: ignore[arg-type]
+def test_frexp_segmented_reduce_invalid() -> None:
+    assert_type(np.frexp.segmented_reduce(AR_f8, AR_i8, AR_i8), NoReturn)  # type: ignore[arg-type]
+def test_divmod_segmented_reduce_invalid() -> None:
+    assert_type(np.divmod.segmented_reduce(AR_f8, AR_i8, AR_i8), NoReturn)  # type: ignore[arg-type]
+def test_matmul_segmented_reduce_invalid() -> None:
+    assert_type(np.matmul.segmented_reduce(AR_f8, AR_i8, AR_i8), NoReturn)  # type: ignore[arg-type]
+
 def test_absolute_reduce_invalid() -> None:
     assert_type(np.absolute.reduce(AR_f8), NoReturn)  # type: ignore[arg-type]
 def test_frexp_reduce_invalid() -> None:
@@ -4460,6 +4469,10 @@ assert_type(np.add.reduceat(_td_ns_nd, (1,)), npt.NDArray[np.timedelta64[int]])
 assert_type(np.add.reduceat(_obj_nd, (1,)), npt.NDArray[np.object_[int]])
 assert_type(np.add.reduceat(_py_i_1d, (0,), dtype=np.int16), npt.NDArray[np.int16])
 assert_type(np.add.reduceat(_py_i_1d, (0,), dtype="i2"), npt.NDArray[Any])
+
+# segmented_reduce is equivalent to reduceat, except for the extra `stops` and `initial`
+assert_type(np.add.segmented_reduce(_f64_1d, (1,), (2,), initial=0.0), npt.Array1D[np.float64])
+assert_type(np.add.segmented_reduce(_py_i_1d, (1,), (2,), initial=0), npt.NDArray[np.int_])
 
 assert_type(np.add.accumulate(_py_b_1d), npt.NDArray[np.int_])
 assert_type(np.add.accumulate(_py_i_1d), npt.NDArray[np.int_])

@@ -3939,6 +3939,12 @@ def test_reduce_distinct_allocators():
     # the repeated index gives a segment with a single element
     ind = [0, 10, 10, 40]
     assert_array_equal(np.add.reduceat(a, ind), np.add.reduceat(a_obj, ind))
+    # the empty segment takes the (long) initial value
+    starts, stops, init = [0, 10, 10, 40], [10, 10, 40, 50], "initial" * 4
+    assert_array_equal(
+        np.add.segmented_reduce(a, starts, stops, initial=init),
+        np.add.segmented_reduce(a_obj, starts, stops, initial=init),
+    )
 
     # no outer iterator, but the independently-allocated output still has a
     # different descriptor from the input
@@ -3947,6 +3953,9 @@ def test_reduce_distinct_allocators():
     assert_array_equal(acc_out, acc_out_obj)
     np.add.reduceat(a, ind, out=acc_out[:4])
     np.add.reduceat(a_obj, ind, out=acc_out_obj[:4])
+    assert_array_equal(acc_out, acc_out_obj)
+    np.add.segmented_reduce(a, starts, stops, out=acc_out[:4], initial=init)
+    np.add.segmented_reduce(a_obj, starts, stops, out=acc_out_obj[:4], initial=init)
     assert_array_equal(acc_out, acc_out_obj)
 
     # a multidimensional accumulate uses an outer iterator and allocates a
@@ -3959,6 +3968,12 @@ def test_reduce_distinct_allocators():
     assert_array_equal(
         np.add.reduceat(c[:, ::-1], [0, 2, 1], axis=1),
         np.add.reduceat(c_obj[:, ::-1], [0, 2, 1], axis=1),
+    )
+    assert_array_equal(
+        np.add.segmented_reduce(c[:, ::-1], [0, 2, 1], [3, 2, 2], axis=1,
+                                initial=init),
+        np.add.segmented_reduce(c_obj[:, ::-1], [0, 2, 1], [3, 2, 2], axis=1,
+                                initial=init),
     )
 
     # a long initial value exercises the finalized reduction descriptors used
@@ -3977,6 +3992,9 @@ def test_reduce_distinct_allocators():
     # reduceat with out= overlapping the operand
     np.add.reduceat(a, ind, out=a[10:14])
     np.add.reduceat(a_obj, ind, out=a_obj[10:14])
+    assert_array_equal(a, a_obj)
+    np.add.segmented_reduce(a, starts, stops, out=a[10:14], initial=init)
+    np.add.segmented_reduce(a_obj, starts, stops, out=a_obj[10:14], initial=init)
     assert_array_equal(a, a_obj)
 
     # reduce with out= overlapping the operand
@@ -4008,6 +4026,10 @@ def test_accumulate_reduceat_out_na_object(convert):
     out = np.empty(2, dtype=dtype)
     np.maximum.reduceat(a, [0, 3], out=out)
     assert out.tolist() == [max(words[:3]), max(words[3:])]
+
+    out = np.empty(2, dtype=dtype)
+    np.maximum.segmented_reduce(a, [0, 3], [3, 3], out=out, initial="")
+    assert out.tolist() == [max(words[:3]), ""]
 
 
 def test_nditer_distinct_allocators():

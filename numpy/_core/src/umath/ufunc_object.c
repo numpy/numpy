@@ -2452,7 +2452,8 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
  *        dtype passed in by the user, or the special cases (add, multiply).
  *        (Contains borrowed references and may be modified.)
  * @param out_descrs New references to the resolved descriptors (on success).
- * @param method The ufunc method, "reduce", "reduceat", or "accumulate".
+ * @param method The ufunc method, "reduce", "reduceat", "segmented_reduce",
+ *        or "accumulate".
 
  * @returns ufuncimpl The `ArrayMethod` implementation to use. Or NULL if an
  *          error occurred.
@@ -3001,6 +3002,9 @@ PyUFunc_Reduce(PyUFuncObject *ufunc,
 }
 
 
+/* Continues the UFUNC_REDUCE, ... defines of ufuncobject.h (OUTER is 3) */
+#define UFUNC_SEGMENTED_REDUCE 4
+
 /*
  * Both methods start each result by copying an element from the stream.
  *
@@ -3015,8 +3019,12 @@ init_accumulator_context(PyArrayMethod_Context *context,
         PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *out[],
         PyArray_DTypeMeta *signature[], PyArray_Descr *descrs[], int operation)
 {
-    assert(operation == UFUNC_ACCUMULATE || operation == UFUNC_REDUCEAT);
+    assert(operation == UFUNC_ACCUMULATE || operation == UFUNC_REDUCEAT
+            || operation == UFUNC_SEGMENTED_REDUCE);
     char *method = operation == UFUNC_ACCUMULATE ? "accumulate" : "reduceat";
+    if (operation == UFUNC_SEGMENTED_REDUCE) {
+        method = "segmented_reduce";
+    }
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(
             ufunc, arr, out, signature, descrs, NPY_UNSAFE_CASTING, method);
     if (ufuncimpl == NULL) {
@@ -3470,17 +3478,18 @@ fail:
 }
 
 /*
- * Run the reduceat segments once for the operands at `dataptr`, laid out as
- * [out_0 .. out_{nout-1}, arr].  Each segment is seeded with its first
- * element and the rest are folded in with the reduction loop.
+ * Run the segments once for the operands at `dataptr`, laid out as
+ * [out_0 .. out_{nout-1}, arr].  Segment i is [starts[i], stops[i]), or ends
+ * at the next start if `stops` is NULL.  Each is seeded with `initials`, its
+ * first element, or `empty_initials` if empty, and reduced with the loop.
  */
 NPY_FINLINE int
 reduceat_segments_impl(PyArrayMethod_Context *context, int nout,
         PyArrayMethod_StridedLoop *strided_loop, NpyAuxData *auxdata,
-        NPY_cast_info *copy_info, char *const *dataptr,
+        NPY_cast_info *copy_info, NPY_cast_info *seed_info, char *const *dataptr,
         const npy_intp *out_strides, const npy_intp *fixed_strides,
-        const npy_intp *reduceat_ind, npy_intp ind_size,
-        npy_intp red_axis_size)
+        const npy_intp *starts, const npy_intp *stops, npy_intp ind_size,
+        npy_intp red_axis_size, char *const *initials, char *const *empty_initials)
 {
     npy_intp stride = fixed_strides[nout];
     char *dataptr_copy[NPY_MAXARGS];
@@ -3490,17 +3499,42 @@ reduceat_segments_impl(PyArrayMethod_Context *context, int nout,
     }
 
     for (npy_intp i = 0; i < ind_size; i++) {
-        npy_intp start = reduceat_ind[i];
-        npy_intp end = (i == ind_size - 1) ? red_axis_size : reduceat_ind[i + 1];
+        npy_intp start = starts[i];
+        npy_intp end;
+        if (stops != NULL) {
+            end = stops[i];
+        }
+        else {
+            end = (i == ind_size - 1) ? red_axis_size : starts[i + 1];
+        }
         npy_intp count = end - start;
         char *x0 = dataptr[nout] + stride * start;
+        char *const *seeds = initials;
+        if (seeds == NULL && count <= 0) {
+            seeds = empty_initials;
+        }
 
-        /* Copy the first element to start each reduction segment. */
+        /* Copy the initial value or first element to start each segment. */
         for (int j = 0; j < nout; j++) {
             char *out_j = dataptr[j] + out_strides[j] * i;
             dataptr_copy[j] = out_j;
             dataptr_copy[nout + 1 + j] = out_j;
-            if (copy_info[j].func == &_strided_to_strided_copy_references) {
+            if (seeds != NULL) {
+                /* The initial values already have the output dtype */
+                if (seed_info[j].func) {
+                    char *args[2] = {seeds[j], out_j};
+                    const npy_intp one = 1;
+                    npy_intp strides[2] = {0, 0};
+                    if (seed_info[j].func(&seed_info[j].context, args,
+                            &one, strides, seed_info[j].auxdata) < 0) {
+                        return -1;
+                    }
+                }
+                else {
+                    memmove(out_j, seeds[j], (size_t)elsizes[j]);
+                }
+            }
+            else if (copy_info[j].func == &_strided_to_strided_copy_references) {
                 Py_XSETREF(*(PyObject **)out_j, Py_XNewRef(*(PyObject **)x0));
             }
             else if (copy_info[j].func) {
@@ -3517,11 +3551,13 @@ reduceat_segments_impl(PyArrayMethod_Context *context, int nout,
             }
         }
         dataptr_copy[nout] = x0;
+        /* Seeding with the first element uses it up */
+        npy_intp used = (seeds == NULL);
 
-        if (count > 1) {
+        if (count > used) {
             /* Inner loop like REDUCE */
-            --count;
-            dataptr_copy[nout] += stride;
+            count -= used;
+            dataptr_copy[nout] += stride * used;
             NPY_UF_DBG_PRINT1("iterator loop count %d\n", (int)count);
             int res = strided_loop(context,
                     dataptr_copy, &count, fixed_strides, auxdata);
@@ -3536,25 +3572,58 @@ reduceat_segments_impl(PyArrayMethod_Context *context, int nout,
 static int
 reduceat_segments(PyArrayMethod_Context *context,
         PyArrayMethod_StridedLoop *strided_loop, NpyAuxData *auxdata,
-        NPY_cast_info *copy_info, char *const *dataptr,
+        NPY_cast_info *copy_info, NPY_cast_info *seed_info, char *const *dataptr,
         const npy_intp *out_strides, const npy_intp *fixed_strides,
-        const npy_intp *reduceat_ind, npy_intp ind_size,
-        npy_intp red_axis_size)
+        const npy_intp *starts, const npy_intp *stops, npy_intp ind_size,
+        npy_intp red_axis_size, char *const *initials, char *const *empty_initials)
 {
+    /* Literal NULLs let the compiler drop the segmented_reduce paths */
+    if (stops == NULL) {
+        if (context->method->nout == 1) {
+            return reduceat_segments_impl(context, 1, strided_loop, auxdata,
+                    copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                    starts, NULL, ind_size, red_axis_size, NULL, NULL);
+        }
+        if (context->method->nout == 2) {
+            return reduceat_segments_impl(context, 2, strided_loop, auxdata,
+                    copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                    starts, NULL, ind_size, red_axis_size, NULL, NULL);
+        }
+        return reduceat_segments_impl(context, context->method->nout,
+                strided_loop, auxdata, copy_info, seed_info, dataptr, out_strides,
+                fixed_strides, starts, NULL, ind_size, red_axis_size, NULL, NULL);
+    }
     /* A literal nout lets the compiler specialize one and two outputs */
     if (context->method->nout == 1) {
         return reduceat_segments_impl(context, 1, strided_loop, auxdata,
-                copy_info, dataptr, out_strides, fixed_strides,
-                reduceat_ind, ind_size, red_axis_size);
+                copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                starts, stops, ind_size, red_axis_size, initials, empty_initials);
     }
     if (context->method->nout == 2) {
         return reduceat_segments_impl(context, 2, strided_loop, auxdata,
-                copy_info, dataptr, out_strides, fixed_strides,
-                reduceat_ind, ind_size, red_axis_size);
+                copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                starts, stops, ind_size, red_axis_size, initials, empty_initials);
     }
     return reduceat_segments_impl(context, context->method->nout,
-            strided_loop, auxdata, copy_info, dataptr, out_strides,
-            fixed_strides, reduceat_ind, ind_size, red_axis_size);
+            strided_loop, auxdata, copy_info, seed_info, dataptr, out_strides,
+            fixed_strides, starts, stops, ind_size, red_axis_size,
+            initials, empty_initials);
+}
+
+/* Clip segment offsets in-place like slice bounds (negative ones wrap) */
+static inline void
+clip_segment_offsets(npy_intp *offsets, npy_intp n, npy_intp axis_size)
+{
+    for (npy_intp i = 0; i < n; ++i) {
+        npy_intp offset = offsets[i];
+        if (offset < 0) {
+            offset += axis_size;
+            offsets[i] = offset < 0 ? 0 : offset;
+        }
+        else if (offset > axis_size) {
+            offsets[i] = axis_size;
+        }
+    }
 }
 
 /*
@@ -3576,15 +3645,20 @@ reduceat_segments(PyArrayMethod_Context *context,
  *
  * output shape is based on the size of indices
  *
+ * `starts` holds the indices and `stops` is NULL for reduceat.  With `stops`,
+ * this is segmented_reduce, which computes op.reduce(array[starts[i]:stops[i]])
+ * with clipped offsets and gives `initial` (or the identity) for empty
+ * segments.
+ *
  * TODO: Reduceat duplicates too much code from accumulate!
  */
 static PyObject *
-PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
-                 PyArrayObject *out_arrays[], int axis,
-                 PyArray_DTypeMeta *signature[])
+reduceat_impl(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *starts,
+              PyArrayObject *stops, PyArrayObject *out_arrays[], int axis,
+              PyArray_DTypeMeta *signature[], PyObject *initial)
 {
     int nout = ufunc->nout;
-    /* Operands are [out_0 .. out_{nout-1}, arr, ind] (nout + 2 total). */
+    /* Operands are [out_0 .. out_{nout-1}, arr, starts] (nout + 2 total). */
     PyArrayObject *op[NPY_MAXARGS];
     int op_axes_arrays[NPY_MAXARGS][NPY_MAXDIMS];
     int *op_axes[NPY_MAXARGS];
@@ -3615,33 +3689,50 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
 
     /* One first-element copy (stream -> out_i) per output. */
     NPY_cast_info copy_info[NPY_MAXARGS];
+    /* One initial value copy (out_i -> out_i) per output. */
+    NPY_cast_info seed_info[NPY_MAXARGS];
+    /* Buffers for the initial values of all or only of the empty segments */
+    char *initial_buf[NPY_MAXARGS], *empty_buf[NPY_MAXARGS];
+    /* Values that start every segment, and the results of empty ones */
+    char **segment_initials = NULL, **empty_initials = NULL;
     for (int i = 0; i < nout; i++) {
         NPY_cast_info_init(&copy_info[i]);
+        NPY_cast_info_init(&seed_info[i]);
+        initial_buf[i] = NULL;
+        empty_buf[i] = NULL;
     }
 
-    /* The reduceat indices - ind must be validated outside this call */
-    npy_intp *reduceat_ind;
+    /* The segment offsets, segmented_reduce passes copies clipped below */
+    npy_intp *start_offsets, *stop_offsets = NULL;
     npy_intp i, ind_size, red_axis_size;
 
     const char *ufunc_name = ufunc_get_name_cstr(ufunc);
-    const char *opname = "reduceat";
+    const char *opname = (stops == NULL) ? "reduceat" : "segmented_reduce";
 
     /* These parameters come from a TLS global */
     int buffersize = 0, errormask = 0;
 
     NPY_BEGIN_THREADS_DEF;
 
-    reduceat_ind = (npy_intp *)PyArray_DATA(ind);
-    ind_size = PyArray_DIM(ind, 0);
+    start_offsets = (npy_intp *)PyArray_DATA(starts);
+    ind_size = PyArray_DIM(starts, 0);
     red_axis_size = PyArray_DIM(arr, axis);
 
-    /* Check for out-of-bounds values in indices array */
-    for (i = 0; i < ind_size; ++i) {
-        if (reduceat_ind[i] < 0 || reduceat_ind[i] >= red_axis_size) {
-            PyErr_Format(PyExc_IndexError,
-                "index %" NPY_INTP_FMT " out-of-bounds in %s.%s [0, %" NPY_INTP_FMT ")",
-                reduceat_ind[i], ufunc_name, opname, red_axis_size);
-            return NULL;
+    if (stops != NULL) {
+        /* Out-of-bounds offsets are not an error, they are clipped in-place */
+        stop_offsets = (npy_intp *)PyArray_DATA(stops);
+        clip_segment_offsets(start_offsets, ind_size, red_axis_size);
+        clip_segment_offsets(stop_offsets, ind_size, red_axis_size);
+    }
+    else {
+        /* Check for out-of-bounds values in indices array */
+        for (i = 0; i < ind_size; ++i) {
+            if (start_offsets[i] < 0 || start_offsets[i] >= red_axis_size) {
+                PyErr_Format(PyExc_IndexError,
+                    "index %" NPY_INTP_FMT " out-of-bounds in %s.%s [0, %" NPY_INTP_FMT ")",
+                    start_offsets[i], ufunc_name, opname, red_axis_size);
+                return NULL;
+            }
         }
     }
 
@@ -3666,7 +3757,8 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
     PyArray_Descr *descrs[NPY_MAXARGS];
     PyArrayMethod_Context context;
     if (init_accumulator_context(&context, ufunc, arr, out,
-            signature, descrs, UFUNC_REDUCEAT) < 0) {
+            signature, descrs,
+            (stops == NULL) ? UFUNC_REDUCEAT : UFUNC_SEGMENTED_REDUCE) < 0) {
         multi_XDECREF((PyObject *const *)out, nout);
         return NULL;
     }
@@ -3701,14 +3793,14 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
     npy_intp itershape[NPY_MAXDIMS];
     /* Set up the op_axes for the outer loop */
     for (idim = 0; idim < ndim; ++idim) {
-        /* Use the i-th iteration dimension to match up ind */
+        /* Use the i-th iteration dimension to match up starts */
         if (idim == axis) {
             itershape[idim] = ind_size;
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = axis;    /* out_i */
             }
             op_axes_arrays[nout][idim] = -1;       /* arr */
-            op_axes_arrays[nout + 1][idim] = 0;    /* ind */
+            op_axes_arrays[nout + 1][idim] = 0;    /* starts */
         }
         else {
             itershape[idim] = PyArray_DIM(arr, idim);
@@ -3716,7 +3808,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
                 op_axes_arrays[i][idim] = idim;    /* out_i */
             }
             op_axes_arrays[nout][idim] = idim;     /* arr */
-            op_axes_arrays[nout + 1][idim] = -1;   /* ind */
+            op_axes_arrays[nout + 1][idim] = -1;   /* starts */
         }
     }
 
@@ -3724,7 +3816,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         op[i] = out[i];
     }
     op[nout] = arr;
-    op[nout + 1] = ind;
+    op[nout + 1] = starts;
 
     npy_bool any_out = NPY_FALSE;
     for (int i = 0; i < nout; i++) {
@@ -3744,7 +3836,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
             op_dtypes[i] = descrs[i];        /* out_i (== acc_i) */
         }
         op_dtypes[nout] = descrs[nout];      /* stream (the copied input) */
-        op_dtypes[nout + 1] = NULL;          /* ind keeps its own dtype */
+        op_dtypes[nout + 1] = NULL;          /* starts keeps its own dtype */
 
         npy_uint32 iter_flags = NPY_ITER_ZEROSIZE_OK|
                                 NPY_ITER_REFS_OK|
@@ -3837,6 +3929,18 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
             &strided_loop, &auxdata, copy_info, &flags) < 0) {
         goto fail;
     }
+    /* Segments seeded with an initial value copy it within the output dtype */
+    for (int i = 0; i < nout && stops != NULL; i++) {
+        PyArray_Descr *dst = loop_descrs[nout + 1 + i];
+        if (PyDataType_REFCHK(dst)) {
+            NPY_ARRAYMETHOD_FLAGS seed_flags;
+            if (PyArray_GetDTypeTransferFunction(
+                    1, 0, 0, dst, dst, 0, &seed_info[i], &seed_flags) == NPY_FAIL) {
+                goto fail;
+            }
+            flags = PyArrayMethod_COMBINED_FLAGS(flags, seed_flags);
+        }
+    }
     if (iter != NULL) {
         flags = PyArrayMethod_COMBINED_FLAGS(flags, NpyIter_GetTransferFlags(iter));
     }
@@ -3847,11 +3951,61 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         npy_clear_floatstatus_barrier((char*)&iter);
     }
 
+    /* Get the initial values if any, `initial` is None for reduceat */
+    if ((initial == NULL && context.method->get_reduction_initial == NULL
+                && context.method->get_multi_reduction_initials == NULL)
+            || initial == Py_None) {
+        /* There is no initial value, or initial value was explicitly unset */
+    }
+    else if (initial != NULL) {
+        if (reduction_alloc_initial(initial, nout, loop_descrs, initial_buf) < 0) {
+            goto fail;
+        }
+        segment_initials = empty_initials = initial_buf;
+    }
+    else {
+        /* As for reduce, empty reductions may get a different initial value */
+        if (reduction_alloc_initial(NULL, nout, loop_descrs, initial_buf) < 0
+                || reduction_alloc_initial(NULL, nout, loop_descrs, empty_buf) < 0) {
+            goto fail;
+        }
+        int has_initial = reduction_get_initial(&context,
+                /* reduction_is_empty */ NPY_FALSE, (void **)initial_buf);
+        if (has_initial < 0) {
+            goto fail;
+        }
+        if (has_initial) {
+            segment_initials = initial_buf;
+        }
+        has_initial = reduction_get_initial(&context,
+                /* reduction_is_empty */ NPY_TRUE, (void **)empty_buf);
+        if (has_initial < 0) {
+            goto fail;
+        }
+        if (has_initial) {
+            empty_initials = empty_buf;
+        }
+    }
+
     /*
      * If the output has zero elements, return now.
      */
     if (PyArray_SIZE(op[0]) == 0) {
         goto finish;
+    }
+
+    if (stops != NULL && empty_initials == NULL) {
+        /* Check now, as the loops below may run without holding the GIL */
+        for (i = 0; i < ind_size; ++i) {
+            if (stop_offsets[i] <= start_offsets[i]) {
+                PyErr_Format(PyExc_ValueError,
+                        "zero-size segment in reduction operation '%s' %s, so "
+                        "to allow empty segments one has to specify 'initial'",
+                        ufunc_name, (initial == Py_None) ? "with initial=None"
+                                    : "which does not have an identity");
+                goto fail;
+            }
+        }
     }
 
     npy_intp out_strides[NPY_MAXARGS];
@@ -3874,8 +4028,9 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
 
         do {
             res = reduceat_segments(&context, strided_loop, auxdata,
-                    copy_info, dataptr, out_strides, fixed_strides,
-                    reduceat_ind, ind_size, red_axis_size);
+                    copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                    start_offsets, stop_offsets, ind_size, red_axis_size,
+                    segment_initials, empty_initials);
         } while (res == 0 && iternext(iter));
 
         NPY_END_THREADS;
@@ -3893,8 +4048,9 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         }
 
         res = reduceat_segments(&context, strided_loop, auxdata,
-                copy_info, dataptr, out_strides, fixed_strides,
-                reduceat_ind, ind_size, red_axis_size);
+                copy_info, seed_info, dataptr, out_strides, fixed_strides,
+                start_offsets, stop_offsets, ind_size, red_axis_size,
+                segment_initials, empty_initials);
 
         NPY_END_THREADS;
     }
@@ -3903,7 +4059,10 @@ finish:
     NPY_AUXDATA_FREE(auxdata);
     for (int i = 0; i < nout; i++) {
         NPY_cast_info_xfree(&copy_info[i]);
+        NPY_cast_info_xfree(&seed_info[i]);
     }
+    reduction_free_initial(nout, loop_descrs, initial_buf);
+    reduction_free_initial(nout, loop_descrs, empty_buf);
     multi_DECREF((PyObject *const *)descrs, 2 * nout + 1);
 
     if (!NpyIter_Deallocate(iter)) {
@@ -3912,7 +4071,7 @@ finish:
 
     if (res == 0 && !(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
         /* NOTE: We could check float errors even when `res < 0` */
-        res = _check_ufunc_fperr(errormask, "reduceat");
+        res = _check_ufunc_fperr(errormask, opname);
     }
 
     if (res < 0) {
@@ -3925,6 +4084,26 @@ finish:
 fail:
     res = -1;
     goto finish;
+}
+
+/* ufunc.reduceat, see `reduceat_impl` */
+static PyObject *
+PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
+                 PyArrayObject *out_arrays[], int axis,
+                 PyArray_DTypeMeta *signature[])
+{
+    return reduceat_impl(ufunc, arr, ind, NULL, out_arrays, axis, signature, Py_None);
+}
+
+/* ufunc.segmented_reduce, see `reduceat_impl` */
+static PyObject *
+PyUFunc_SegmentedReduce(PyUFuncObject *ufunc, PyArrayObject *arr,
+                        PyArrayObject *starts, PyArrayObject *stops,
+                        PyArrayObject *out_arrays[], int axis,
+                        PyArray_DTypeMeta *signature[], PyObject *initial)
+{
+    return reduceat_impl(ufunc, arr, starts, stops, out_arrays, axis,
+                         signature, initial);
 }
 
 
@@ -4060,7 +4239,7 @@ _parse_axis(PyObject *axes_obj, int ndim, int *axes)
 static PyArray_DTypeMeta * _get_dtype(PyObject *dtype_obj);
 
 /*
- * This code handles reduce, reduceat, and accumulate
+ * This code handles reduce, reduceat, segmented_reduce, and accumulate
  * (accumulate and reduce are special cases of the more general reduceat
  * but they are handled separately for speed)
  */
@@ -4071,7 +4250,7 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
     int ndim;
     int axes[NPY_MAXDIMS];
 
-    PyObject *ufunc_input[2] = {NULL, NULL};
+    PyObject *ufunc_input[3] = {NULL, NULL, NULL};
     PyObject *ufunc_output_storage[NPY_MAXARGS];
     PyObject **ufunc_output = NULL;
     int nin_args = 0, nout_args = 0;
@@ -4080,6 +4259,7 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
     PyObject *op = NULL;
     PyObject *ret = NULL;
     PyArrayObject *indices = NULL;
+    PyArrayObject *starts = NULL, *stops = NULL;
     PyArray_DTypeMeta *signature[NPY_MAXARGS] = {NULL};
     PyArrayObject *out[NPY_MAXARGS] = {NULL};
     int keepdims = 0;
@@ -4088,7 +4268,8 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
     npy_bool out_is_passed_by_position;
 
 
-    static char *_reduce_type[] = {"reduce", "accumulate", "reduceat", NULL};
+    static char *_reduce_type[] = {"reduce", "accumulate", "reduceat",
+                                   "outer", "segmented_reduce", NULL};
 
     if (ufunc == NULL) {
         PyErr_SetString(PyExc_ValueError, "function not supported");
@@ -4120,6 +4301,7 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
      * certain parameters.
      */
     PyObject *otype_obj = NULL, *out_obj = NULL, *indices_obj = NULL;
+    PyObject *starts_obj = NULL, *stops_obj = NULL;
     PyObject *keepdims_obj = NULL, *wheremask_obj = NULL;
     npy_bool return_scalar = NPY_TRUE;  /* scalar return is disabled for out=... */
     if (operation == UFUNC_REDUCEAT) {
@@ -4138,6 +4320,26 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
         ufunc_input[1] = Py_NewRef(indices_obj);
         nin_args = 2;
         out_is_passed_by_position = len_args >= 5;
+    }
+    else if (operation == UFUNC_SEGMENTED_REDUCE) {
+        NPY_PREPARE_ARGPARSER;
+
+        if (npy_parse_arguments("segmented_reduce", args, len_args, kwnames,
+                {"array", NULL, &op},
+                {"starts", NULL, &starts_obj},
+                {"stops", NULL, &stops_obj},
+                {"|axis", NULL, &axes_obj},
+                {"|dtype", NULL, &otype_obj},
+                {"|out", NULL, &out_obj},
+                {"|initial", &_not_NoValue, &initial}) < 0) {
+            goto fail;
+        }
+        /* Prepare inputs for PyUfunc_CheckOverride */
+        ufunc_input[0] = Py_NewRef(op);
+        ufunc_input[1] = Py_NewRef(starts_obj);
+        ufunc_input[2] = Py_NewRef(stops_obj);
+        nin_args = 3;
+        out_is_passed_by_position = len_args >= 6;
     }
     else if (operation == UFUNC_ACCUMULATE) {
         NPY_PREPARE_ARGPARSER;
@@ -4227,6 +4429,30 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
             goto fail;
         }
     }
+    if (starts_obj) {
+        PyArray_Descr *indtype = PyArray_DescrFromType(NPY_INTP);
+
+        /* Copies to clip in-place, each PyArray_FromAny steals a reference */
+        Py_INCREF(indtype);
+        starts = (PyArrayObject *)PyArray_FromAny(starts_obj, indtype, 1, 1,
+                NPY_ARRAY_CARRAY | NPY_ARRAY_ENSURECOPY, NULL);
+        if (starts == NULL) {
+            Py_DECREF(indtype);
+            goto fail;
+        }
+        stops = (PyArrayObject *)PyArray_FromAny(stops_obj, indtype, 1, 1,
+                NPY_ARRAY_CARRAY | NPY_ARRAY_ENSURECOPY, NULL);
+        if (stops == NULL) {
+            goto fail;
+        }
+        if (PyArray_DIM(stops, 0) != PyArray_DIM(starts, 0)) {
+            PyErr_Format(PyExc_ValueError,
+                    "'starts' and 'stops' must have the same length, got "
+                    "%" NPY_INTP_FMT " and %" NPY_INTP_FMT,
+                    PyArray_DIM(starts, 0), PyArray_DIM(stops, 0));
+            goto fail;
+        }
+    }
     if (otype_obj && otype_obj != Py_None) {
         /* Use `_get_dtype` because `dtype` is a DType and not the instance */
         signature[0] = _get_dtype(otype_obj);
@@ -4302,6 +4528,22 @@ PyUFunc_GenericReduction(PyUFuncObject *ufunc,
         ret = PyUFunc_Reduceat(ufunc,
                 mp, indices, out, axes[0], signature);
         Py_SETREF(indices, NULL);
+        break;
+    case UFUNC_SEGMENTED_REDUCE:
+        if (ndim == 0) {
+            PyErr_SetString(PyExc_TypeError,
+                        "cannot segmented_reduce on a scalar");
+            goto fail;
+        }
+        if (naxes != 1) {
+            PyErr_SetString(PyExc_ValueError,
+                        "segmented_reduce does not allow multiple axes");
+            goto fail;
+        }
+        ret = PyUFunc_SegmentedReduce(ufunc,
+                mp, starts, stops, out, axes[0], signature, initial);
+        Py_SETREF(starts, NULL);
+        Py_SETREF(stops, NULL);
         break;
     }
     if (ret == NULL) {
@@ -4379,6 +4621,8 @@ fail:
     Py_XDECREF(mp);
     Py_XDECREF(wheremask);
     Py_XDECREF(indices);
+    Py_XDECREF(starts);
+    Py_XDECREF(stops);
     multi_XDECREF(ufunc_input, nin_args);
     multi_XDECREF(ufunc_output, nout_args);
     return NULL;
@@ -6318,6 +6562,14 @@ ufunc_reduceat(PyUFuncObject *ufunc,
             ufunc, args, len_args, kwnames, UFUNC_REDUCEAT);
 }
 
+static PyObject *
+ufunc_segmented_reduce(PyUFuncObject *ufunc,
+        PyObject *const *args, Py_ssize_t len_args, PyObject *kwnames)
+{
+    return PyUFunc_GenericReduction(
+            ufunc, args, len_args, kwnames, UFUNC_SEGMENTED_REDUCE);
+}
+
 /* Helper for ufunc_at, below */
 static inline PyArrayObject *
 new_array_op(PyArrayObject *op_array, char *data)
@@ -7347,6 +7599,9 @@ static struct PyMethodDef ufunc_methods[] = {
         METH_FASTCALL | METH_KEYWORDS, NULL },
     {"reduceat",
         (PyCFunction)ufunc_reduceat,
+        METH_FASTCALL | METH_KEYWORDS, NULL },
+    {"segmented_reduce",
+        (PyCFunction)ufunc_segmented_reduce,
         METH_FASTCALL | METH_KEYWORDS, NULL },
     {"outer",
         (PyCFunction)ufunc_outer,
