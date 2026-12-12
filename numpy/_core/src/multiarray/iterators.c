@@ -787,7 +787,7 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     int index_type;
     int index_num = -1;
     int ndim, fancy_ndim;
-    npy_intp start, stop, step, n_steps;
+    npy_intp start, stop, step, n_steps = 0;
     npy_index_info indices[NPY_MAXDIMS * 2 + 1];
 
     PyArray_Descr *dtype = PyArray_DESCR(self->ao);
@@ -861,13 +861,31 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     Py_INCREF(dtype);
     arrval = (PyArrayObject *)PyArray_FromAny(val, dtype, 0, 0,
                                               NPY_ARRAY_FORCECAST, NULL);
-    if (arrval != NULL &&
-            solve_may_share_memory(self->ao, arrval, 1) != 0) {
-        Py_SETREF(arrval, (PyArrayObject *)PyArray_NewCopy(arrval,
-                NPY_ANYORDER));
-    }
     if (arrval == NULL) {
         goto finish;
+    }
+
+    /* Check for an empty slice before copying an overlapping source.
+     * Leave empty or unsupported sources to the iterator checks below. */
+    if (index_type == HAS_SLICE &&
+            PyArray_NDIM(arrval) <= NPY_MAXDIMS_LEGACY_ITERS &&
+            PyArray_SIZE(arrval) != 0) {
+        if (PySlice_GetIndicesEx(indices[0].object, self->size,
+                                 &start, &stop, &step, &n_steps) < 0) {
+            goto finish;
+        }
+        if (n_steps == 0) {
+            ret = 0;
+            goto finish;
+        }
+    }
+
+    if (solve_may_share_memory(self->ao, arrval, 1) != 0) {
+        Py_SETREF(arrval, (PyArrayObject *)PyArray_NewCopy(arrval,
+                NPY_ANYORDER));
+        if (arrval == NULL) {
+            goto finish;
+        }
     }
     val_it = (PyArrayIterObject *)PyArray_IterNew((PyObject *)arrval);
     if (val_it == NULL) {
@@ -890,12 +908,6 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     }
 
     if (index_type == HAS_SLICE) {
-        if (PySlice_GetIndicesEx(indices[0].object,
-                                 self->size,
-                                 &start, &stop, &step, &n_steps) < 0) {
-            goto finish;
-        }
-
         PyArray_ITER_GOTO1D(self, start);
         npy_intp transfer_strides[2] = {dtype_size, dtype_size};
         while (n_steps--) {

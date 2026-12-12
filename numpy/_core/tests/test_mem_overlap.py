@@ -100,6 +100,15 @@ def test_overlapping_flat_assignment(use_setter):
     assert_array_equal(x, expected)
 
 
+def test_empty_flat_slice_does_not_copy_source():
+    class NoCopy(np.ndarray):
+        def __array_finalize__(self, obj):
+            assert not self.flags.owndata
+
+    a = np.arange(5).view(NoCopy)
+    a.flat[:0] = a
+
+
 def test_copyto_overlapping_where_mask():
     a = np.array([True, False, False, True, False])
     s = a[::2]
