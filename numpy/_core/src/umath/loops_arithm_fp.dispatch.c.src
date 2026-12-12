@@ -67,6 +67,15 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_@kind@)
     #endif
         return;
     }
+    // accumulate
+    if (ssrc0 == sdst && ssrc0 != 0 && src0 + ssrc0 == dst) {
+        @type@ acc = *((@type@*)src0);
+        for (; len > 0; --len, src1 += ssrc1, dst += sdst) {
+            acc @OP@= *(@type@ *)src1;
+            *((@type@*)dst) = acc;
+        }
+        return;
+    }
 #if @is_div@ && defined(NPY_HAVE_NEON) && !NPY_SIMD_F64
     /**
      * The SIMD branch is disabled on armhf(armv7) due to the absence of native SIMD
