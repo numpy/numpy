@@ -59,6 +59,22 @@ StoreU(const Vec<TLane> &a, TLane *ptr)
     hn::StoreU(a, _Tag<TLane>(), ptr);
 }
 
+/// Loads the first n lanes from memory and zeroes the remaining lanes.
+template <typename TLane>
+HWY_API Vec<TLane>
+LoadN(const TLane *ptr, size_t n)
+{
+    return hn::LoadN(_Tag<TLane>(), ptr, n);
+}
+
+/// Stores the first n lanes of a vector to memory.
+template <typename TLane>
+HWY_API void
+StoreN(const Vec<TLane> &a, TLane *ptr, size_t n)
+{
+    hn::StoreN(a, _Tag<TLane>(), ptr, n);
+}
+
 /// Returns the number of vector lanes based on the lane type.
 template <typename TLane>
 HWY_API HWY_LANES_CONSTEXPR size_t
