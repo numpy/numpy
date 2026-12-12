@@ -1045,6 +1045,26 @@ rational2_setitem(
     return npyrational_setitem(item, data, NULL);
 }
 
+static int rational2_recognize_descr(PyObject *obj)
+{
+    if (PyUnicode_Check(obj)){
+        if (PyUnicode_CompareWithASCIIString(obj, "rational2") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+
+static PyArray_Descr *
+rational2_parse_string(PyObject *obj)
+{
+    if (rational2_recognize_descr(obj)) {
+        return (PyArray_Descr *)PyObject_CallNoArgs((PyObject *)NPY_Rational2DType);
+    }
+    return NULL;
+}
+
 #define DEFINE_CAST(From,To,statement) \
     static void \
     npycast_##From##_##To(void* from_, void* to_, npy_intp n, \
@@ -1444,6 +1464,8 @@ _rational_tests_exec(PyObject *m)
             {NPY_DT_common_dtype, rational2_common_dtype},
             {NPY_DT_getitem, rational2_getitem},
             {NPY_DT_setitem, rational2_setitem},
+            {NPY_DT_recognize_descr, rational2_recognize_descr},
+            {NPY_DT_parse_string, rational2_parse_string},
             {0, NULL},
         };
 
