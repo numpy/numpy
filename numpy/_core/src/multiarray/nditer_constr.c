@@ -2005,6 +2005,11 @@ operand_different_than_broadcast: {
  *
  * In theory, the reduction could also span multiple axes if other operands
  * are buffered.  We do not try to discover this.
+ *
+ * TODO: A buffer holds a 1-D run of the iteration.  Gufuncs, accumulate,
+ *       reduceat and the outputs of reductions need more than that at once,
+ *       so they copy a whole operand when it needs a cast (NPY_ITER_COPY,
+ *       NPY_ITER_UPDATEIFCOPY).  Buffering N-D tiles would avoid the copies.
  */
 static int
 npyiter_find_buffering_setup(NpyIter *iter, npy_intp buffersize)
@@ -3283,10 +3288,17 @@ npyiter_allocate_arrays(NpyIter *iter,
          * Make a temporary copy if,
          * 1. If casting is required and permitted, or,
          * 2. If force-copy is requested
+         *
+         * A buffered accumulator is only copied if the cast back to the
+         * operand is not safe.
          */
         else if (((op_itflags[iop] & NPY_OP_ITFLAG_CAST) &&
                         (op_flags[iop] &
-                        (NPY_ITER_COPY|NPY_ITER_UPDATEIFCOPY))) ||
+                        (NPY_ITER_COPY|NPY_ITER_UPDATEIFCOPY)) &&
+                        !((op_flags[iop] & NPY_ITER_ACCUMULATOR) &&
+                          (itflags & NPY_ITFLAG_BUFFER) &&
+                          PyArray_CanCastTypeTo(op_dtype[iop], PyArray_DESCR(op[iop]),
+                                                NPY_SAFE_CASTING))) ||
                  (op_itflags[iop] & NPY_OP_ITFLAG_FORCECOPY)) {
             PyArrayObject *temp;
             int ondim = PyArray_NDIM(op[iop]);
@@ -3307,7 +3319,8 @@ npyiter_allocate_arrays(NpyIter *iter,
              * TODO: It might be possible to do a view into
              *       op[iop]'s mask instead here.
              */
-            if (op_itflags[iop] & NPY_OP_ITFLAG_READ) {
+            if ((op_itflags[iop] & NPY_OP_ITFLAG_READ) &&
+                    !(op_flags[iop] & NPY_ITER_ACCUMULATOR)) {
                 if (PyArray_CopyInto(temp, op[iop]) != 0) {
                     Py_DECREF(temp);
                     return 0;

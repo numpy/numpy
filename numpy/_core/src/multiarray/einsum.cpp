@@ -1101,6 +1101,8 @@ PyArray_EinsteinSum(char *subscripts, npy_intp nop,
                         NPY_ITER_ALIGNED;
     }
     op_flags[nop] = NPY_ITER_READWRITE|
+                    NPY_ITER_UPDATEIFCOPY|
+                    NPY_ITER_ACCUMULATOR|
                     NPY_ITER_NBO|
                     NPY_ITER_ALIGNED|
                     NPY_ITER_ALLOCATE;
