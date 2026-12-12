@@ -3,6 +3,8 @@
 """
 from functools import reduce
 
+import pytest
+
 import numpy as np
 import numpy.polynomial.chebyshev as cheb
 from numpy.polynomial.polynomial import polyval
@@ -100,6 +102,11 @@ class TestArithmetic:
                 assert_equal(trim(res), trim(tgt), err_msg=msg)
 
     def test_chebdiv(self):
+        # check zero division
+        with pytest.raises(ZeroDivisionError,
+                           match="division by the zero polynomial"):
+            cheb.chebdiv([1], [0])
+
         for i in range(5):
             for j in range(5):
                 msg = f"At i={i}, j={j}"
