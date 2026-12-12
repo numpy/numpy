@@ -1411,7 +1411,8 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
     is writeable. For example, ``np.einsum('ijk...->kji...', a)`` will now
     have the same effect as :py:func:`np.swapaxes(a, 0, 2) <numpy.swapaxes>`
     and ``np.einsum('ii->i', a)`` will return a writeable view of the diagonal
-    of a 2D array.
+    of a 2D array. Assigning to a slice of this view changes the corresponding
+    entries in the original array.
 
     Added the ``optimize`` argument which will optimize the contraction order
     of an einsum expression. For a contraction with three or more operands
@@ -1450,6 +1451,26 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
     array([ 0,  6, 12, 18, 24])
     >>> np.diag(a)
     array([ 0,  6, 12, 18, 24])
+
+    Assign through the diagonal view to update the original matrix:
+
+    >>> matrix = np.zeros((2, 2), dtype=int)
+    >>> diagonal = np.einsum('ii->i', matrix)
+    >>> diagonal[:] = [1, 2]
+    >>> matrix
+    array([[1, 0],
+           [0, 2]])
+
+    To build a diagonal matrix from each row of an array, multiply the rows
+    by an identity matrix. The ellipsis preserves the batch dimensions:
+
+    >>> rows = np.array([[1, 2], [3, 4]])
+    >>> np.einsum('...i,ij->...ij', rows, np.eye(2, dtype=int))
+    array([[[1, 0],
+            [0, 2]],
+    <BLANKLINE>
+           [[3, 0],
+            [0, 4]]])
 
     Sum over an axis (requires explicit form):
 
@@ -1556,15 +1577,6 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
            [4664., 5018.],
            [4796., 5162.],
            [4928., 5306.]])
-
-    Writeable returned arrays (since version 1.10.0):
-
-    >>> a = np.zeros((3, 3))
-    >>> np.einsum('ii->i', a)[:] = 1
-    >>> a
-    array([[1., 0., 0.],
-           [0., 1., 0.],
-           [0., 0., 1.]])
 
     Example of ellipsis use:
 
