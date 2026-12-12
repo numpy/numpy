@@ -2315,11 +2315,12 @@ gentype_astype(PyObject *self,
         return NULL;
     }
 
-    int equiv = (to != NULL) && PyArray_EquivTypes(from, to);
+    int equiv = PyArray_EquivTypes(from, to);
     Py_DECREF(from);
     if(equiv){
-        // Return self for immutables regardless of copy
-        if ((forcecopy == 0) | (! PyArray_IsScalar(self, Void))){
+        // Return self if copy=False, or if already exactly the requested type
+        if ((forcecopy == 0) || (!PyArray_IsScalar(self, Void) &&
+                                 Py_TYPE(self) == to->typeobj)) {
             Py_DECREF(to);
             Py_DECREF(temp);
             return Py_NewRef(self);
@@ -3077,7 +3078,7 @@ static PyMethodDef numbertype_methods[] = {
 };
 
 /**begin repeat
- * #name = boolean,datetime#
+ * #name = boolean,datetime,timedelta#
  */
 static PyMethodDef @name@type_methods[] = {
     /* for typing */
@@ -3146,17 +3147,13 @@ static PyMethodDef @name@type_methods[] = {
 };
 /**end repeat**/
 
-/**begin repeat
- * #name = timedelta, cdouble#
- */
-static PyMethodDef @name@type_methods[] = {
+static PyMethodDef cdoubletype_methods[] = {
     /* for typing */
     {"__class_getitem__",
         (PyCFunction)numbertype_class_getitem,
         METH_CLASS | METH_O, NULL},
     {NULL, NULL, 0, NULL}
 };
-/**end repeat**/
 
 /**begin repeat
  * #name = byte, ubyte, short, ushort, int, uint,

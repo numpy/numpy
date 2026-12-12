@@ -55,21 +55,23 @@ Usage:
 ```toml
 [dependencies]
 python.git = "https://github.com/python/cpython"
-python.subdirectory = "Tools/pixi-packages/asan"
+python.subdirectory = "Tools/pixi-packages"
+python.flags = ["asan"]
 numpy.git = "https://github.com/numpy/numpy"
 numpy.subdirectory = "pixi-packages/asan"
 ```
 
-### `tsan-freethreading`
+### `tsan_freethreading`
 Freethreading TSan-instrumented build with `-Db_sanitize=thread`.
 
 Usage:
 ```toml
 [dependencies]
 python.git = "https://github.com/python/cpython"
-python.subdirectory = "Tools/pixi-packages/tsan-freethreading"
+python.subdirectory = "Tools/pixi-packages"
+python.flags = ["tsan_freethreading"]
 numpy.git = "https://github.com/numpy/numpy"
-numpy.subdirectory = "pixi-packages/tsan-freethreading"
+numpy.subdirectory = "pixi-packages/tsan_freethreading"
 ```
 
 ## Maintenance

@@ -35,10 +35,10 @@ jobs:
         # Github Actions doesn't support pairing matrix values together, let's improvise
         # https://github.com/github/feedback/discussions/7835#discussioncomment-1769026
         buildplat:
-          - [ubuntu-22.04, manylinux_x86_64, ""]
-          - [ubuntu-22.04, musllinux_x86_64, ""]
-          - [ubuntu-22.04-arm, manylinux_aarch64, ""]
-          - [ubuntu-22.04-arm, musllinux_aarch64, ""]
+          - [ubuntu-24.04, manylinux_x86_64, ""]
+          - [ubuntu-24.04, musllinux_x86_64, ""]
+          - [ubuntu-24.04-arm, manylinux_aarch64, ""]
+          - [ubuntu-24.04-arm, musllinux_aarch64, ""]
           - [macos-15, macosx_arm64, openblas]
           - [windows-2022, win_amd64, ""]
           - [windows-11-arm, win_arm64, ""]
@@ -100,7 +100,7 @@ jobs:
           fi
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         with:
           only: ${{ matrix.python }}-${{ matrix.buildplat[1] }}
 
@@ -110,7 +110,7 @@ jobs:
           path: ./wheelhouse/*.whl
 
   build_ios_wheels:
-    name: Build wheels cp313-iOS-arm64-accelerate (device and simulator)
+    name: Build wheels cp314-iOS-arm64-accelerate (device and simulator)
     if: github.repository == 'numpy/numpy'
     runs-on: macos-26
     env:
@@ -127,17 +127,17 @@ jobs:
 
       # Together these take about 14 minutes, so share a runner and checkout.
       - name: Build iOS device wheel
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         with:
-          only: cp313-ios_arm64_iphoneos
+          only: cp314-ios_arm64_iphoneos
 
       - name: Build and test iOS simulator wheel
         if: ${{ !cancelled() }}
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         with:
-          only: cp313-ios_arm64_iphonesimulator
+          only: cp314-ios_arm64_iphonesimulator
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cp313-ios-arm64-accelerate
+          name: cp314-ios-arm64-accelerate
           path: ./wheelhouse/*.whl

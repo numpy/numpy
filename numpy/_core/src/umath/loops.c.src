@@ -16,6 +16,7 @@
 #include "loops_utils.h"
 #include "gil_utils.h"
 #include "npy_extint128.h"
+#include "npy_float_to_int.h"
 
 #include "npy_pycompat.h"
 
@@ -205,8 +206,7 @@ PyUFunc_O_O(char **args, npy_intp const *dimensions, npy_intp const *steps, void
         if (ret == NULL) {
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
 }
 
@@ -252,8 +252,7 @@ PyUFunc_O_O_method(char **args, npy_intp const *dimensions, npy_intp const *step
             Py_DECREF(meth_name);
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
     Py_DECREF(meth_name);
 }
@@ -280,8 +279,7 @@ PyUFunc_OO_O(char **args, npy_intp const *dimensions, npy_intp const *steps, voi
         if (ret == NULL) {
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
 }
 
@@ -310,8 +308,7 @@ PyUFunc_OOO_O(char **args, npy_intp const *dimensions, npy_intp const *steps, vo
         if (ret == NULL) {
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
 }
 
@@ -342,8 +339,7 @@ PyUFunc_OO_O_method(char **args, npy_intp const *dimensions, npy_intp const *ste
             Py_DECREF(meth_name);
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
     Py_DECREF(meth_name);
 }
@@ -400,8 +396,7 @@ PyUFunc_On_Om(char **args, npy_intp const *dimensions, npy_intp const *steps, vo
         else if (nout == 1) {
             /* Single output expected, assign and continue */
             op = (PyObject **)ptrs[nin];
-            Py_XDECREF(*op);
-            *op = result;
+            Py_XSETREF(*op, result);
         }
         else if (PyTuple_Check(result) && nout == PyTuple_Size(result)) {
             /*
@@ -410,9 +405,7 @@ PyUFunc_On_Om(char **args, npy_intp const *dimensions, npy_intp const *steps, vo
              */
             for(j = 0; j < nout; j++) {
                 op = (PyObject **)ptrs[j+nin];
-                Py_XDECREF(*op);
-                *op = PyTuple_GET_ITEM(result, j);
-                Py_INCREF(*op);
+                Py_XSETREF(*op, Py_NewRef(PyTuple_GET_ITEM(result, j)));
             }
             Py_DECREF(result);
         }
@@ -1125,10 +1118,10 @@ TIMEDELTA_md_m_multiply(char **args, npy_intp const *dimensions, npy_intp const 
         }
         else {
             double result = in1 * in2;
-            if (npy_isfinite(result)) {
-                *((npy_timedelta *)op1) = (npy_timedelta)result;
-            }
-            else {
+            if (npy_double_to_int64(result, (npy_timedelta *)op1) < 0) {
+                if (npy_isfinite(result)) {
+                    npy_set_floatstatus_invalid();
+                }
                 *((npy_timedelta *)op1) = NPY_DATETIME_NAT;
             }
         }
@@ -1146,10 +1139,10 @@ TIMEDELTA_dm_m_multiply(char **args, npy_intp const *dimensions, npy_intp const 
         }
         else {
             double result = in1 * in2;
-            if (npy_isfinite(result)) {
-                *((npy_timedelta *)op1) = (npy_timedelta)result;
-            }
-            else {
+            if (npy_double_to_int64(result, (npy_timedelta *)op1) < 0) {
+                if (npy_isfinite(result)) {
+                    npy_set_floatstatus_invalid();
+                }
                 *((npy_timedelta *)op1) = NPY_DATETIME_NAT;
             }
         }
@@ -1167,10 +1160,10 @@ TIMEDELTA_md_m_divide(char **args, npy_intp const *dimensions, npy_intp const *s
         }
         else {
             double result = in1 / in2;
-            if (npy_isfinite(result)) {
-                *((npy_timedelta *)op1) = (npy_timedelta)result;
-            }
-            else {
+            if (npy_double_to_int64(result, (npy_timedelta *)op1) < 0) {
+                if (npy_isfinite(result)) {
+                    npy_set_floatstatus_invalid();
+                }
                 *((npy_timedelta *)op1) = NPY_DATETIME_NAT;
             }
         }
@@ -2597,7 +2590,7 @@ OBJECT@suffix@_@kind@(char **args, npy_intp const *dimensions, npy_intp const *s
             *((npy_bool *)op1) = (npy_bool)ret;
         }
 #else
-        *((PyObject **)op1) = ret_obj;
+        Py_XSETREF(*(PyObject **)op1, ret_obj);
 #endif
     }
 }
@@ -2702,8 +2695,7 @@ OBJECT_sign(char **args, npy_intp const *dimensions, npy_intp const *steps, void
         if (ret == NULL) {
             break;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
     Py_XDECREF(zero);
 }

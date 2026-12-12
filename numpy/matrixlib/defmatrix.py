@@ -774,7 +774,7 @@ class matrix(N.ndarray):
 
         Notes
         -----
-        Same as `ndarray.ptp`, except, where that would return an `ndarray` object,
+        Same as `numpy.ptp`, except, where that would return an `ndarray` object,
         this returns a `matrix` object.
 
         Examples

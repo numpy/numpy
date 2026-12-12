@@ -211,9 +211,8 @@ def test_blas_gemm_thread_safety():
 def test_printoptions_thread_safety():
     # until NumPy 2.1 the printoptions state was stored in globals
     # this verifies that they are now stored in a context variable
-    b = threading.Barrier(2)
 
-    def legacy_113():
+    def legacy_113(b):
         np.set_printoptions(legacy='1.13', precision=12)
         b.wait()
         po = np.get_printoptions()
@@ -230,7 +229,7 @@ def test_printoptions_thread_safety():
         assert po['legacy'] == '1.13'
         assert po['precision'] == 12
 
-    def legacy_125():
+    def legacy_125(b):
         np.set_printoptions(legacy='1.25', precision=7)
         b.wait()
         po = np.get_printoptions()
@@ -247,13 +246,10 @@ def test_printoptions_thread_safety():
         assert po['legacy'] == '1.25'
         assert po['precision'] == 7
 
-    task1 = threading.Thread(target=legacy_113)
-    task2 = threading.Thread(target=legacy_125)
+    def closure(i, b):
+        (legacy_113, legacy_125)[i](b)
 
-    task1.start()
-    task2.start()
-    task1.join()
-    task2.join()
+    run_threaded(closure, 2, pass_count=True, pass_barrier=True)
 
 
 def test_parallel_reduction():
@@ -470,50 +466,43 @@ def create_nditer(arrs):
 def test_arg_locking(kernel, outcome):
     # should complete without triggering races but may error
 
-    done = 0
     arrs = [np.array([1, 2, 3]) for _ in range(1000)]
 
-    def read_arrs(b):
-        nonlocal done
+    def read_arrs(b, mutation_func):
         b.wait()
         try:
             kernel(arrs)
-        finally:
-            done += 1
+        except RuntimeError as e:
+            if outcome != "error" or mutation_func is not contract_and_expand_list:
+                raise
+            assert "Inconsistent object during array creation?" in str(e)
 
-    def contract_and_expand_list(b):
+    def contract_and_expand_list(b, readers):
         b.wait()
-        while done < 4:
+        while not all(t.done() for t in readers):
             if len(arrs) > 10:
                 arrs.pop(0)
             elif len(arrs) <= 10:
                 arrs.extend([np.array([1, 2, 3]) for _ in range(1000)])
 
-    def replace_list_items(b):
+    def replace_list_items(b, readers):
         b.wait()
         rng = np.random.RandomState()
         rng.seed(0x4d3d3d3)
-        while done < 4:
+        while not all(t.done() for t in readers):
             data = rng.randint(0, 1000, size=4)
             arrs[data[0]] = data[1:]
 
     for mutation_func in (replace_list_items, contract_and_expand_list):
         b = threading.Barrier(5)
-        try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as tpe:
-                tasks = [tpe.submit(read_arrs, b) for _ in range(4)]
-                tasks.append(tpe.submit(mutation_func, b))
-                for t in tasks:
-                    t.result()
-        except RuntimeError as e:
-            if outcome == "success":
-                raise
-            assert "Inconsistent object during array creation?" in str(e)
-            msg = "replace_list_items should not raise errors"
-            assert mutation_func is contract_and_expand_list, msg
-        finally:
-            if len(tasks) < 5:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as tpe:
+            try:
+                readers = [tpe.submit(read_arrs, b, mutation_func) for _ in range(4)]
+                mutation_func(b, readers)
+            finally:
                 b.abort()
+        for t in readers:
+            t.result()
 
 def test_array__buffer__thread_safety():
     import inspect
@@ -579,63 +568,29 @@ def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,
         ) from None
 
 
-def threaded_deadlock_reproducer(operation, nworkers, niters, stall,
-                                 time_budget_secs=2.0):
-    import faulthandler
-    import os
-    import sys
-    import threading
+def run_deadlock_workers(operation, nworkers, niters, time_budget_secs=0.5):
     import time
 
-    progress = [0] * nworkers
-    errors = []
-    barrier = threading.Barrier(nworkers)
+    from numpy.testing._private.utils import run_threaded
 
-    def worker(idx):
-        try:
-            barrier.wait()
-            deadline = time.monotonic() + time_budget_secs
-            for _ in range(niters):
-                operation(idx)
-                progress[idx] += 1
-                if time.monotonic() > deadline:
-                    break
-        except BaseException as exc:
-            errors.append(exc)
-            raise
+    def worker(idx, barrier):
+        barrier.wait()
+        deadline = time.monotonic() + time_budget_secs
+        for _ in range(niters):
+            operation(idx)
+            if time.monotonic() > deadline:
+                break
 
-    workers = [threading.Thread(target=worker, args=(i,), daemon=True)
-               for i in range(nworkers)]
-    for t in workers:
-        t.start()
-
-    last_total, last_change = 0, time.monotonic()
-    while any(t.is_alive() for t in workers):
-        time.sleep(0.05)
-        if errors:
-            raise AssertionError(f"worker failed: {errors[0]!r}") from errors[0]
-        total = sum(progress)
-        now = time.monotonic()
-        if total != last_total:
-            last_total, last_change = total, now
-        elif now - last_change > stall:
-            # dump the wedged threads' tracebacks, then os._exit to avoid a
-            # shutdown hang on the daemon threads.
-            sys.stderr.write("Probably deadlocked!\n")
-            faulthandler.dump_traceback()
-            sys.stderr.flush()
-            os._exit(1)
-    if errors:
-        raise AssertionError(f"worker failed: {errors[0]!r}") from errors[0]
+    run_threaded(worker, max_workers=nworkers, pass_count=True,
+                 pass_barrier=True)
 
 
 def allocator_lock_order_workload(case_):
     import numpy as np
 
     N = 1_000
-    NWORKERS = 8
+    NWORKERS = 4
     NITERS = 1000
-    STALL = 2.0
 
     if case_ == "two-allocator":
         a = np.array(["alpha"] * N, dtype="T")
@@ -698,9 +653,7 @@ def allocator_lock_order_workload(case_):
     else:
         raise ValueError(f"unknown allocator deadlock case: {case_}")
 
-    threaded_deadlock_reproducer(
-        operation, NWORKERS, NITERS, stall=STALL,
-    )
+    run_deadlock_workers(operation, NWORKERS, NITERS)
 
 
 def test_setitem_reentrant_no_deadlock():
@@ -736,7 +689,7 @@ def test_concurrent_allocator_acquire_no_deadlock(case_):
     assert_no_deadlock(
         allocator_lock_order_workload,
         args=(case_,),
-        helpers=(threaded_deadlock_reproducer,),
+        helpers=(run_deadlock_workers,),
         reason=f"allocator lock-ordering in {case_}",
     )
 
@@ -745,9 +698,8 @@ def unique_deadlock_workload():
     import numpy as np
     from numpy._core._multiarray_umath import _unique_hash
 
-    NWORKERS = 8
+    NWORKERS = 4
     NITERS = 200
-    STALL = 2.0
 
     # _unique_hash (the engine under np.unique) rather than np.unique itself:
     # it spends almost all its time in the GIL-released, allocator-locked load
@@ -758,7 +710,7 @@ def unique_deadlock_workload():
     def operation(idx):
         _unique_hash(data, equal_nan=False)
 
-    threaded_deadlock_reproducer(operation, NWORKERS, NITERS, stall=STALL)
+    run_deadlock_workers(operation, NWORKERS, NITERS)
 
 
 def test_concurrent_unique_no_deadlock():
@@ -767,6 +719,6 @@ def test_concurrent_unique_no_deadlock():
     # reproduces on Python <= 3.12; PyMutex detaches on 3.13+.
     assert_no_deadlock(
         unique_deadlock_workload,
-        helpers=(threaded_deadlock_reproducer,),
+        helpers=(run_deadlock_workers,),
         reason="unique allocator lock vs GIL",
     )

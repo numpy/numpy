@@ -18,13 +18,15 @@ from typing import (
     SupportsFloat,
     SupportsIndex,
     SupportsInt,
+    TypeIs,
+    TypeVar,
     Unpack,
     final,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeIs, TypeVar, deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy import (
@@ -1214,7 +1216,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
 
     @property
     def shape(self) -> _ShapeT_co: ...
-    @shape.setter  # type: ignore[override]
+    @shape.setter
     def shape[ShapeT: _Shape](self: MaskedArray[ShapeT, Any], shape: ShapeT, /) -> None: ...
 
     def __setmask__(self, mask: _ArrayLikeInt_co, copy: bool = False) -> None: ...
@@ -1828,6 +1830,15 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
     # NOTE: reshape also accepts negative integers, so we can't use integer literals
     @overload  # (None)
     def reshape(self, shape: None, /, *, order: _OrderACF = "C", copy: bool | None = None) -> Self: ...
+    @overload  # (Any, ...)  (workaround; 9 * Never to avoid overlap with the <=8d shapes below)
+    def reshape(
+        self,
+        shape: tuple[Never, Never, Never, Never, Never, Never, Never, Never, Never],
+        /,
+        *,
+        order: _OrderACF = "C",
+        copy: bool | None = None,
+    ) -> MaskedArray[_AnyShape, _DTypeT_co]: ...
     @overload  # (empty_sequence)
     def reshape(
         self,
@@ -1838,7 +1849,19 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         copy: bool | None = None,
     ) -> MaskedArray[tuple[()], _DTypeT_co]: ...
     @overload  # (() | (int) | (int, int) | ....)  # up to 8-d
-    def reshape[ShapeT: _Shape](
+    def reshape[
+        ShapeT: (
+            tuple[()],  # 0d
+            tuple[int],  # 1d
+            tuple[int, int],  # 2d
+            tuple[int, int, int],  # 3d
+            tuple[int, int, int, int],  # 4d
+            tuple[int, int, int, int, int],  # 5d
+            tuple[int, int, int, int, int, int],  # 6d
+            tuple[int, int, int, int, int, int, int],  # 7d
+            tuple[int, int, int, int, int, int, int, int],  # 8d
+        )
+    ](
         self,
         shape: ShapeT,
         /,
