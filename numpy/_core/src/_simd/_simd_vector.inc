@@ -67,13 +67,6 @@ simd__vector_compare(PyObject *self, PyObject *other, int cmp_op)
     }
     return obj;
 }
-// The type is the only reference a PySIMDVectorObject holds.
-static int
-simd__vector_traverse(PyObject *self, visitproc visit, void *arg)
-{
-    Py_VISIT(Py_TYPE(self));
-    return 0;
-}
 
 static PyType_Slot simd__vector_slots[] = {
     {Py_tp_repr,        (void*)simd__vector_repr},
@@ -81,7 +74,6 @@ static PyType_Slot simd__vector_slots[] = {
     {Py_tp_getset,      (void*)simd__vector_getset},
     {Py_sq_length,      (void*)simd__vector_length},
     {Py_sq_item,        (void*)simd__vector_item},
-    {Py_tp_traverse,    (void*)simd__vector_traverse},
     {0, NULL}
 };
 
@@ -94,12 +86,16 @@ static PyType_Spec simd__vector_spec = {
     .name = SIMD_MODULE_NAME "." NPY_TOSTRING(NPY_CPU_DISPATCH_CURFX(VECTOR)),
     .basicsize = sizeof(PySIMDVectorObject),
     /*
-     * Heap types are mutable and instantiable by default; the last two flags
-     * restore the static type's behaviour. HAVE_GC is required because
-     * instances reference their type.
+     * Heap types are mutable and instantiable by default. The last two
+     * flags restore the static type's behaviour.
+     *
+     * Vectors only reference their type, which PySIMDVectorType keeps
+     * alive, so they don't need cyclic GC. Omitting tp_traverse also
+     * avoids a GCC crash on the indirect tail call in Py_VISIT when
+     * compiling for POWER10 with -fno-plt (GCC PR target/129316).
+     * https://gcc.gnu.org/bugzilla/show_bug.cgi?id=129316
      */
     .flags = Py_TPFLAGS_DEFAULT
-             | Py_TPFLAGS_HAVE_GC
              | Py_TPFLAGS_IMMUTABLETYPE
              | Py_TPFLAGS_DISALLOW_INSTANTIATION,
     .slots = simd__vector_slots
@@ -136,8 +132,6 @@ PySIMDVector_FromData(simd_data data, simd_data_type dtype)
     const simd_data_info *info = simd_data_getinfo(dtype);
     assert(info->is_vector && info->nlanes > 0);
 
-    // PyObject_New() cannot be used with Py_TPFLAGS_HAVE_GC. No Py_tp_alloc
-    // slot is set above, so PyType_GenericAlloc() is this type's tp_alloc.
     PySIMDVectorObject *vec = (PySIMDVectorObject *)PyType_GenericAlloc(
         (PyTypeObject *)PySIMDVectorType, 0
     );
