@@ -5819,7 +5819,9 @@ add_newdoc('numpy._core', 'ufunc', ('segmented_reduce',
         argument, can be Ellipses (``out=...``, which has the same effect
         as None as an array is always returned), or a tuple with one entry
         per output. For a ufunc with a single output, a 1-element tuple is
-        also accepted.
+        also accepted. An output array must have the shape of the result,
+        which is the shape of ``array`` with ``len(starts)`` along `axis`,
+        optionally followed by dimensions of length one.
     initial : scalar or tuple of scalars, optional
         The value with which to start each segment reduction.  If the ufunc
         has no identity, it is required when any segment may be empty.
