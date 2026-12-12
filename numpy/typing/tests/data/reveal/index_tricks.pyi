@@ -51,7 +51,10 @@ assert_type(np.unravel_index(AR_i8, AR_i8.shape), tuple[_IntND, ...])
 assert_type(np.unravel_index(AR_i8, 42), tuple[_IntND])
 assert_type(np.unravel_index(AR_i8_2d, (7, 6)), tuple[npt.Array2D[np.intp], npt.Array2D[np.intp]])
 assert_type(np.unravel_index(AR_i8, (6, 7, 8)), tuple[_IntND, _IntND, _IntND])
-assert_type(np.unravel_index(AR_i8_2d, AR_i8_4d.shape), tuple[npt.Array2D[np.intp], npt.Array2D[np.intp], npt.Array2D[np.intp], npt.Array2D[np.intp]])
+assert_type(
+    np.unravel_index(AR_i8_2d, AR_i8_4d.shape),
+    tuple[npt.Array2D[np.intp], npt.Array2D[np.intp], npt.Array2D[np.intp], npt.Array2D[np.intp]],
+)
 assert_type(np.unravel_index(AR_i8, AR_i8_5d.shape), tuple[_IntND, ...])
 assert_type(np.unravel_index(1621, AR_i8.shape), tuple[np.intp, ...])
 assert_type(np.unravel_index(1621, (42,)), tuple[np.intp])
@@ -65,7 +68,10 @@ assert_type(np.unravel_index(1621, AR_i8), tuple[np.intp, ...])
 assert_type(np.unravel_index([AR_LIKE_i], (6, 7, 8, 9)), tuple[_IntND, _IntND, _IntND, _IntND])
 assert_type(np.unravel_index([31, 41, 13], (7, 6), order="F"), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp]])
 assert_type(np.unravel_index(AR_LIKE_i, (6, 7, 8)), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unravel_index(AR_LIKE_i, (6, 7, 8, 9)), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unravel_index(AR_LIKE_i, (6, 7, 8, 9)),
+    tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 assert_type(np.unravel_index(AR_LIKE_i, [6, 7, 8]), tuple[npt.Array1D[np.intp], ...])
 assert_type(np.unravel_index([AR_LIKE_i], AR_i8.shape), tuple[_IntND, ...])
 assert_type(np.unravel_index([AR_LIKE_i], 42), tuple[_IntND])
@@ -97,7 +103,10 @@ assert_type(np.ogrid[0:5, 0:3], tuple[npt.Array2D[np.intp], npt.Array2D[np.intp]
 assert_type(np.ogrid[0:5, 0:3:0.5], tuple[npt.Array2D[np.float64 | Any], npt.Array2D[np.float64 | Any]])
 assert_type(np.ogrid[_i64:_i64, 0:3], tuple[npt.Array2D[Any], npt.Array2D[Any]])
 assert_type(np.ogrid[0:5, 0:3, 0:2], tuple[npt.Array3D[np.intp], npt.Array3D[np.intp], npt.Array3D[np.intp]])
-assert_type(np.ogrid[-1:1:10j, -1:1:10j, -1:1:3j], tuple[npt.Array3D[np.float64 | Any], npt.Array3D[np.float64 | Any], npt.Array3D[np.float64 | Any]])
+assert_type(
+    np.ogrid[-1:1:10j, -1:1:10j, -1:1:3j],
+    tuple[npt.Array3D[np.float64 | Any], npt.Array3D[np.float64 | Any], npt.Array3D[np.float64 | Any]],
+)
 assert_type(np.ogrid[_i64:_i64, 0:3, 0:2], tuple[npt.Array3D[Any], npt.Array3D[Any], npt.Array3D[Any]])
 assert_type(np.ogrid[0:5, 0:3, 0:2, 0:2], tuple[npt.NDArray[Any], ...])
 
@@ -218,5 +227,7 @@ assert_type(np.diag_indices(4, 4), tuple[npt.Array1D[np.intp], ...])
 assert_type(np.diag_indices_from(AR_i8), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], *tuple[npt.Array1D[np.intp], ...]])
 assert_type(np.diag_indices_from(AR_i8_2d), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp]])
 assert_type(np.diag_indices_from(AR_i8_3d), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.diag_indices_from(AR_i8_4d), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.diag_indices_from(AR_i8_4d), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]]
+)
 assert_type(np.diag_indices_from(AR_i8_5d), tuple[npt.Array1D[np.intp], npt.Array1D[np.intp], *tuple[npt.Array1D[np.intp], ...]])

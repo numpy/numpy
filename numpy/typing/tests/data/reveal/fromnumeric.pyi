@@ -54,6 +54,7 @@ _any_shape: tuple[Any, ...]
 
 # integer‑dtype subclass for argmin/argmax
 class NDArrayIntSubclass(np.ndarray[tuple[Any, ...], np.dtype[np.intp]]): ...
+
 AR_sub_i: NDArrayIntSubclass
 
 assert_type(np.take(f, 0), Any)

@@ -19,7 +19,6 @@ bool_obj: bool
 suppress_obj: np.testing.suppress_warnings  # type: ignore[deprecated]  # pyright: ignore[reportDeprecated]
 
 def func() -> int: ...
-
 def func2(
     x: npt.NDArray[np.number],
     y: npt.NDArray[np.number],
