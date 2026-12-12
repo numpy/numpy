@@ -2503,7 +2503,8 @@ class TestUfunc:
     def test_at_no_loop_for_op(self):
         # str dtype does not have a ufunc loop for np.add
         arr = np.ones(10, dtype=str)
-        with pytest.raises(np._core._exceptions._UFuncNoLoopError):
+        with pytest.raises(np._core._exceptions._UFuncNoLoopError,
+                           match=r"provided to np\.add\.at\(a, indices, b\):"):
             np.add.at(arr, [0, 1], [0, 1])
 
     def test_at_output_casting(self):
@@ -2879,7 +2880,8 @@ class TestUfunc:
         arr = np.arange(3)
         out = np.empty(3, dtype="U5")  # no add loop resolves to this
 
-        with pytest.raises(np._core._exceptions._UFuncNoLoopError):
+        with pytest.raises(np._core._exceptions._UFuncNoLoopError,
+                           match=r"np\.add\.reduceat\(array, indices, out=out\):"):
             np.add.reduceat(arr, [0, 1, 2], out=out)
 
         with pytest.raises(np._core._exceptions._UFuncNoLoopError):
@@ -3454,7 +3456,7 @@ class TestLowlevelAPIAccess:
         # Subarray dtypes are weird and may not work fully, we preserve them
         # leading to a TypeError (currently no equal loop for void/structured)
         dts = np.dtype("10i")
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match=r"np\.equal\.resolve_dtypes\(dtypes\):"):
             np.equal.resolve_dtypes((dts, dts, None))
 
     def test_resolve_dtypes_reduction(self):
@@ -3629,3 +3631,42 @@ class TestUFuncInspectSignature:
                           for name, param in sig.parameters.items()
                           if param.kind is param.KEYWORD_ONLY}
         assert keyword_params == self.PARAMS_GUFUNC
+
+
+def test_no_loop_error_message():
+    strs = np.array(["1.5", "2.5"])
+
+    message = (
+        "ufunc 'multiply' did not contain a loop matching the arguments "
+        "provided to np.multiply(x1, x2):\n"
+        f"    x1: {strs.dtype!r}\n"
+        "    x2: Python float\n"
+        "If the strings represent real numbers, convert x1 to float64.")
+    with pytest.raises(TypeError) as exc:
+        strs * 2.5
+    assert str(exc.value) == message
+    assert str(pickle.loads(pickle.dumps(exc.value))) == message
+
+    with pytest.raises(TypeError, match=r"provided to np\.multiply\.reduce\(array\):"):
+        np.prod(strs)
+
+
+def test_no_loop_error_hint():
+    strs = np.array(["1.5", "2.5"])
+    with pytest.raises(TypeError, match=r"convert x1 and x2 to float64\.$"):
+        np.subtract.outer(strs, strs)
+    with pytest.raises(TypeError, match=r"convert x1 to float32\.$"):
+        strs * np.float32(2.5)
+    with pytest.raises(TypeError, match=r"convert x to float64\.$"):
+        np.sqrt(strs)
+    with pytest.raises(TypeError, match=r"If the strings use a compatible format, "
+                       r"convert x1 to datetime64\[D\]\.$"):
+        np.array(["2020-06-01"]) < np.array(["2020-01-01"], dtype="M8[D]")
+
+    files = np.array(["report.csv", "notes.txt"], dtype=object)
+    with pytest.raises(TypeError,
+                       match=r"If the values in a are strings, convert a to str\.$"):
+        np.strings.endswith(files, ".csv")
+    with pytest.raises(TypeError, match=r"convert x to str\. If the values in x are "
+                       r"bytes, convert x to bytes\.$"):
+        np.strings.str_len(files)

@@ -34,10 +34,10 @@ def test_mixed_string_comparison_ufuncs_fail(op, ufunc, sym):
     arr_string = np.array(["a", "b"], dtype="S")
     arr_unicode = np.array(["a", "c"], dtype="U")
 
-    with pytest.raises(TypeError, match="did not contain a loop"):
+    with pytest.raises(TypeError, match="Decode x1 with .* or encode x2 with"):
         ufunc(arr_string, arr_unicode)
 
-    with pytest.raises(TypeError, match="did not contain a loop"):
+    with pytest.raises(TypeError, match="Decode x2 with .* or encode x1 with"):
         ufunc(arr_unicode, arr_string)
 
 @pytest.mark.parametrize(["op", "ufunc", "sym"], COMPARISONS)
@@ -1024,13 +1024,13 @@ class TestMethods:
         # see gh-28829
         with pytest.raises(
             _UFuncNoLoopError,
-            match="did not contain a loop with signature matching types",
+            match="did not contain a loop",
         ):
             np._core.strings._expandtabs_length.reduce(np.zeros(200))
 
         with pytest.raises(
             _UFuncNoLoopError,
-            match="did not contain a loop with signature matching types",
+            match="did not contain a loop",
         ):
             np.strings.expandtabs(np.zeros(200))
 
@@ -1604,7 +1604,7 @@ class TestMixedTypeMethods:
 class TestUnicodeOnlyMethodsRaiseWithBytes:
     def test_isdecimal_raises(self):
         in_ = np.array(b"1")
-        with assert_raises(TypeError):
+        with pytest.raises(TypeError, match=r"Decode x with np\.strings\.decode"):
             np.strings.isdecimal(in_)
 
     def test_isnumeric_bytes(self):

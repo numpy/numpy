@@ -2126,12 +2126,8 @@ linear_search_type_resolver(PyUFuncObject *self,
          * TODO: We should try again if the casting rule is same_kind
          *       or unsafe, and look for a function more liberally.
          */
-        PyErr_Format(PyExc_TypeError,
-                "ufunc '%s' not supported for the input types, and the "
-                "inputs could not be safely coerced to any supported "
-                "types according to the casting rule '%s'",
-                ufunc_name,
-                npy_casting_to_string(input_casting));
+        PyErr_SetObject(
+                _npy_module_state->static_pydata._UFuncLegacyNoLoopError, (PyObject *)self);
     }
 
     return -1;

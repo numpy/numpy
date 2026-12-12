@@ -2307,6 +2307,75 @@ PyUFunc_GenericFunctionInternal(PyUFuncObject *ufunc,
     }
 }
 
+/* For reductions, show the dtype of each supplied output, preserving None
+ * entries in a partial out tuple.  Do not keep the arrays alive. */
+static PyObject *
+reduction_out_dtypes(PyArrayObject *const *out, int nout)
+{
+    PyObject *dtypes[NPY_MAXARGS];
+    npy_bool have_out = NPY_FALSE;
+    for (int i = 0; i < nout; i++) {
+        dtypes[i] = out[i] == NULL ? NULL : (PyObject *)PyArray_DESCR(out[i]);
+        have_out |= out[i] != NULL;
+    }
+    if (!have_out) {
+        return Py_NewRef(Py_None);
+    }
+    if (nout == 1) {
+        return Py_NewRef(dtypes[0]);
+    }
+    return PyArray_TupleFromItems(nout, dtypes, 1);
+}
+
+#define CALL_ARGS_NFIXED 6
+
+/*
+ * If the current error is a no-loop error, pass it the arguments of the failed call, from
+ * which it formats its message.  `operands` are the arrays made from `inputs`, or NULL if
+ * `inputs` are dtypes.  The message has a hint only if `has_other_args` is false, which
+ * only a call or `outer` with no arguments other than `dtype` passes.
+ */
+static void
+set_call_args_on_no_loop_error(
+        PyObject *const *inputs, PyArrayObject *const *operands, int nin,
+        const char *method, PyObject *dtype, PyObject *signature,
+        PyArrayObject *const *out, int nout, npy_bool has_other_args)
+{
+    npy_static_pydata_struct *pydata = &_npy_module_state->static_pydata;
+    if (!PyErr_ExceptionMatches(pydata->_UFuncNoLoopError)
+            && !PyErr_ExceptionMatches(pydata->_UFuncLegacyNoLoopError)) {
+        return;
+    }
+
+    PyObject *exc = PyErr_GetRaisedException();
+    PyObject *method_name = PyUnicode_FromString(method);
+    PyObject *out_dtype = method_name == NULL ? NULL : reduction_out_dtypes(out, nout);
+    if (out_dtype != NULL) {
+        PyObject *items[CALL_ARGS_NFIXED + NPY_MAXARGS] = {
+            exc, method_name, dtype != NULL ? dtype : Py_None,
+            signature != NULL ? signature : Py_None, out_dtype,
+            has_other_args ? Py_True : Py_False};
+        for (int i = 0; i < nin; i++) {
+            PyObject *arg = inputs[i];
+            if (PyLong_CheckExact(arg) || PyFloat_CheckExact(arg) || PyComplex_CheckExact(arg)) {
+                arg = (PyObject *)Py_TYPE(arg);
+            }
+            else if (operands != NULL) {
+                arg = (PyObject *)PyArray_DESCR(operands[i]);
+            }
+            items[CALL_ARGS_NFIXED + i] = arg;
+        }
+        PyObject *res = PyObject_VectorcallMethod(
+                _npy_module_state->interned_str._set_call_args,
+                items, CALL_ARGS_NFIXED + nin, NULL);
+        Py_XDECREF(res);
+        Py_DECREF(out_dtype);
+    }
+    Py_XDECREF(method_name);
+    PyErr_SetRaisedException(exc);
+}
+
+
 /*
  * Resolve the ArrayMethod and descriptors for a multi-output (N+1)->N
  * reduction.  Unlike the single-output case (which reuses the binary forward
@@ -2975,6 +3044,9 @@ PyUFunc_Reduce(PyUFuncObject *ufunc,
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
             arr, out, signature, descrs, NPY_UNSAFE_CASTING, "reduce");
     if (ufuncimpl == NULL) {
+        set_call_args_on_no_loop_error(
+                (PyObject **)&arr, &arr, 1, "reduce", (PyObject *)signature[0],
+                NULL, out, ufunc->nout, NPY_TRUE);
         return NULL;
     }
 
@@ -3020,6 +3092,9 @@ init_accumulator_context(PyArrayMethod_Context *context,
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(
             ufunc, arr, out, signature, descrs, NPY_UNSAFE_CASTING, method);
     if (ufuncimpl == NULL) {
+        set_call_args_on_no_loop_error(
+                (PyObject **)&arr, &arr, 1, method, (PyObject *)signature[0],
+                NULL, out, ufunc->nout, NPY_TRUE);
         return -1;
     }
 
@@ -5316,6 +5391,11 @@ ufunc_generic_fastcall(PyUFuncObject *ufunc,
             operand_DTypes, force_legacy_promotion,
             promoting_pyscalars, NPY_FALSE);
     if (ufuncimpl == NULL) {
+        Py_ssize_t nkwargs = kwnames == NULL ? 0 : PyTuple_GET_SIZE(kwnames);
+        npy_bool has_other_args = (len_args != nin || nkwargs != (dtype_obj != NULL));
+        set_call_args_on_no_loop_error(
+                args, operands, nin, method, dtype_obj, signature_obj,
+                NULL, 0, has_other_args);
         goto fail;
     }
 
@@ -6789,6 +6869,9 @@ ufunc_at(PyUFuncObject *ufunc, PyObject *args)
             Py_SETREF(op2_array, tmp_operands[1]);
         }
         if (resolve_result < 0) {
+            set_call_args_on_no_loop_error(
+                    inputs, tmp_operands, ufunc->nin, "at", NULL, NULL,
+                    NULL, 0, NPY_TRUE);
             goto fail;
         }
     }
@@ -7112,6 +7195,9 @@ py_resolve_dtypes_generic(PyUFuncObject *ufunc, npy_bool return_context,
                 dummy_arrays, signature, DTypes, NPY_FALSE,
                 promoting_pyscalars, NPY_FALSE);
         if (ufuncimpl == NULL) {
+            set_call_args_on_no_loop_error(
+                    PySequence_Fast_ITEMS(descrs_tuple), NULL, ufunc->nin,
+                    "resolve_dtypes", NULL, signature_obj, NULL, 0, NPY_TRUE);
             goto finish;
         }
 
@@ -7147,6 +7233,9 @@ py_resolve_dtypes_generic(PyUFuncObject *ufunc, npy_bool return_context,
                 operation_descrs, casting, "resolve_dtypes");
 
         if (ufuncimpl == NULL) {
+            set_call_args_on_no_loop_error(
+                    PySequence_Fast_ITEMS(descrs_tuple), NULL, ufunc->nin,
+                    "resolve_dtypes", NULL, signature_obj, NULL, 0, NPY_TRUE);
             goto finish;
         }
     }

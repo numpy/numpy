@@ -82,10 +82,12 @@ so its methods work::
 But :func:`numpy.divmod` returns two outputs (quotient and remainder) and has no
 reduction loop registered, so calling its methods raises an error::
 
-   >>> np.divmod.reduce([1, 2, 3])
+   >>> np.divmod.reduce([1.0, 2.0, 3.0])
    Traceback (most recent call last):
        ...
-   numpy._core._exceptions._UFuncNoReductionLoopError: divmod.reduce is not supported: the resolved loop does not register a reduction loop
+   numpy._core._exceptions._UFuncNoReductionLoopError: np.divmod.reduce(array)
+   is not supported because the resolved loop does not register a reduction loop:
+       array: dtype('float64')
 
 For a ufunc with more than one output whose loop *does* register a reduction
 loop, :meth:`~numpy.ufunc.reduce`, :meth:`~numpy.ufunc.reduceat`, and
@@ -318,6 +320,33 @@ enables you to use scalar constants in your code (which, as Python
 types, are interpreted accordingly in ufuncs) without worrying about
 whether the precision of the scalar constant will cause upcasting on
 your large (small precision) array.
+
+.. _ufuncs.no-loop:
+
+When no loop is found
+---------------------
+
+If NumPy finds no loop for the input dtypes, it raises a `TypeError`. NumPy
+does not guess a conversion. For example, strings read from a text file are
+not parsed as numbers:
+
+>>> values = np.array(["1.5", "2.5"])
+>>> values * 2.5
+Traceback (most recent call last):
+  ...
+numpy._core._exceptions._UFuncNoLoopError: ufunc 'multiply' did not
+contain a loop matching the arguments provided to np.multiply(x1, x2):
+    x1: dtype('<U3')
+    x2: Python float
+If the strings represent real numbers, convert x1 to float64.
+
+The message names each input after a parameter of `numpy.multiply` and lists
+its dtype. In some common cases, like this one, the message ends with a
+suggested conversion. If the strings do hold numbers, convert them with
+`ndarray.astype`:
+
+>>> values.astype(np.float64) * 2.5
+array([3.75, 6.25])
 
 .. _use-of-internal-buffers:
 

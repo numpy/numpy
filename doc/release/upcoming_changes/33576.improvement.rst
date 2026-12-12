@@ -1,0 +1,19 @@
+Calling ufuncs with unsupported dtypes gives clearer errors
+-----------------------------------------------------------
+The error raised when a ufunc does not support the dtypes of its arguments now
+describes the call and lists the dtype of each input. For some common
+mistakes, such as strings that hold numbers, it also suggests a conversion::
+
+    >>> np.array(["1.5", "2.5"]) * 2.5
+    Traceback (most recent call last):
+      ...
+    numpy._core._exceptions._UFuncNoLoopError: ufunc 'multiply' did not
+    contain a loop matching the arguments provided to np.multiply(x1, x2):
+        x1: dtype('<U3')
+        x2: Python float
+    If the strings represent real numbers, convert x1 to float64.
+
+Code that matches the message text may need an update. The old messages
+contained ``did not contain a loop with signature matching types``,
+``not supported for the input types`` or ``cannot use operands with types``.
+The new messages all contain ``did not contain a loop``.

@@ -200,10 +200,27 @@ class TestReductionLoop:
 
     @pytest.mark.parametrize("method", ["reduce", "reduceat", "accumulate"])
     def test_no_reduction_loop_raises(self, method):
-        args, kwargs = method_args(method, np.array([1, 2, 3]))
-        with pytest.raises(np._core._exceptions._UFuncNoReductionLoopError,
-                           match="resolved loop does not register a reduction loop"):
+        a = np.array([1, 2, 3])
+        args, kwargs = method_args(method, a)
+        with pytest.raises(np._core._exceptions._UFuncNoReductionLoopError) as exc:
             getattr(np.divmod, method)(*args, **kwargs)
+        assert isinstance(exc.value, np._core._exceptions._UFuncNoLoopError)
+        params = "array, indices" if method == "reduceat" else "array"
+        assert str(exc.value) == (
+            f"np.divmod.{method}({params}) is not supported because the "
+            "resolved loop does not register a reduction loop:\n"
+            f"    array: {a.dtype!r}")
+
+    def test_no_reduction_loop_partial_out(self):
+        out = (None, np.empty((), dtype=np.float32))
+        with pytest.raises(np._core._exceptions._UFuncNoReductionLoopError) as exc:
+            np.divmod.reduce(np.arange(3, dtype=np.int16), dtype=np.float64, out=out)
+        assert str(exc.value) == (
+            "np.divmod.reduce(array, out=out, dtype=dtype) is not supported "
+            "because the resolved loop does not register a reduction loop:\n"
+            "    array: dtype('int16')\n"
+            "    out: (None, dtype('float32'))\n"
+            "    dtype: dtype('float64')")
 
     @pytest.mark.parametrize("method", ["reduce", "reduceat", "accumulate"])
     @pytest.mark.parametrize("shape", SHAPES, ids=str)

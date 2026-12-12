@@ -303,6 +303,11 @@ class TestSFloat:
                          b.astype(res.dtype).view(np.float64))
         assert_array_equal(res.view(np.float64), expected_view)
 
+        # unlike multiply, add has no promoter for float64
+        with pytest.raises(TypeError, match=r"A loop exists if x2 is converted to "
+                           r"_ScaledFloatTestDType\(scaling=1\.0\)\.$"):
+            self._get_array(1.) + np.array([1., 2., 3.])
+
     def test_addition_cast_safety(self):
         """The addition method is special for the scaled float, because it
         includes the "cast" between different factors, thus cast-safety
