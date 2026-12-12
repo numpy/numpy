@@ -1337,7 +1337,7 @@ add_newdoc('numpy._core.multiarray', 'empty',
     shape : int or tuple of int
         Shape of the empty array, e.g., ``(2, 3)`` or ``2``.
     dtype : data-type, optional
-        Desired output data-type for the array, e.g, `numpy.int8`. Default is
+        Desired output data-type for the array, e.g., `numpy.int8`. Default is
         `numpy.float64`.
     order : {'C', 'F'}, optional, default: 'C'
         Whether to store multi-dimensional data in row-major
