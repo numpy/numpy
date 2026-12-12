@@ -6200,7 +6200,8 @@ prepare_input_arguments_for_outer(
     PyObject *tmp1 = ufunc_input[0];
     PyObject *tmp2 = ufunc_input[1];
 
-    int is_matrix = PyObject_IsInstance(tmp1, state->runtime_imports.numpy_matrix);
+    int is_matrix = PyObject_IsInstance(
+            tmp1, NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.numpy_matrix));
     if (is_matrix == -1) {
         return -1;
     }
@@ -6210,7 +6211,8 @@ prepare_input_arguments_for_outer(
         return -1;
     }
 
-    is_matrix = PyObject_IsInstance(tmp2, state->runtime_imports.numpy_matrix);
+    is_matrix = PyObject_IsInstance(
+            tmp2, NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.numpy_matrix));
     if (is_matrix == -1) {
         return -1;
     }
@@ -7417,7 +7419,7 @@ ufunc_get_doc(PyUFuncObject *ufunc, void *NPY_UNUSED(ignored))
      * of it the doc string shouldn't need the calling convention
      */
     doc = PyObject_CallFunctionObjArgs(
-            state->runtime_imports._ufunc_doc_signature_formatter,
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._ufunc_doc_signature_formatter),
             (PyObject *)ufunc, NULL);
     if (doc == NULL) {
         return NULL;
