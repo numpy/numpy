@@ -786,6 +786,35 @@ def test_huge_header_npz(tmpdir):
     res = np.load(f, max_header_size=180000)["arr"]
     assert_array_equal(res, arr)
 
+def test_huge_header_not_read():
+    # The declared header length must be rejected before the header is
+    # read, so a small file cannot force a large allocation first.
+    class RecordingBytesIO(BytesIO):
+        def __init__(self, data):
+            super().__init__(data)
+            self.read_sizes = []
+
+        def read(self, size=-1):
+            self.read_sizes.append(size)
+            return super().read(size)
+
+    declared_length = 10**9
+    data = format.magic(2, 0) + declared_length.to_bytes(4, "little")
+    f = RecordingBytesIO(data)
+    with pytest.raises(ValueError, match="Header.*large"):
+        format.read_array(f)
+    assert declared_length not in f.read_sizes
+
+def test_header_multibyte_within_limit():
+    # max_header_size limits characters, not bytes: a version 3.0 header
+    # with multibyte characters may exceed it in bytes and still load.
+    arr = np.array(1, dtype=[("é" * 6000, "i4")])
+    f = BytesIO()
+    format.write_array(f, arr, version=(3, 0))
+    f.seek(0)
+    res = format.read_array(f)
+    assert_array_equal(res, arr)
+
 def test_write_version():
     f = BytesIO()
     arr = np.arange(1)

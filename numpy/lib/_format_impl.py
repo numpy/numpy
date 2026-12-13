@@ -640,6 +640,21 @@ def _read_array_header(fp, version, max_header_size=_MAX_HEADER_SIZE):
 
     hlength_str = _read_bytes(fp, struct.calcsize(hlength_type), "array header length")
     header_length = struct.unpack(hlength_type, hlength_str)[0]
+    # Reject headers whose declared byte length cannot possibly satisfy
+    # max_header_size before reading them, so that a small (e.g. highly
+    # compressible) file cannot force a large allocation first. The limit
+    # is in characters; a utf8 header may use up to 4 bytes per character.
+    max_header_length = max_header_size
+    if encoding == "utf8":
+        max_header_length *= 4
+    if header_length > max_header_length:
+        raise ValueError(
+            f"Header info length ({header_length}) is large and may not "
+            "be safe to load securely.\n"
+            "To allow loading, adjust `max_header_size` or fully trust "
+            "the `.npy` file using `allow_pickle=True`.\n"
+            "For safety against large resource use or crashes, sandboxing "
+            "may be necessary.")
     header = _read_bytes(fp, header_length, "array header")
     header = header.decode(encoding)
     if len(header) > max_header_size:
