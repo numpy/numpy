@@ -89,10 +89,10 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
 
     There are two benefits of this approach:
 
-    1. Cache locallity of pivots. In early iterations each key is compared
+    1. Cache locality of pivots. In early iterations each key is compared
     against the same set of pivots. For example, in the first iteration all
-    keys are compared against the median. In the second iteration, all keys
-    end up being compared against 1st and 3rd quartiles.
+    keys are compared against the middle element. In the second iteration, all
+    keys are compared against the elements at 1/4 and 3/4 of the array.
 
     2. Independent calculations for out-of-order execution. In the single-key
     version, step i+1 depends on computation of step i. Meaning that step i+1
@@ -122,8 +122,9 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
         by not having to initialize it with 0s.
         2. By assuming the initial base for every key is 0, we also save
         |keys| reads.
-        3. In the first iteration, all elements are compared against the
-        median. So we can store it in a variable and use it for all keys.
+        3. In the first iteration, all keys are compared against the
+        same middle element. So we can store it in a variable and use it for
+        every key.
 
     This initial block replaces the initialization loop that is used for the
     arr_len==0 case. Note that when arr_len = 1, the following block already
@@ -133,14 +134,14 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
     const npy_intp BATCH_SIZE = 256;
 
     const npy_intp first_half = arr_len - (arr_len >> 1);
-    const T median = *(const T *)(arr + (first_half - 1) * arr_str);
+    const T first_mid_val = *(const T *)(arr + (first_half - 1) * arr_str);
 
     for (npy_intp batch = 0; batch < key_len;) {
         const npy_intp next_batch = batch + std::min(BATCH_SIZE, key_len - batch);
 
         for (npy_intp i = batch; i < next_batch; ++i) {
             const T key_val = *(const T *)(key + i * key_str);
-            *(npy_intp *)(ret + i * ret_str) = cmp(median, key_val) * first_half;
+            *(npy_intp *)(ret + i * ret_str) = cmp(first_mid_val, key_val) * first_half;
         }
 
         for (npy_intp len = arr_len >> 1; len > 0; len >>= 1) {
