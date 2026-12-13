@@ -4619,6 +4619,15 @@ class TestMaskedArrayMathMethods:
 
         assert_(np.ma.allequal(a, diff))
 
+    def test_diff_with_n_0_and_prepend_warns(self):
+        # gh-23040
+        a = np.ma.masked_equal([1, 2, 2, 3, 4, 2, 1, 1], value=2)
+        with pytest.warns(FutureWarning,
+                          match="n=0 ignores prepend and append"):
+            diff = np.ma.diff(a, n=0, prepend=[0])
+        # The prepended values are still ignored for now.
+        assert_(np.ma.allequal(a, diff))
+
 
 class TestMaskedArrayMathMethodsComplex:
     # Test class for miscellaneous MaskedArrays methods.

@@ -7948,7 +7948,8 @@ def diff(a, /, n=1, axis=-1, prepend=np._NoValue, append=np._NoValue):
         Input array
     n : int, optional
         The number of times values are differenced. If zero, the input
-        is returned as-is.
+        is returned as-is, and a `FutureWarning` is emitted if `prepend`
+        or `append` is given.
     axis : int, optional
         The axis along which the difference is taken, default is the
         last axis.
@@ -8034,6 +8035,12 @@ def diff(a, /, n=1, axis=-1, prepend=np._NoValue, append=np._NoValue):
 
     """
     if n == 0:
+        if prepend is not np._NoValue or append is not np._NoValue:
+            warnings.warn(
+                "np.ma.diff with n=0 ignores prepend and append. A future "
+                "version of NumPy will include them in the result. Drop "
+                "prepend and append to keep the current result.",
+                FutureWarning, stacklevel=2)
         return a
     if n < 0:
         raise ValueError("order must be non-negative but got " + repr(n))

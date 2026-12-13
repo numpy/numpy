@@ -940,6 +940,15 @@ class TestDiff:
             assert_equal(output_n.dtype, np.int_)
             assert_equal(len(output_n), max(0, len(x) - n))
 
+    def test_n_zero_with_prepend_append_warns(self):
+        # gh-23040
+        x = [1, 2, 3]
+        with pytest.warns(FutureWarning,
+                          match="n=0 ignores prepend and append"):
+            out = diff(x, n=0, prepend=[0], append=[4])
+        # The values are still ignored for now.
+        assert_(out is x)
+
     def test_times(self):
         x = np.arange('1066-10-13', '1066-10-16', dtype=np.datetime64)
         expected = [
