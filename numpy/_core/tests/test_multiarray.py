@@ -7232,7 +7232,7 @@ class TestIO:
                         decimal_sep_localization, s, value):
         tmp_filename = normalize_filename(tmp_path, param_filename)
         with open(tmp_filename, "w") as f:
-            f.write(s + ",7")
+            f.write(s + ",7\n")
         for dtype in ["f8", "f4", "f2", "c16", "?"]:
             with np.errstate(over="ignore"):
                 expected = np.array([value, 7.0]).astype(dtype)
