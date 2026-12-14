@@ -2990,9 +2990,9 @@ def cumulative_sum(x, /, *, axis=None, dtype=None, out=None,
 
     >>> c = np.array([1, 2e-9, 3e-9] * 1000000)
     >>> np.cumulative_sum(c)[-1]
-    1000000.0050045159
+    np.float64(1000000.0050045159)
     >>> c.sum()
-    1000000.0050000029
+    np.float64(1000000.0049999999)
 
     """
     return _cumulative_func(x, um.add, axis, dtype, out, include_initial)
@@ -3073,9 +3073,9 @@ def cumsum(a, axis=None, dtype=None, out=None):
 
     >>> b = np.array([1, 2e-9, 3e-9] * 1000000)
     >>> b.cumsum()[-1]
-    1000000.0050045159
+    np.float64(1000000.0050045159)
     >>> b.sum()
-    1000000.0050000029
+    np.float64(1000000.0049999999)
 
     """
     return _wrapfunc(a, 'cumsum', axis=axis, dtype=dtype, out=out)
