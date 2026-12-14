@@ -208,7 +208,6 @@ def test_seedsequence_spawn_thread_safe(initial_count):
         max_workers=num_threads,
         pass_count=True,
         pass_barrier=True,
-        switch_interval=1e-5,
     )
 
     children = [
