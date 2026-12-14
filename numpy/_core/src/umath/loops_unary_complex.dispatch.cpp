@@ -88,10 +88,16 @@ CAbsoluteUfunc(char **args, npy_intp const *dimensions, npy_intp const *steps)
     npy_intp len = dimensions[0];
 #if NPY_HWY
     if constexpr (kSupportLane<T>) {
-        if (!is_mem_overlap(args[0], steps[0], args[1], steps[1], len) &&
-            IsLoadableStride<T>(steps[0]) && IsStorableStride<T>(steps[1])) {
-            const ptrdiff_t ssrc = steps[0] / static_cast<ptrdiff_t>(sizeof(T));
-            const ptrdiff_t sdst = steps[1] / static_cast<ptrdiff_t>(sizeof(T));
+        // With at most one element the strides don't matter, and numpy may
+        // pass 0 for them; use contiguous strides rather than falling back to
+        // npy_hypot, which can differ from the vector code in the last bit.
+        constexpr npy_intp kSize = static_cast<npy_intp>(sizeof(T));
+        const npy_intp src_step = len <= 1 ? 2 * kSize : steps[0];
+        const npy_intp dst_step = len <= 1 ? kSize : steps[1];
+        if (!is_mem_overlap(args[0], src_step, args[1], dst_step, len) &&
+            IsLoadableStride<T>(src_step) && IsStorableStride<T>(dst_step)) {
+            const ptrdiff_t ssrc = src_step / static_cast<ptrdiff_t>(sizeof(T));
+            const ptrdiff_t sdst = dst_step / static_cast<ptrdiff_t>(sizeof(T));
             CAbsoluteLoop<T>(reinterpret_cast<const T *>(args[0]), ssrc,
                              reinterpret_cast<T *>(args[1]), sdst, len);
             npy_clear_floatstatus_barrier((char *)&len);

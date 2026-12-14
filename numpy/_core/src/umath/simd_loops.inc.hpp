@@ -151,7 +151,10 @@ _UnaryVector(const char *src, npy_intp src_step, char *dst, npy_intp dst_step,
     const T *s = reinterpret_cast<const T *>(src);
     T *d = reinterpret_cast<T *>(dst);
     constexpr npy_intp kSize = static_cast<npy_intp>(sizeof(T));
-    if (src_step == kSize && dst_step == kSize) {
+    // With at most one element the strides don't matter, and numpy may pass 0
+    // for them; treat that as contiguous rather than rejecting a zero store
+    // stride and taking a fallback that might round differently.
+    if (len <= 1 || (src_step == kSize && dst_step == kSize)) {
         _UnaryKernel<Op, T, true, true>(s, 1, d, 1, len);
         return true;
     }
