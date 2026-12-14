@@ -2534,6 +2534,16 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
     }
 
     /*
+     * If out is provided, ops[0] and ops[2] both point to it. Leaving
+     * out in ops[0] would make the StringDType resolver treat its missing
+     * value as an input to the reduction. For example, None cannot be
+     * added to a string, but it can represent a missing result in out.
+     */
+    if (signature[0] == &PyArray_StringDType && signature[1] == &PyArray_StringDType) {
+        ops[0] = arr;
+    }
+
+    /*
      * Find the correct descriptors for the operation.  We use unsafe casting
      * for historic reasons: The logic ufuncs required it to cast everything to
      * boolean.  However, we now special case the logical ufuncs, so that the

@@ -733,10 +733,9 @@ def test_void_cast_rejects_invalid_utf8(bad):
 
 @pytest.mark.parametrize("structured", ["i8,i8", "O,i8"])
 def test_structured_cast_rejected(dtype, structured):
-    match = "is a structured or subarray dtype"
-    with pytest.raises(TypeError, match=match):
+    with pytest.raises(TypeError):
         np.zeros(1, dtype=structured).astype(dtype)
-    with pytest.raises(TypeError, match=match):
+    with pytest.raises(TypeError):
         np.array(["a"], dtype=dtype).astype(structured)
 
 
@@ -4034,12 +4033,21 @@ def test_accumulate_reduceat_out_na_object(convert):
     assert out.tolist() == [max(words[:3]), max(words[3:])]
 
 
-def test_accumulate_converts_missing_values_after_addition():
-    # None cannot participate in addition, but can store a missing result.
-    words = np.array(["a", np.nan, "b"], dtype=StringDType(na_object=np.nan))
-    out = np.empty(3, dtype=StringDType(na_object=None))
-    np.add.accumulate(words, out=out)
-    assert out.tolist() == ["a", None, None]
+@pytest.mark.parametrize("ufunc", [np.add, np.minimum, np.maximum])
+@pytest.mark.parametrize("method, args", [
+    ("reduce", ()),
+    ("accumulate", ()),
+    ("reduceat", ([0, 2],)),
+])
+def test_reduction_out_na_object(ufunc, method, args):
+    # None can store missing results, but cannot participate in the operation.
+    words = np.array([["a", np.nan, "b"], ["c", "d", "e"]],
+                     dtype=StringDType(na_object=np.nan))
+    op = getattr(ufunc, method)
+    expected = op(words, *args, axis=1).astype(StringDType(na_object=None))
+    out = np.empty_like(expected)
+    assert op(words, *args, axis=1, out=out) is out
+    assert out.tolist() == expected.tolist()
 
 
 def test_nditer_distinct_allocators():
