@@ -133,7 +133,7 @@ _T_1d: np.ndarray[tuple[int], np.dtypes.StringDType]
 @type_check_only
 class _ArrayAndUFunc:
     def __array__(self, dtype: None = None, /, *, copy: bool | None = None) -> npt.NDArray[np.float64]: ...
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["__call__", "outer"], /, *inputs: Any, **kwargs: Any) -> Self: ...
+    def __array_ufunc__(self, ufunc: np.ufunc, method: str, /, *inputs: Any, **kwargs: Any) -> Self: ...
 
 @type_check_only
 class _IntArrayAndUFunc:
@@ -176,6 +176,14 @@ assert_type(np.add.outer(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
 assert_type(np.divmod(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
 assert_type(np.matvec(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
 assert_type(np.matmul(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
+
+assert_type(np.sin(_array_and_ufunc, out=_f64_nd), _ArrayAndUFunc)
+assert_type(np.add(_f64_nd, _array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.outer(_f64_nd, _array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.at(_f64_nd, _i64_nd, _array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.reduce(_array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.accumulate(_array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.reduceat(_array_and_ufunc, _i64_nd), _ArrayAndUFunc)
 
 # _ufunc_11_m_b
 # (isnat)
