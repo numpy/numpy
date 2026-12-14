@@ -278,28 +278,42 @@ unary_op(const OP &op, char **args, npy_intp const *dimensions, npy_intp const *
     npy_intp len = dimensions[0];
     npy_intp sin = steps[0], sout = steps[1];
     char *in = args[0], *out = args[1];
-    if (NPY_UNLIKELY(is_mem_overlap(args[0], sin, args[1], sout, len) ||
-                     sin != sizeof(T) || sout != sizeof(T))) {
-        // non-contiguous or overlapping, go through a contiguous buffer
-        constexpr npy_intp kBufferLen = 4096 / sizeof(T);
+    const bool overlap = is_mem_overlap(args[0], sin, args[1], sout, len);
+    const bool contig_in = !overlap && sin == sizeof(T);
+    const bool contig_out = !overlap && sout == sizeof(T);
+    if (NPY_LIKELY(contig_in && contig_out)) {
+        unary_contig(op, (const T *)in, (T *)out, len);
+        return;
+    }
+    // only the non-contiguous or overlapping sides go through a contiguous buffer
+    constexpr npy_intp kBufferLen = 4096 / sizeof(T);
 #if NPY_HWY
-        HWY_ALIGN
+    HWY_ALIGN
 #endif
-        T buffer[kBufferLen];
-        for (npy_intp processed = 0; processed < len;) {
-            npy_intp chunk = std::min(kBufferLen, len - processed);
+    T buffer[kBufferLen];
+    for (npy_intp processed = 0; processed < len;) {
+        npy_intp chunk = std::min(kBufferLen, len - processed);
+        const T *src = buffer;
+        T *dst = contig_out ? reinterpret_cast<T *>(out) : buffer;
+        if (contig_in) {
+            src = reinterpret_cast<const T *>(in);
+            in += chunk * sin;
+        }
+        else {
             for (npy_intp i = 0; i < chunk; ++i, in += sin) {
                 buffer[i] = *reinterpret_cast<const T *>(in);
             }
-            unary_contig(op, buffer, buffer, chunk);
+        }
+        unary_contig(op, src, dst, chunk);
+        if (contig_out) {
+            out += chunk * sout;
+        }
+        else {
             for (npy_intp i = 0; i < chunk; ++i, out += sout) {
                 *reinterpret_cast<T *>(out) = buffer[i];
             }
-            processed += chunk;
         }
-    }
-    else {
-        unary_contig(op, (const T *)in, (T *)out, len);
+        processed += chunk;
     }
 }
 }  // namespace
