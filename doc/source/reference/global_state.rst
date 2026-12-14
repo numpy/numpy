@@ -52,7 +52,7 @@ SIMD feature selection
 ----------------------
 
 NumPy chooses the SIMD implementation to use at import time based on the CPU
-features that were enabled when NumPy was built or provided by the CPU itself.
+features that were enabled when NumPy was built and supported by the CPU itself.
 The selection can be tuned at runtime by setting the following environment
 variables before importing NumPy:
 
