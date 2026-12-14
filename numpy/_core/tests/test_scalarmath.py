@@ -523,8 +523,8 @@ class TestConversion:
         # gh-627
         x = np.longdouble(np.inf)
         assert_raises(OverflowError, int, x)
-        with pytest.warns(ComplexWarning):
-            x = np.clongdouble(np.inf)
+        x = np.clongdouble(np.inf)
+        with pytest.warns(ComplexWarning), pytest.warns(DeprecationWarning):
             assert_raises(OverflowError, int, x)
 
     @pytest.mark.skipif(np.dtype(np.double) == np.dtype(np.longdouble),

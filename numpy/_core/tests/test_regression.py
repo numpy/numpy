@@ -1617,9 +1617,11 @@ class TestRegression:
     def test_complex_scalar_warning(self):
         for tp in [np.csingle, np.cdouble, np.clongdouble]:
             x = tp(1 + 2j)
-            pytest.warns(ComplexWarning, float, x)
+            with pytest.warns(ComplexWarning), pytest.warns(DeprecationWarning):
+                float(x)
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', ComplexWarning)
+                warnings.simplefilter('ignore', DeprecationWarning)
                 assert_equal(float(x), float(x.real))
 
     def test_complex_scalar_complex_cast(self):
