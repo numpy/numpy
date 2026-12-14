@@ -65,18 +65,11 @@ assert_type(
     _RecArray,
 )
 assert_type(
-    np.rec.fromarrays(
-        AR_LIST,
-        formats=[np.int64, np.float64],
-        names=["i8", "f8"]
-    ),
+    np.rec.fromarrays(AR_LIST, formats=[np.int64, np.float64], names=["i8", "f8"]),
     _RecArray,
 )
 
-assert_type(
-    np.rec.fromrecords((1, 1.5)),
-    _RecArray
-)
+assert_type(np.rec.fromrecords((1, 1.5)), _RecArray)
 assert_type(
     np.rec.fromrecords(
         [(1, 1.5)],
@@ -85,11 +78,7 @@ assert_type(
     _RecArray,
 )
 assert_type(
-    np.rec.fromrecords(
-        REC_AR_V,
-        formats=[np.int64, np.float64],
-        names=["i8", "f8"]
-    ),
+    np.rec.fromrecords(REC_AR_V, formats=[np.int64, np.float64], names=["i8", "f8"]),
     _RecArray,
 )
 assert_type(
@@ -106,11 +95,7 @@ assert_type(
 )
 
 assert_type(
-    np.rec.fromstring(
-        REC_AR_V,
-        formats=[np.int64, np.float64],
-        names=["i8", "f8"]
-    ),
+    np.rec.fromstring(REC_AR_V, formats=[np.int64, np.float64], names=["i8", "f8"]),
     _RecArray,
 )
 
@@ -123,11 +108,7 @@ assert_type(
 )
 
 assert_type(
-    np.rec.fromfile(
-        file_obj,
-        formats=[np.int64, np.float64],
-        names=["i8", "f8"]
-    ),
+    np.rec.fromfile(file_obj, formats=[np.int64, np.float64], names=["i8", "f8"]),
     _RecArray,
 )
 
@@ -139,11 +120,7 @@ assert_type(
 )
 
 assert_type(
-    np.rec.array(
-        [(1, 1.5)],
-        formats=[np.int64, np.float64],
-        names=["i8", "f8"]
-    ),
+    np.rec.array([(1, 1.5)], formats=[np.int64, np.float64], names=["i8", "f8"]),
     _RecArray,
 )
 

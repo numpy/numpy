@@ -111,9 +111,7 @@ assert_type(c8[None1], np.ndarray[tuple[int], np.dtype[np.complex64]])
 assert_type(c8[None2], np.ndarray[tuple[int, int], np.dtype[np.complex64]])
 assert_type(c8[None3], np.ndarray[tuple[int, int, int], np.dtype[np.complex64]])
 assert_type(c8[None4], np.ndarray[tuple[Any, ...], np.dtype[np.complex64]])
-assert_type(
-    c8[NoneN], np.complex64 | np.ndarray[tuple[Any, ...], np.dtype[np.complex64]]
-)
+assert_type(c8[NoneN], np.complex64 | np.ndarray[tuple[Any, ...], np.dtype[np.complex64]])
 assert_type(c8[NoneNotEmpty], np.ndarray[tuple[Any, ...], np.dtype[np.complex64]])
 
 assert_type(c16[None], np.ndarray[tuple[int], np.dtype[np.complex128]])
@@ -121,9 +119,7 @@ assert_type(c16[None1], np.ndarray[tuple[int], np.dtype[np.complex128]])
 assert_type(c16[None2], np.ndarray[tuple[int, int], np.dtype[np.complex128]])
 assert_type(c16[None3], np.ndarray[tuple[int, int, int], np.dtype[np.complex128]])
 assert_type(c16[None4], np.ndarray[tuple[Any, ...], np.dtype[np.complex128]])
-assert_type(
-    c16[NoneN], np.complex128 | np.ndarray[tuple[Any, ...], np.dtype[np.complex128]]
-)
+assert_type(c16[NoneN], np.complex128 | np.ndarray[tuple[Any, ...], np.dtype[np.complex128]])
 assert_type(c16[NoneNotEmpty], np.ndarray[tuple[Any, ...], np.dtype[np.complex128]])
 
 assert_type(U[0], str)
