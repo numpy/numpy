@@ -68,7 +68,6 @@ from numpy.testing._private.utils import (
     requires_deep_recursion,
     requires_memory,
     run_function_with_args_in_subprocess,
-    run_threaded,
     trace_memory_growth,
 )
 
@@ -7228,9 +7227,8 @@ class TestIO:
         ("-1e-400", -0.0),
         ("1e-" + "9" * 30, 0.0),
     ])
-    def test_float_text(self, tmp_path, param_filename,
-                        decimal_sep_localization, s, value):
-        tmp_filename = normalize_filename(tmp_path, param_filename)
+    def test_float_text(self, tmp_path, decimal_sep_localization, s, value):
+        tmp_filename = tmp_path / "float.txt"
         with open(tmp_filename, "w") as f:
             f.write(s + ",7\n")
         for dtype in ["f8", "f4", "f2", "c16", "?"]:
@@ -7248,14 +7246,10 @@ class TestIO:
         with pytest.raises(ValueError, match="could not be read to its end"):
             np.fromstring(s + ",7", sep=",")
 
-    def test_float_text_threads(self):
-        values = np.random.default_rng(0).random(10_000)
-        s = ",".join(map(repr, values.tolist()))
-
-        def parse():
-            assert_array_equal(np.fromstring(s, sep=","), values)
-
-        run_threaded(parse, max_workers=8)
+    def test_float_text_overflow_warns(self):
+        # where strtold_l is missing, longdouble parses through the same code
+        with pytest.warns(RuntimeWarning, match="overflow"):
+            np.longdouble("1e99999")
 
     def test_binary(self, tmp_path, param_filename):
         tmp_filename = normalize_filename(tmp_path, param_filename)

@@ -8,6 +8,7 @@
 #include "numpy/npy_math.h"
 
 #include "npy_config.h"
+#include "numpyos.h"
 
 
 
@@ -449,50 +450,6 @@ NumPyOS_ascii_strncasecmp(const char* s1, const char* s2, size_t len)
         return *s1 - *s2;
     }
     return 0;
-}
-
-/* In npy_from_chars.cpp; needs no GIL, so text parsing can run threaded. */
-NPY_NO_EXPORT double
-npy_from_chars_double(const char *start, const char *end, char **endptr);
-
-/*
- * NumPyOS_ascii_strtod_plain:
- *
- * PyOS_ascii_strtod work-alike, with no enhanced features,
- * for forward compatibility with Python >= 2.7
- */
-static double
-NumPyOS_ascii_strtod_plain(const char *s, char** endptr)
-{
-    /*
-     * The parser needs the end of the number, but s is only NUL-terminated.
-     * Find it with the grammar of read_numberlike_string: scanning on to the
-     * end of s would make fromstring quadratic for a sign separator ("1-2-3").
-     */
-    const char *end = s;
-
-    if (*end == '+' || *end == '-') {
-        ++end;
-    }
-    while (NumPyOS_ascii_isdigit(*end)) {
-        ++end;
-    }
-    if (*end == '.') {
-        ++end;
-        while (NumPyOS_ascii_isdigit(*end)) {
-            ++end;
-        }
-    }
-    if (*end == 'e' || *end == 'E') {
-        ++end;
-        if (*end == '+' || *end == '-') {
-            ++end;
-        }
-        while (NumPyOS_ascii_isdigit(*end)) {
-            ++end;
-        }
-    }
-    return npy_from_chars_double(s, end, endptr);
 }
 
 /*
