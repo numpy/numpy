@@ -442,7 +442,7 @@ typedef struct {
  */
 static int
 try_reduction(PyArray_ArrayFunctionDispatcherObject *self,
-        PyObject *const *args, Py_ssize_t nargsf, PyObject *kwnames, PyObject **result)
+        PyObject *const *args, size_t nargsf, PyObject *kwnames, PyObject **result)
 {
     PyObject *a = NULL, *axis = Py_None, *out = Py_None;
     PyObject *dtype = self->reduction_kind == REDUCTION_ANY_ALL ? (PyObject *)&PyBool_Type : Py_None;
@@ -627,9 +627,11 @@ fix_name_if_typeerror(PyArray_ArrayFunctionDispatcherObject *self)
 
 
 static PyObject *
-dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
-        PyObject *const *args, Py_ssize_t len_args, PyObject *kwnames)
+dispatcher_vectorcall(PyObject *obj,
+        PyObject *const *args, size_t len_args, PyObject *kwnames)
 {
+    PyArray_ArrayFunctionDispatcherObject *self =
+            (PyArray_ArrayFunctionDispatcherObject *)obj;
     PyObject *result = NULL;
     PyObject *types = NULL;
     PyObject *relevant_args = NULL;
@@ -703,7 +705,7 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
         Py_INCREF(implementing_args[0]);
 
         /* do not pass the like argument */
-        len_args = PyVectorcall_NARGS(len_args) - 1;
+        len_args = (size_t)(PyVectorcall_NARGS(len_args) - 1);
         len_args |= PY_VECTORCALL_ARGUMENTS_OFFSET;
         args++;
     }
@@ -729,7 +731,8 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
 
     /* Find args and kwargs as tuple and dict, as we pass them out: */
     if (get_args_and_kwargs(
-            args, len_args, kwnames, &packed_args, &packed_kwargs) < 0) {
+            args, PyVectorcall_NARGS(len_args), kwnames,
+            &packed_args, &packed_kwargs) < 0) {
         goto cleanup;
     }
 
@@ -803,7 +806,7 @@ dispatcher_new(PyTypeObject *cls, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    self->vectorcall = (vectorcallfunc)dispatcher_vectorcall;
+    self->vectorcall = dispatcher_vectorcall;
     self->dict = NULL;
     self->reduction = NULL;
     self->reduction_kind = REDUCTION_NONE;
