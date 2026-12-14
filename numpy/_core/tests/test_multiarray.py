@@ -11782,6 +11782,18 @@ class TestWritebackIfCopy:
 
 
 class TestArange:
+    @pytest.mark.parametrize("start, stop, step, dtype", [
+        (0, 108086391056891901, 1080863910568919, np.uint64),
+        (0, -9007199254740994, -9007199254740993, np.int64),
+        (2**63, 2**64 - 1, 2**63 - 2, np.uint64),
+        (0, 2**63, 2**63 - 1, ">i8"),
+    ])
+    def test_large_integer_length(self, start, stop, step, dtype):
+        expected = np.array(list(range(start, stop, step)), dtype=dtype)
+        actual = np.arange(start, stop, step, dtype=dtype)
+        assert actual.dtype == expected.dtype
+        assert_array_equal(actual, expected)
+
     @pytest.mark.parametrize("stop", [np.inf, float(np.iinfo(np.intp).max + 1)])
     def test_size_exceeded(self, stop):
         assert_raises_regex(
@@ -11796,11 +11808,13 @@ class TestArange:
         )
 
     def test_zero_step(self):
-        assert_raises(ZeroDivisionError, np.arange, 0, 10, 0)
+        with pytest.raises(ZeroDivisionError, match="^division by zero$"):
+            np.arange(0, 10, 0)
         assert_raises(ZeroDivisionError, np.arange, 0.0, 10.0, 0.0)
 
         # empty range
-        assert_raises(ZeroDivisionError, np.arange, 0, 0, 0)
+        with pytest.raises(ZeroDivisionError, match="^division by zero$"):
+            np.arange(0, 0, 0)
         assert_raises(ZeroDivisionError, np.arange, 0.0, 0.0, 0.0)
 
     def test_require_range(self):

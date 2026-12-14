@@ -3300,6 +3300,41 @@ _calc_length(PyObject *start, PyObject *stop, PyObject *step, PyObject **next, i
     return len;
 }
 
+/*
+ * Calculate the length exactly when the arguments are Python integers.
+ * ceil((stop - start) / step) = -floor((start - stop) / step).
+ */
+static npy_intp
+_calc_integer_length(PyObject *start, PyObject *stop, PyObject *step, PyObject **next)
+{
+    PyObject *delta = PyNumber_Subtract(start, stop);
+    if (delta == NULL) {
+        return -1;
+    }
+    PyObject *quotient = PyNumber_FloorDivide(delta, step);
+    Py_DECREF(delta);
+    if (quotient == NULL) {
+        if (PyErr_ExceptionMatches(PyExc_ZeroDivisionError)) {
+            PyErr_SetString(PyExc_ZeroDivisionError, "division by zero");
+        }
+        return -1;
+    }
+    PyObject *length = PyNumber_Negative(quotient);
+    Py_DECREF(quotient);
+    if (length == NULL) {
+        return -1;
+    }
+    npy_intp len = PyArray_PyIntAsIntp(length);
+    Py_DECREF(length);
+    if (len > 0) {
+        *next = PyNumber_Add(start, step);
+        if (*next == NULL) {
+            return -1;
+        }
+    }
+    return len;
+}
+
 /* Return 1 if obj has a complex dtype, 0 if not, -1 on error */
 static int
 _object_is_complex(PyObject *obj)
@@ -3427,8 +3462,14 @@ PyArray_ArangeObj(PyObject *start, PyObject *stop, PyObject *step, PyArray_Descr
     }
 
     /* calculate the length and next = start + step*/
-    length = _calc_length(start, stop, step, &next,
-                          PyTypeNum_ISCOMPLEX(dtype->type_num));
+    if (PyTypeNum_ISINTEGER(dtype->type_num) && PyLong_CheckExact(start) &&
+            PyLong_CheckExact(stop) && PyLong_CheckExact(step)) {
+        length = _calc_integer_length(start, stop, step, &next);
+    }
+    else {
+        length = _calc_length(start, stop, step, &next,
+                              PyTypeNum_ISCOMPLEX(dtype->type_num));
+    }
     PyObject *err = PyErr_Occurred();
     if (err) {
         if (PyErr_GivenExceptionMatches(err, PyExc_OverflowError)) {
