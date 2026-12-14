@@ -155,6 +155,16 @@ your system.
     run a ``.bat`` file for the correct bitness and architecture (e.g., for
     64-bit Intel CPUs, use ``vcvars64.bat``).
 
+    When using the Windows Command Prompt, change the active code page to
+    UTF-8 after activating the MSVC environment and before building NumPy:
+
+    .. code-block:: bat
+
+        chcp 65001
+
+    Otherwise, Meson's compiler detection may fail to parse the output of
+    ``cl.exe`` when using the default OEM code page.
+
     For detailed guidance, see `Use the Microsoft C++ toolset from the command line
     <https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-170>`__.
 
