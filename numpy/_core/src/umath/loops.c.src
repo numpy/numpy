@@ -14,6 +14,7 @@
 #include "numpy/halffloat.h"
 #include "lowlevel_strided_loops.h"
 #include "loops_utils.h"
+#include "loops.h"
 #include "gil_utils.h"
 #include "npy_extint128.h"
 #include "npy_float_to_int.h"
@@ -514,8 +515,8 @@ NPY_NO_EXPORT void
 
 NPY_NO_EXPORT NPY_GCC_OPT_3 int
 @TYPE@_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-                      char **args, npy_intp const *dimensions, npy_intp const *steps,
-                      void *NPY_UNUSED(func))
+                      char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+                      NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
@@ -1352,8 +1353,8 @@ NPY_NO_EXPORT void
 
 NPY_NO_EXPORT int
 @TYPE@_floor_divide_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char **args, npy_intp const *dimensions, npy_intp const *steps,
-         void *NPY_UNUSED(func))
+         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+         NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
@@ -1511,8 +1512,8 @@ LONGDOUBLE_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps
 
 NPY_NO_EXPORT int
 LONGDOUBLE_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char **args, npy_intp const *dimensions, npy_intp const *steps,
-         void *NPY_UNUSED(func))
+         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+         NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
@@ -1638,9 +1639,9 @@ HALF_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void
 }
 
 NPY_NO_EXPORT int
-HALF_@kind@_indexed(void *NPY_UNUSED(context),
-         char **args, npy_intp const *dimensions, npy_intp const *steps,
-         void *NPY_UNUSED(func))
+HALF_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
+         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+         NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
@@ -1765,8 +1766,8 @@ HALF_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void
 
 NPY_NO_EXPORT int
 HALF_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char **args, npy_intp const *dimensions, npy_intp const *steps,
-         void *NPY_UNUSED(func))
+         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+         NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
@@ -1808,8 +1809,8 @@ HALF_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void
 
 NPY_NO_EXPORT int
 HALF_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char **args, npy_intp const *dimensions, npy_intp const *steps,
-         void *NPY_UNUSED(func))
+         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+         NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
@@ -1887,8 +1888,8 @@ HALF_floor_divide(char **args, npy_intp const *dimensions, npy_intp const *steps
 
 NPY_NO_EXPORT int
 HALF_floor_divide_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char **args, npy_intp const *dimensions, npy_intp const *steps,
-         void *NPY_UNUSED(func))
+         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
+         NpyAuxData *NPY_UNUSED(func))
 {
     char *ip1 = args[0];
     char *indxp = args[1];
