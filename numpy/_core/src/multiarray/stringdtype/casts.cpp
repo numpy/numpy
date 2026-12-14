@@ -150,36 +150,38 @@ string_to_string_resolve_descriptors(PyObject *NPY_UNUSED(self),
                                      PyArray_Descr *loop_descrs[2],
                                      npy_intp *view_offset)
 {
-    if (given_descrs[1] == NULL) {
+    auto *src = (PyArray_StringDTypeObject *)given_descrs[0];
+    auto *dst = (PyArray_StringDTypeObject *)given_descrs[1];
+    NPY_CASTING casting = NPY_NO_CASTING;
+    int same_na = 1;
+
+    if (dst == NULL) {
         loop_descrs[1] = stringdtype_finalize_descr(given_descrs[0]);
         if (loop_descrs[1] == NULL) {
             return (NPY_CASTING)-1;
         }
+        dst = (PyArray_StringDTypeObject *)loop_descrs[1];
     }
     else {
+        same_na = na_eq_cmp(src->na_object, dst->na_object);
+        if (same_na < 0) {
+            return (NPY_CASTING)-1;
+        }
+        /* Ordinary strings have the same representation in every StringDType. */
+        if (src->na_object != NULL && !same_na) {
+            casting = dst->na_object == NULL ? NPY_UNSAFE_CASTING : NPY_SAFE_CASTING;
+        }
         Py_INCREF(given_descrs[1]);
         loop_descrs[1] = given_descrs[1];
     }
-
     Py_INCREF(given_descrs[0]);
     loop_descrs[0] = given_descrs[0];
 
-    PyArray_StringDTypeObject *descr0 = (PyArray_StringDTypeObject *)loop_descrs[0];
-    PyArray_StringDTypeObject *descr1 = (PyArray_StringDTypeObject *)loop_descrs[1];
-
-    if ((descr0->na_object != NULL) && (descr1->na_object == NULL)) {
-        // Cast from a dtype with an NA to one without, so it's a lossy
-        // unsafe cast. The other way around is still safe, because
-        // there isn't an NA in the source to lossily convert.
-        return NPY_UNSAFE_CASTING;
-    }
-
-    // views are only legal between descriptors that share allocators (e.g. the same object)
-    if (descr0->allocator == descr1->allocator) {
+    /* A writable view must agree on missing values in both directions. */
+    if (same_na && src->allocator == dst->allocator) {
         *view_offset = 0;
-    };
-
-    return NPY_NO_CASTING;
+    }
+    return casting;
 }
 
 static int
@@ -1905,7 +1907,7 @@ string_to_void_resolve_descriptors(PyObject *NPY_UNUSED(self),
         PyErr_SetString(
                 PyExc_TypeError,
                 "Casting from StringDType to a fixed-width dtype with an "
-                "unspecified size is only supported with the widths can be "
+                "unspecified size is only supported when the widths can be "
                 "inferred from the values of an array being cast, specify "
                 "an explicit size for the output dtype instead.");
         return (NPY_CASTING)-1;
@@ -2265,7 +2267,7 @@ get_casts() {
 
     PyArrayMethod_Spec *StringToBoolCastSpec = get_cast_spec(
         make_s2type_name(NPY_BOOL),
-        NPY_SAME_KIND_CASTING,
+        NPY_UNSAFE_CASTING,
         NPY_METH_NO_FLOATINGPOINT_ERRORS,
         s2b_dtypes,
         s2b_slots
@@ -2276,7 +2278,7 @@ get_casts() {
 
     PyArrayMethod_Spec *BoolToStringCastSpec = get_cast_spec(
         make_type2s_name(NPY_BOOL),
-        NPY_SAME_KIND_CASTING,
+        NPY_SAFE_CASTING,
         NPY_METH_NO_FLOATINGPOINT_ERRORS,
         b2s_dtypes,
         b2s_slots
@@ -2329,9 +2331,11 @@ get_casts() {
     PyArray_DTypeMeta **s2v_dtypes = get_dtypes(
             &PyArray_StringDType, &PyArray_VoidDType);
 
+    // Neither direction supports structured or subarray dtypes. Always
+    // resolve the void descriptor, even for an unsafe cast.
     PyArrayMethod_Spec *StringToVoidCastSpec = get_cast_spec(
         make_s2type_name(NPY_VOID),
-        NPY_SAME_KIND_CASTING,
+        (NPY_CASTING)-1,
         fixed_width_flags,
         s2v_dtypes,
         s2v_slots
@@ -2342,7 +2346,7 @@ get_casts() {
 
     PyArrayMethod_Spec *VoidToStringCastSpec = get_cast_spec(
         make_type2s_name(NPY_VOID),
-        NPY_SAME_KIND_CASTING,
+        (NPY_CASTING)-1,
         fixed_width_flags,
         v2s_dtypes,
         v2s_slots

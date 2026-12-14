@@ -159,10 +159,9 @@ returns ``True``.
 String Missing Data Sentinels
 +++++++++++++++++++++++++++++
 
-A string missing data value is an instance of ``str`` or subtype of ``str``. If
-such an array is passed to a string operation or a cast, "missing" entries are
-treated as if they have a value given by the string sentinel. Comparison
-operations similarly use the sentinel value directly for missing entries.
+If the sentinel is a string, string operations and comparisons use that
+string as the value of missing entries. For casts between ``StringDType``
+instances, see :ref:`stringdtype-sentinel-casting`.
 
 Other Sentinels
 +++++++++++++++
@@ -177,6 +176,28 @@ sentinel, then operations such as sorting will raise an error:
   Traceback (most recent call last):
   ...
   ValueError: Cannot compare null that is not a nan-like value
+
+.. _stringdtype-sentinel-casting:
+
+Casting Between Dtypes With Different Sentinels
++++++++++++++++++++++++++++++++++++++++++++++++
+
+Changing the sentinel preserves missing values. Dropping it turns them
+into ordinary strings:
+
+  >>> arr = np.array(["hello", np.nan], dtype=StringDType(na_object=np.nan))
+  >>> arr.astype(StringDType(na_object=None), casting="safe")
+  array(['hello', None], dtype=StringDType(na_object=None))
+  >>> arr.astype(StringDType(), casting="unsafe")
+  array(['hello', 'nan'], dtype=StringDType())
+
+The casting rule depends on the dtypes, even if the array contains no
+missing values. Adding a sentinel is allowed with ``casting="no"``.
+
+.. versionchanged:: 2.7
+   Changing one sentinel to another now requires ``"safe"`` casting or
+   a less restrictive rule. String ufuncs also apply these rules when
+   writing to ``out``.
 
 Coercing Non-strings
 --------------------
@@ -197,6 +218,20 @@ disables string coercion by setting ``coerce=False`` in the initializer:
 This allows strict data validation in the same pass over the data NumPy uses to
 create the array. Setting ``coerce=True`` recovers the default behavior allowing
 coercion to strings.
+
+Casting to Booleans
+-------------------
+
+Casting strings to booleans tests whether each string is nonempty.
+For example, both ``"False"`` and ``"0"`` convert to ``True``:
+
+  >>> arr = np.array(["", "x", "False", "0"], dtype=StringDType())
+  >>> arr.astype(bool)
+  array([False,  True,  True,  True])
+
+.. versionchanged:: 2.7
+   Casting from ``StringDType`` to ``bool`` now requires
+   ``casting="unsafe"``. Previously, ``casting="same_kind"`` also worked.
 
 Casting To and From Fixed-Width Strings
 ---------------------------------------

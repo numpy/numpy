@@ -607,7 +607,7 @@ def test_self_casts(dtype, dtype2, strings):
         arr.astype(dtype2, casting="safe")
     elif dtype2._has_na:
         assert newarr[-1] == ""
-        arr.astype(dtype2, casting="safe")
+        arr.astype(dtype2, casting="no")
     else:
         arr.astype(dtype2, casting="safe")
 
@@ -624,6 +624,12 @@ def test_self_casts(dtype, dtype2, strings):
                 arr[:-1] == newarr[:-1]
             return
     assert_array_equal(arr[:-1], newarr[:-1])
+
+
+def test_changing_na_object_requires_cast():
+    arr = np.array(["a", np.nan], dtype=StringDType(na_object=np.nan))
+    with pytest.raises(TypeError, match="rule 'no'"):
+        arr.astype(StringDType(na_object=None), casting="no")
 
 
 def test_cast_method_names():
@@ -1734,7 +1740,7 @@ def test_arrfuncs_zeros(arrfunc, expected):
 @pytest.mark.parametrize(
     ("strings", "cast_answer", "any_answer", "all_answer"),
     [
-        [["hello", "world"], [True, True], True, True],
+        [["False", "0"], [True, True], True, True],
         [["", ""], [False, False], False, False],
         [["hello", ""], [True, False], True, False],
         [["", "world"], [False, True], True, False],
@@ -1743,6 +1749,8 @@ def test_arrfuncs_zeros(arrfunc, expected):
 def test_cast_to_bool(strings, cast_answer, any_answer, all_answer):
     sarr = np.array(strings, dtype="T")
     assert_array_equal(sarr.astype("bool"), cast_answer)
+    with pytest.raises(TypeError, match="same_kind"):
+        np.copyto(np.empty(sarr.shape, dtype=bool), sarr)
 
     assert np.any(sarr) == any_answer
     assert np.all(sarr) == all_answer
@@ -1759,7 +1767,8 @@ def test_cast_to_bool(strings, cast_answer, any_answer, all_answer):
 )
 def test_cast_from_bool(strings, cast_answer):
     barr = np.array(strings, dtype=bool)
-    assert_array_equal(barr.astype("T"), np.array(cast_answer, dtype="T"))
+    assert_array_equal(barr.astype("T", casting="safe"),
+                       np.array(cast_answer, dtype="T"))
 
 
 @pytest.mark.parametrize("bitsize", [8, 16, 32, 64])
@@ -2097,6 +2106,15 @@ class TestFixedWidthCastSafety:
             assert not np.can_cast("T", target, casting="safe")
             assert np.can_cast("T", target, casting="same_kind")
             assert np.can_cast("T", target, casting="unsafe")
+
+    def test_void_cast_safety(self):
+        assert not np.can_cast("T", "V5", casting="same_kind")
+        assert np.can_cast("T", "V5", casting="unsafe")
+        assert not np.can_cast("T", "V", casting="unsafe")
+        assert np.can_cast("V5", "T", casting="same_kind")
+        for dt in (np.dtype("i4,i4"), np.dtype(("i4", 2))):
+            assert not np.can_cast("T", dt, casting="unsafe")
+            assert not np.can_cast(dt, "T", casting="unsafe")
 
     def test_unicode_surrogate_runtime_error(self):
         arr = np.array(["\ud800"], dtype="U1")
@@ -3228,6 +3246,12 @@ def test_mixed_instance_null_handling():
         with pytest.raises(ValueError, match="not supported"):
             np.strings.find(a, b)
 
+    # An in-place add would drop the missing value sentinel.
+    with pytest.raises(TypeError, match="same_kind"):
+        plain += withna
+    np.add(plain, withna, out=plain, casting="unsafe")
+    assert plain.tolist() == ["xz", "nan"]
+
 
 @pytest.mark.parametrize("op", [
     lambda a, b: np.add(a, b),
@@ -4008,6 +4032,14 @@ def test_accumulate_reduceat_out_na_object(convert):
     out = np.empty(2, dtype=dtype)
     np.maximum.reduceat(a, [0, 3], out=out)
     assert out.tolist() == [max(words[:3]), max(words[3:])]
+
+
+def test_accumulate_converts_missing_values_after_addition():
+    # None cannot participate in addition, but can store a missing result.
+    words = np.array(["a", np.nan, "b"], dtype=StringDType(na_object=np.nan))
+    out = np.empty(3, dtype=StringDType(na_object=None))
+    np.add.accumulate(words, out=out)
+    assert out.tolist() == ["a", None, None]
 
 
 def test_nditer_distinct_allocators():
