@@ -771,7 +771,8 @@ _convert_from_commastring(PyObject *obj, int align)
             &state->runtime_imports._commastring) == -1) {
         return NULL;
     }
-    parsed = PyObject_Vectorcall(state->runtime_imports._commastring, &obj, 1, NULL);
+    parsed = PyObject_Vectorcall(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._commastring), &obj, 1, NULL);
     if (parsed == NULL) {
         return NULL;
     }
@@ -1079,7 +1080,7 @@ _convert_from_field_dict(PyObject *obj, int align)
     }
 
     return (PyArray_Descr *)PyObject_CallFunctionObjArgs(
-        state->runtime_imports._usefields, obj,
+        NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._usefields), obj,
         align ? Py_True : Py_False, NULL);
 }
 
@@ -2271,7 +2272,9 @@ arraydescr_name_get(PyArray_Descr *self, void *NPY_UNUSED(ignored))
             &state->runtime_imports._name_get) < 0) {
         return NULL;
     }
-    return PyObject_CallOneArg(state->runtime_imports._name_get, (PyObject *)self);
+    return PyObject_CallOneArg(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._name_get),
+            (PyObject *)self);
 }
 
 static PyObject *
