@@ -322,10 +322,25 @@ NPY_NO_EXPORT void
 NPY_CPU_DISPATCH_CURFX(HALF_sinc)(char **args, npy_intp const *dimensions,
                                   npy_intp const *steps, void *NPY_UNUSED(data))
 {
-    const Sinc<float> op;
-    UNARY_LOOP
-    {
-        *(np::Half *)op1 = np::Half(op(float(*(np::Half *)ip1)));
+    // convert to float in blocks and reuse the float kernel
+    const npy_intp len = dimensions[0];
+    const npy_intp sin = steps[0], sout = steps[1];
+    char *in = args[0], *out = args[1];
+    constexpr npy_intp kBufferLen = 4096 / sizeof(float);
+#if NPY_HWY
+    HWY_ALIGN
+#endif
+    float buffer[kBufferLen];
+    for (npy_intp processed = 0; processed < len;) {
+        const npy_intp chunk = std::min(kBufferLen, len - processed);
+        for (npy_intp i = 0; i < chunk; ++i, in += sin) {
+            buffer[i] = float(*(np::Half *)in);
+        }
+        unary_contig(Sinc<float>(), buffer, buffer, chunk);
+        for (npy_intp i = 0; i < chunk; ++i, out += sout) {
+            *(np::Half *)out = np::Half(buffer[i]);
+        }
+        processed += chunk;
     }
 }
 
