@@ -2329,8 +2329,7 @@ gentype_astype(PyObject *self,
         }
     }
 
-    if (!PyArray_CanCastArrayTo(temp, to, casting)) {
-        PyErr_Clear();
+    if (npy_can_cast_array_to(temp, to, casting) <= 0) {
         npy_set_invalid_cast_error(
                 PyArray_DESCR(temp), to, casting, PyArray_NDIM(temp) == 0);
         Py_DECREF(to);

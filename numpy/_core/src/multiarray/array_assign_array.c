@@ -361,8 +361,8 @@ PyArray_AssignArray(PyArrayObject *dst, PyArrayObject *src,
     }
 
     /* Check the casting rule */
-    if (!PyArray_CanCastTypeTo(PyArray_DESCR(src),
-                                PyArray_DESCR(dst), casting)) {
+    if (npy_can_cast_type_to(
+            PyArray_DESCR(src), PyArray_DESCR(dst), casting) <= 0) {
         npy_set_invalid_cast_error(
                 PyArray_DESCR(src), PyArray_DESCR(dst), casting, NPY_FALSE);
         goto fail;
