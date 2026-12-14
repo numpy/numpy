@@ -2241,9 +2241,6 @@ def genfromtxt(fname, dtype=float, comments='#', delimiter=None,
         # Make sure we have the corrected keys in user_converters...
         user_converters.update(uc_update)
 
-        # Fixme: possible error as following variable never used.
-        # miss_chars = [_.missing_values for _ in converters]
-
         # Initialize the output lists ...
         # ... rows
         rows = []

@@ -136,6 +136,7 @@ extern "C" {
     F(_UFuncBinaryResolutionError)                                              \
     F(_UFuncInputCastingError)                                                  \
     F(_UFuncNoLoopError)                                                        \
+    F(_UFuncNoReductionLoopError)                                               \
     F(_UFuncOutputCastingError)                                                 \
     F(math_floor_func)                                                          \
     F(math_ceil_func)                                                           \
@@ -218,6 +219,7 @@ extern "C" {
     F(internal_gcd_func)                \
     F(_mean)                            \
     F(NO_NEP50_WARNING)                 \
+    F(_name_get)                        \
     F(npy_ctypes_check)                 \
     F(numpy_matrix)                     \
     F(_prod)                            \

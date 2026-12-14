@@ -5526,10 +5526,6 @@ _multiarray_umath_exec_impl(PyObject *m, multiarray_umath_state *state) {
         return -1;
     }
 
-    if (init_import_mutex() < 0) {
-        return -1;
-    }
-
     if (init_extobj() < 0) {
         return -1;
     }
@@ -5816,7 +5812,7 @@ _multiarray_umath_exec_impl(PyObject *m, multiarray_umath_state *state) {
     }
 
     if (PyObject_CallFunction(
-            state->runtime_imports._add_dtype_helper,
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
             "Os", (PyObject *)&PyArray_StringDType, NULL) == NULL) {
         return -1;
     }

@@ -243,34 +243,6 @@ num_codepoints_for_utf8_bytes(const unsigned char *s, size_t *num_codepoints, si
     return state != UTF8_ACCEPT;
 }
 
-NPY_NO_EXPORT void
-find_start_end_locs(char* buf, size_t buffer_size, npy_int64 start_index, npy_int64 end_index,
-                    char **start_loc, char **end_loc) {
-    size_t bytes_consumed = 0;
-    size_t num_codepoints = 0;
-    if (num_codepoints == (size_t) start_index) {
-        *start_loc = buf;
-    }
-    if (num_codepoints == (size_t) end_index) {
-        *end_loc = buf;
-    }
-    while (bytes_consumed < buffer_size && num_codepoints < (size_t) end_index) {
-        size_t num_bytes = num_bytes_for_utf8_character_bounded(
-                (const unsigned char*)buf, buffer_size - bytes_consumed);
-        num_codepoints += 1;
-        bytes_consumed += num_bytes;
-        buf += num_bytes;
-        if (num_codepoints == (size_t) start_index) {
-            *start_loc = buf;
-        }
-        if (num_codepoints == (size_t) end_index) {
-            *end_loc = buf;
-        }
-    }
-    assert(start_loc != NULL);
-    assert(end_loc != NULL);
-}
-
 NPY_NO_EXPORT size_t
 utf8_character_index(
         const char* start_loc, size_t start_byte_offset, size_t start_index,

@@ -865,7 +865,7 @@ class _DomainCheckInterval:
     """
 
     def __init__(self, a, b):
-        "domain_check_interval(a,b)(x) = true where x < a or y > b"
+        "domain_check_interval(a,b)(x) = true where x < a or x > b"
         if a > b:
             (a, b) = (b, a)
         self.a = a

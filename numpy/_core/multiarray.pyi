@@ -2,7 +2,7 @@ import datetime as dt
 from _typeshed import Incomplete, StrOrBytesPath, SupportsLenAndGetItem
 from collections.abc import Buffer, Callable, Iterable, Sequence
 from decimal import Decimal
-from types import EllipsisType, TracebackType
+from types import CapsuleType, EllipsisType, TracebackType
 from typing import (
     Any,
     ClassVar,
@@ -14,11 +14,11 @@ from typing import (
     Protocol,
     Self,
     SupportsIndex,
+    TypeVar,
     final,
     overload,
     type_check_only,
 )
-from typing_extensions import CapsuleType, TypeVar
 
 import numpy as np
 from numpy import (

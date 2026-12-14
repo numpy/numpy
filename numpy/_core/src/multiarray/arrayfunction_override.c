@@ -258,7 +258,7 @@ set_no_matching_types_error(PyObject *public_api, PyObject *types)
             "array_function_errmsg_formatter",
             &state->runtime_imports.array_function_errmsg_formatter) == 0) {
         PyObject *errmsg = PyObject_CallFunctionObjArgs(
-                state->runtime_imports.array_function_errmsg_formatter,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.array_function_errmsg_formatter),
                 public_api, types, NULL);
         if (errmsg != NULL) {
             PyErr_SetObject(PyExc_TypeError, errmsg);

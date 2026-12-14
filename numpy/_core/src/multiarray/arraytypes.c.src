@@ -1023,16 +1023,7 @@ OBJECT_getitem(void *ip, void *NPY_UNUSED(ap))
 static int
 OBJECT_setitem(PyArray_Descr *descr, PyObject *op, char *ov)
 {
-    PyObject *obj;
-
-    memcpy(&obj, ov, sizeof(obj));
-
-    Py_INCREF(op);
-    /* A newly created array/buffer may only be NULLed, so XDECREF */
-    Py_XDECREF(obj);
-
-    memcpy(ov, &op, sizeof(op));
-
+    npy_xsetref_unaligned(ov, Py_NewRef(op));
     return PyErr_Occurred() ? -1 : 0;
 }
 
@@ -2392,24 +2383,17 @@ OBJECT_copyswapn(PyObject **dst, npy_intp dstride, PyObject **src,
             dstride /= sizeof(PyObject **);
             sstride /= sizeof(PyObject **);
             for (i = 0; i < n; i++) {
-                Py_XINCREF(*src);
-                Py_XDECREF(*dst);
-                *dst = *src;
+                Py_XSETREF(*dst, Py_XNewRef(*src));
                 dst += dstride;
                 src += sstride;
             }
         }
         else {
             unsigned char *dstp, *srcp;
-            PyObject *tmp;
             dstp = (unsigned char*)dst;
             srcp = (unsigned char*)src;
             for (i = 0; i < n; i++) {
-                memcpy(&tmp, srcp, sizeof(tmp));
-                Py_XINCREF(tmp);
-                memcpy(&tmp, dstp, sizeof(tmp));
-                Py_XDECREF(tmp);
-                memcpy(dstp, srcp, sizeof(tmp));
+                npy_xcopyref_unaligned(dstp, srcp);
                 dstp += dstride;
                 srcp += sstride;
             }
@@ -2427,17 +2411,10 @@ OBJECT_copyswap(PyObject **dst, PyObject **src, int NPY_UNUSED(swap),
     if (src != NULL) {
         if (NPY__ALIGNED(dst,sizeof(PyObject **)) &&
                 NPY__ALIGNED(src,sizeof(PyObject **))) {
-            Py_XINCREF(*src);
-            Py_XDECREF(*dst);
-            *dst = *src;
+            Py_XSETREF(*dst, Py_XNewRef(*src));
         }
         else {
-            PyObject *tmp;
-            memcpy(&tmp, (char *)src, sizeof(tmp));
-            Py_XINCREF(tmp);
-            memcpy(&tmp, (char *)dst, sizeof(tmp));
-            Py_XDECREF(tmp);
-            memcpy((char *)dst, (char *)src, sizeof(tmp));
+            npy_xcopyref_unaligned(dst, src);
         }
     }
 }
@@ -3297,30 +3274,58 @@ UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
 static int
 VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
 {
-    _PyArray_LegacyDescr *descr;
-    PyObject *names;
+    _PyArray_LegacyDescr *descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
+    PyArray_Descr *sub_base = NULL;
     PyArrayObject_fields dummy_struct;
     PyArrayObject *dummy = (PyArrayObject *)&dummy_struct;
     char *nip1, *nip2;
-    int i, res = 0, swap = 0;
+    npy_intp i, nfields;
+    int res = 0, swap = 0;
 
-    if (!PyArray_HASFIELDS(ap)) {
+    if (PyDataType_HASSUBARRAY(PyArray_DESCR(ap))) {
+        sub_base = descr->subarray->base;
+        if (sub_base->elsize == 0 || sub_base->type_num == NPY_UBYTE
+                || sub_base->type_num == NPY_STRING
+                || (sub_base->type_num == NPY_VOID && !PyDataType_HASFIELDS(sub_base)
+                    && !PyDataType_HASSUBARRAY(sub_base))) {
+            /* zero-size, or a base type that orders bytewise */
+            sub_base = NULL;
+        }
+    }
+    if (PyArray_HASFIELDS(ap)) {
+        nfields = PyTuple_GET_SIZE(descr->names);
+    }
+    else if (sub_base != NULL) {
+        /*
+         * We treat a subarray as multiple fields of the base type and
+         * compare element by element. Comparing the raw bytes is incorrect
+         * for most base types, e.g. sign bits for negative numbers or
+         * byteorder for little-endian multi-byte integers.
+         *
+         * This can potentially be made more elegant by comparing the
+         * subarray as a whole.
+         */
+        nfields = descr->elsize / sub_base->elsize;
+    }
+    else {
         return STRING_compare(ip1, ip2, ap);
     }
     PyObject *mem_handler = PyDataMem_GetHandler();
     if (mem_handler == NULL) {
         goto finish;
     }
-    descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
     /*
      * Compare on the first-field.  If equal, then
      * compare on the second-field, etc.
      */
-    names = descr->names;
-    for (i = 0; i < PyTuple_GET_SIZE(names); i++) {
+    for (i = 0; i < nfields; i++) {
         PyArray_Descr *new;
         npy_intp offset;
-        if (_unpack_field_index(descr, i, &new, &offset) < 0) {
+        if (sub_base != NULL) {
+            new = sub_base;
+            offset = i * sub_base->elsize;
+        }
+        else if (_unpack_field_index(descr, i, &new, &offset) < 0) {
             goto finish;
         }
         /* Set the fields needed by compare or copyswap */
@@ -3997,31 +4002,30 @@ BOOL_fill(PyObject **buffer, npy_intp length, void *NPY_UNUSED(ignored))
 
 /* this requires buffer to be filled with objects or NULL */
 static int
-OBJECT_fill(PyObject **buffer, npy_intp length, void *NPY_UNUSED(ignored))
+OBJECT_fill(void *data, npy_intp length, void *NPY_UNUSED(ignored))
 {
     int retval = 0;
     npy_intp i;
-    PyObject *start = buffer[0];
-    PyObject *delta = buffer[1];
-    PyObject *second;
+    PyObject **buffer = data;
+    PyObject *start = Py_XNewRef(buffer[0]);
+    PyObject *delta = Py_XNewRef(buffer[1]);
 
-    delta = PyNumber_Subtract(delta, start);
+    Py_XSETREF(delta, PyNumber_Subtract(delta, start));
     if (!delta) {
-        return -1;
+        goto error;
     }
-    second = start = PyNumber_Add(start, delta);
+    Py_XSETREF(start, PyNumber_Add(start, delta));
     if (!start) {
         goto error;
     }
     buffer += 2;
 
     for (i = 2; i < length; i++, buffer++) {
-        start = PyNumber_Add(start, delta);
+        Py_SETREF(start, PyNumber_Add(start, delta));
         if (!start) {
             goto error;
         }
-        Py_XDECREF(*buffer);
-        *buffer = start;
+        Py_XSETREF(*buffer, Py_NewRef(start));
     }
     goto finish;
 
@@ -4029,8 +4033,8 @@ error:
     retval = -1;
 
 finish:
-    Py_XDECREF(second);
-    Py_DECREF(delta);
+    Py_XDECREF(start);
+    Py_XDECREF(delta);
     return retval;
 }
 
@@ -4103,17 +4107,18 @@ static int
 
 
 /* this requires buffer to be filled with objects or NULL */
-static void
-OBJECT_fillwithscalar(PyObject **buffer, npy_intp length, PyObject **value,
+static int
+OBJECT_fillwithscalar(void *data, npy_intp length, void *value,
         void *NPY_UNUSED(ignored))
 {
     npy_intp i;
-    PyObject *val = *value;
+    PyObject **buffer = data;
+    PyObject *val = Py_XNewRef(*(PyObject **)value);
     for (i = 0; i < length; i++) {
-        Py_XINCREF(val);
-        Py_XDECREF(buffer[i]);
-        buffer[i] = val;
+        Py_XSETREF(buffer[i], Py_XNewRef(val));
     }
+    Py_XDECREF(val);
+    return 0;
 }
 /**begin repeat
  *

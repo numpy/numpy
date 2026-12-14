@@ -201,8 +201,8 @@ class TestReductionLoop:
     @pytest.mark.parametrize("method", ["reduce", "reduceat", "accumulate"])
     def test_no_reduction_loop_raises(self, method):
         args, kwargs = method_args(method, np.array([1, 2, 3]))
-        with pytest.raises(
-                TypeError, match="resolved loop does not register a reduction loop"):
+        with pytest.raises(np._core._exceptions._UFuncNoReductionLoopError,
+                           match="resolved loop does not register a reduction loop"):
             getattr(np.divmod, method)(*args, **kwargs)
 
     @pytest.mark.parametrize("method", ["reduce", "reduceat", "accumulate"])

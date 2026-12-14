@@ -1069,8 +1069,7 @@ static void
             return;
         }
         
-        Py_XDECREF(*(PyObject **)dataptr[nop]);
-        *(PyObject **)dataptr[nop] = sum;
+        Py_XSETREF(*(PyObject **)dataptr[nop], sum);
         for (int i = 0; i <= nop; ++i) {
             dataptr[i] += strides[i];
         }

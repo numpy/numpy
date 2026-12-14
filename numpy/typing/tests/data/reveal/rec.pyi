@@ -177,3 +177,13 @@ assert_type(
     np.rec.array(file_obj, formats=[np.int64, np.float64], names=["i8", "f8"]),
     _RecArray,
 )
+
+# reshape
+assert_type(REC_AR_V.reshape(None), _RecArray)
+assert_type(REC_AR_V.reshape(4), _RecArray)
+assert_type(REC_AR_V.reshape((4,)), np.recarray[tuple[int], np.dtype[np.record]])
+assert_type(REC_AR_V.reshape((2, 2)), np.recarray[tuple[int, int], np.dtype[np.record]])
+
+assert_type(REC_AR_V.reshape((2, 2), order="C"),  np.recarray[tuple[int, int], np.dtype[np.record]])
+
+assert_type(REC_AR_V.reshape(REC_AR_V.shape), _RecArray)

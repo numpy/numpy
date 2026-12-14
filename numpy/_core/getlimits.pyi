@@ -1,7 +1,6 @@
 from functools import cached_property
 from types import GenericAlias
-from typing import Final, Generic, Self, overload
-from typing_extensions import TypeVar
+from typing import Final, Generic, Self, TypeVar, overload
 
 import numpy as np
 from numpy._typing import (

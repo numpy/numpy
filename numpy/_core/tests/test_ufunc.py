@@ -2712,6 +2712,15 @@ class TestUfunc:
         assert_array_equal(
             np.add.reduceat(arr_be, [1]), np.add.reduceat(arr_le, [1]))
 
+    def test_accumulate_reduceat_reject_mixed_loop(self):
+        # The addition loop needs a starting date and the inputs are durations.
+        deltas = np.array([1, 2], dtype="timedelta64[D]")
+        dates = np.empty(2, dtype="datetime64[D]")
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.accumulate(deltas, out=dates)
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.reduceat(deltas, [0], out=dates[:1])
+
     def test_reducelike_out_promotes(self):
         # Check that the out argument to reductions is considered for
         # promotion.  See also gh-20455.
@@ -2849,6 +2858,30 @@ class TestUfunc:
 
         with pytest.raises(ValueError, match="(shape|size)"):
             np.add.accumulate(arr, out=out)
+
+    @pytest.mark.parametrize("out_shape", [(3,), (1, 3)])
+    def test_reduceat_out_shape_mismatch_single_index(self, out_shape):
+        # A single index must not be broadcast to fill a longer `out`.
+        arr = np.arange(5)
+        out = np.full(out_shape, -1)
+        with pytest.raises(ValueError, match="(shape|dimensions)"):
+            np.add.reduceat(arr, [0], out=out)
+        assert (out == -1).all()
+
+    def test_reduceat_out_shape_mismatch_other_axis(self):
+        # The input must not be broadcast to fill a larger `out` either.
+        arr = np.ones((1, 5))
+        out = np.full((3, 2), -1.)
+        with pytest.raises(ValueError, match="shape"):
+            np.add.reduceat(arr, [0, 2], axis=1, out=out)
+        assert (out == -1).all()
+
+    @pytest.mark.parametrize("out_shape", [(2, 1), (2, 1, 1)])
+    def test_reduceat_out_trailing_length_one(self, out_shape):
+        # Extra trailing dimensions of length one in `out` are accepted.
+        out = np.empty(out_shape)
+        np.add.reduceat(np.arange(6.), [0, 3], out=out)
+        assert_array_equal(out.ravel(), [3, 12])
 
     @pytest.mark.parametrize("shape, out_shape", [
         ((0,), (1,)),       # Empty input must not bypass shape validation.

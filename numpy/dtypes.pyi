@@ -8,11 +8,11 @@ from typing import (
     Never,
     NoReturn,
     Self,
+    TypeVar,
     final,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 

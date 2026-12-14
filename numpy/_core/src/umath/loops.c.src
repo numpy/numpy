@@ -206,8 +206,7 @@ PyUFunc_O_O(char **args, npy_intp const *dimensions, npy_intp const *steps, void
         if (ret == NULL) {
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
 }
 
@@ -253,8 +252,7 @@ PyUFunc_O_O_method(char **args, npy_intp const *dimensions, npy_intp const *step
             Py_DECREF(meth_name);
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
     Py_DECREF(meth_name);
 }
@@ -281,8 +279,7 @@ PyUFunc_OO_O(char **args, npy_intp const *dimensions, npy_intp const *steps, voi
         if (ret == NULL) {
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
 }
 
@@ -311,8 +308,7 @@ PyUFunc_OOO_O(char **args, npy_intp const *dimensions, npy_intp const *steps, vo
         if (ret == NULL) {
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
 }
 
@@ -343,8 +339,7 @@ PyUFunc_OO_O_method(char **args, npy_intp const *dimensions, npy_intp const *ste
             Py_DECREF(meth_name);
             return;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
     Py_DECREF(meth_name);
 }
@@ -401,8 +396,7 @@ PyUFunc_On_Om(char **args, npy_intp const *dimensions, npy_intp const *steps, vo
         else if (nout == 1) {
             /* Single output expected, assign and continue */
             op = (PyObject **)ptrs[nin];
-            Py_XDECREF(*op);
-            *op = result;
+            Py_XSETREF(*op, result);
         }
         else if (PyTuple_Check(result) && nout == PyTuple_Size(result)) {
             /*
@@ -411,9 +405,7 @@ PyUFunc_On_Om(char **args, npy_intp const *dimensions, npy_intp const *steps, vo
              */
             for(j = 0; j < nout; j++) {
                 op = (PyObject **)ptrs[j+nin];
-                Py_XDECREF(*op);
-                *op = PyTuple_GET_ITEM(result, j);
-                Py_INCREF(*op);
+                Py_XSETREF(*op, Py_NewRef(PyTuple_GET_ITEM(result, j)));
             }
             Py_DECREF(result);
         }
@@ -2598,7 +2590,7 @@ OBJECT@suffix@_@kind@(char **args, npy_intp const *dimensions, npy_intp const *s
             *((npy_bool *)op1) = (npy_bool)ret;
         }
 #else
-        *((PyObject **)op1) = ret_obj;
+        Py_XSETREF(*(PyObject **)op1, ret_obj);
 #endif
     }
 }
@@ -2703,8 +2695,7 @@ OBJECT_sign(char **args, npy_intp const *dimensions, npy_intp const *steps, void
         if (ret == NULL) {
             break;
         }
-        Py_XDECREF(*out);
-        *out = ret;
+        Py_XSETREF(*out, ret);
     }
     Py_XDECREF(zero);
 }

@@ -1,7 +1,7 @@
 from collections import deque
 from pathlib import Path
+from types import CapsuleType
 from typing import Any, assert_type
-from typing_extensions import CapsuleType
 
 import numpy as np
 import numpy.typing as npt

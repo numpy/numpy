@@ -1,2 +1,0 @@
-* Some ufunc calls with ``dtype=`` now give a more different ``TypeError``
-  message and subclass.

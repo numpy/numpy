@@ -9,10 +9,12 @@ from typing import (
     Protocol,
     SupportsIndex,
     SupportsInt,
+    TypeIs,
+    TypeVar,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeIs, TypeVar, deprecated
+from warnings import deprecated
 
 import numpy as np
 from numpy import _OrderKACF

@@ -381,7 +381,8 @@ PyUFunc_CheckOverride(PyUFuncObject *ufunc, char *method,
                 goto fail;
             }
             errmsg = PyObject_Call(
-                    state->runtime_imports.array_ufunc_errmsg_formatter,
+                    NPY_ATOMIC_LOAD_PTR_RELAXED(
+                            state->runtime_imports.array_ufunc_errmsg_formatter),
                     override_args, normal_kwds);
             if (errmsg != NULL) {
                 PyErr_SetObject(PyExc_TypeError, errmsg);

@@ -1,6 +1,0 @@
-* Sums of ``StringDType`` arrays now define the empty string, as the
-  default initial value, so `numpy.sum` works on empty arrays and with
-  ``where=`` without passing ``initial=``.
-* `numpy.cumulative_sum` with ``include_initial=True`` now uses the
-  correct initial value for user dtypes that define a custom initial value for
-  addition.
