@@ -2329,12 +2329,14 @@ gentype_astype(PyObject *self,
         }
     }
 
-    if (npy_can_cast_array_to(temp, to, casting) <= 0) {
+    int can_cast = npy_can_cast_array_to(temp, to, casting);
+    if (can_cast < 0) {
+        goto fail;
+    }
+    if (can_cast == 0) {
         npy_set_invalid_cast_error(
                 PyArray_DESCR(temp), to, casting, PyArray_NDIM(temp) == 0);
-        Py_DECREF(to);
-        Py_DECREF(temp);
-        return NULL;
+        goto fail;
     }
 
     Py_INCREF(to);
@@ -2367,6 +2369,11 @@ gentype_astype(PyObject *self,
     }
 
     return PyArray_Return(ret);
+
+fail:
+    Py_DECREF(to);
+    Py_DECREF(temp);
+    return NULL;
 }
 
 /*

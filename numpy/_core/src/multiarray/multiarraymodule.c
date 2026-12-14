@@ -629,14 +629,15 @@ PyArray_ConcatenateFlattenedArrays(int narrays, PyArrayObject **arrays,
         /* Adjust the window dimensions for this array */
         sliding_view->dimensions[0] = PyArray_SIZE(arrays[iarrays]);
 
-        if (npy_can_cast_array_to(
-                arrays[iarrays], PyArray_DESCR(ret), casting) <= 0) {
+        int can_cast = npy_can_cast_array_to(arrays[iarrays], PyArray_DESCR(ret), casting);
+        if (can_cast < 0) {
+            goto fail;
+        }
+        if (can_cast == 0) {
             npy_set_invalid_cast_error(
                     PyArray_DESCR(arrays[iarrays]), PyArray_DESCR(ret),
                     casting, PyArray_NDIM(arrays[iarrays]) == 0);
-            Py_DECREF(sliding_view);
-            Py_DECREF(ret);
-            return NULL;
+            goto fail;
         }
 
         /* Copy the data for this array */
@@ -654,6 +655,11 @@ PyArray_ConcatenateFlattenedArrays(int narrays, PyArrayObject **arrays,
 
     Py_DECREF(sliding_view);
     return ret;
+
+fail:
+    Py_DECREF(sliding_view);
+    Py_DECREF(ret);
+    return NULL;
 }
 
 

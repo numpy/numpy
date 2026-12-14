@@ -860,11 +860,14 @@ array_astype(PyArrayObject *self,
         }
     }
 
-    if (npy_can_cast_array_to(self, dtype, casting) <= 0) {
+    int can_cast = npy_can_cast_array_to(self, dtype, casting);
+    if (can_cast < 0) {
+        goto fail;
+    }
+    if (can_cast == 0) {
         npy_set_invalid_cast_error(
                 PyArray_DESCR(self), dtype, casting, PyArray_NDIM(self) == 0);
-        Py_DECREF(dtype);
-        return NULL;
+        goto fail;
     }
 
     PyArrayObject *ret;
@@ -902,6 +905,10 @@ array_astype(PyArrayObject *self,
     }
 
     return (PyObject *)ret;
+
+fail:
+    Py_DECREF(dtype);
+    return NULL;
 }
 
 /* default sub-type implementation */

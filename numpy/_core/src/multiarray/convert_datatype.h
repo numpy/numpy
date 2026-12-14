@@ -48,8 +48,10 @@ PyArray_ValidType(int type);
 NPY_NO_EXPORT int
 dtype_kind_to_ordering(char kind);
 
-/* Like PyArray_CanCastTypeTo and PyArray_CanCastArrayTo, but preserve
- * resolver exceptions and return -1 on resolution failure. */
+/*
+ * Like PyArray_CanCastTypeTo and PyArray_CanCastArrayTo, but preserve
+ * resolver exceptions and return -1 with an exception set on error.
+ */
 NPY_NO_EXPORT int
 npy_can_cast_type_to(PyArray_Descr *from, PyArray_Descr *to,
         NPY_CASTING casting);

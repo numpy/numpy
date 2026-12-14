@@ -603,7 +603,7 @@ PyArray_CheckCastSafety(NPY_CASTING casting,
     }
     if (meth == Py_None) {
         Py_DECREF(Py_None);
-        return -1;
+        return 0;
     }
     PyArrayMethodObject *castingimpl = (PyArrayMethodObject *)meth;
 
@@ -620,7 +620,7 @@ PyArray_CheckCastSafety(NPY_CASTING casting,
     Py_DECREF(meth);
     /* If casting is the smaller (or equal) safety we match */
     if (safety < 0) {
-        return -1;
+        return PyErr_Occurred() ? -1 : 0;
     }
     return PyArray_MinCastSafety(safety, casting) == casting;
 }
@@ -995,10 +995,6 @@ npy_set_invalid_cast_error(
         PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
         NPY_CASTING casting, npy_bool scalar)
 {
-    /* Prefer the resolver's explanation when it supplied one. */
-    if (PyErr_Occurred()) {
-        return;
-    }
     char *msg;
 
     if (!scalar) {
