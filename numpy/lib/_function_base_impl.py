@@ -4632,7 +4632,24 @@ def _lerp(a, b, t, out=None):
     """
     diff_b_a = b - a
     lerp_interpolation = add(a, diff_b_a * t, out=... if out is None else out)
-    subtract(b, diff_b_a * (1 - t), out=lerp_interpolation, where=t >= 0.5,
+    if lerp_interpolation.dtype.kind in "mM":
+        midpoint = (t == 0.5) & ~np.isnat(a) & ~np.isnat(b)
+        if np.any(midpoint):
+            a_view = np.broadcast_to(np.asanyarray(a).view(np.int64),
+                                     lerp_interpolation.shape)
+            b_view = np.broadcast_to(np.asanyarray(b).view(np.int64),
+                                     lerp_interpolation.shape)
+            half_sum = a_view // 2 + b_view // 2
+            remainder_sum = a_view % 2 + b_view % 2
+            midpoint_value = half_sum + remainder_sum // 2
+            midpoint_value += (remainder_sum % 2) * np.signbit(half_sum)
+            np.copyto(lerp_interpolation.view(np.int64),
+                      np.broadcast_to(midpoint_value, lerp_interpolation.shape),
+                      where=np.broadcast_to(midpoint, lerp_interpolation.shape))
+    upper = t >= 0.5
+    if lerp_interpolation.dtype.kind in "mM":
+        upper &= t != 0.5
+    subtract(b, diff_b_a * (1 - t), out=lerp_interpolation, where=upper,
              casting='unsafe', dtype=type(lerp_interpolation.dtype))
     if lerp_interpolation.ndim == 0 and out is None:
         lerp_interpolation = lerp_interpolation[()]  # unpack 0d arrays

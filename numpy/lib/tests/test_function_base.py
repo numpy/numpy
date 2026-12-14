@@ -4397,6 +4397,54 @@ class TestPercentile:
 class TestQuantile:
     # most of this is already tested by TestPercentile
 
+    @pytest.mark.parametrize("values, expected", [
+        ([0, 3], 1), ([-1, 2], 0), ([-3, 0], -1),
+        ([0, 2], 1), ([-2, 0], -1),
+    ])
+    @pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
+    def test_timedelta_linear_interpolation(self, values, expected, unit):
+        a = np.array(values, dtype=f"timedelta64[{unit}]")
+        expected = np.timedelta64(expected, unit)
+        assert_equal(np.quantile(a, 0.5), expected)
+        assert_equal(np.percentile(a, 50), expected)
+
+    def test_timedelta_linear_interpolation_large_ticks(self):
+        values = np.array([2**62, 2**62 + 3], dtype="timedelta64[ns]")
+        expected = np.timedelta64(2**62 + 1, "ns")
+        assert_equal(np.quantile(values, 0.5), expected)
+
+    def test_timedelta_linear_interpolation_nat(self):
+        values = np.array(["NaT", 3], dtype="timedelta64[s]")
+        assert np.isnat(np.quantile(values, 0.5))
+
+    def test_timedelta_linear_interpolation_broadcast(self):
+        a = np.array([[0], [-3]], dtype="timedelta64[s]")
+        b = np.array([3, 0], dtype="timedelta64[s]")
+        actual = nfb._lerp(a, b, 0.5)
+        expected = np.array([[1, 0], [0, -1]], dtype="timedelta64[s]")
+        assert_array_equal(actual, expected)
+
+    def test_datetime_linear_interpolation(self):
+        a = np.array([0, 3], dtype="datetime64[s]")
+        assert_equal(np.quantile(a, 0.5), np.datetime64(1, "s"))
+
+    @pytest.mark.parametrize("dtype, expected", [
+        ("timedelta64[s]", np.timedelta64(2, "s")),
+        ("datetime64[s]", np.datetime64(2, "s")),
+    ])
+    def test_temporal_non_midpoint_interpolation(self, dtype, expected):
+        a = np.array([0, 3], dtype=dtype)
+        assert_equal(np.quantile(a, 0.66), expected)
+        assert_equal(np.percentile(a, 66), expected)
+
+    def test_numerical_linear_interpolation(self):
+        a = np.array([0.0, 3.0])
+        assert_equal(np.quantile(a, 0.5), 1.5)
+        assert_equal(np.percentile(a, 50), 1.5)
+
+    def test_linear_interpolation_formula_symmetric(self):
+        assert_equal(nfb._lerp(0, 3, 0.5), nfb._lerp(3, 0, 0.5))
+
     def V(self, x, y, alpha):
         # Identification function used in several tests.
         return (x >= y) - alpha
