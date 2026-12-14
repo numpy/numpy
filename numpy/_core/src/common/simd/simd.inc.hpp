@@ -253,6 +253,78 @@ StoreStridedN(const Vec<TLane> &v, TLane *ptr, ptrdiff_t stride, size_t n)
     hn::ScatterIndexN(v, _Tag<TLane>(), ptr + offset, idx, n);
 }
 
+/// Loads `2 * Lanes()` elements of (a, b) pairs, e.g. complex (real, imag),
+/// and splits them: `a[i] = ptr[2*i]`, `b[i] = ptr[2*i + 1]`.
+template <typename TLane>
+HWY_API void
+LoadInterleaved2(const TLane *ptr, Vec<TLane> &a, Vec<TLane> &b)
+{
+    hn::LoadInterleaved2(_Tag<TLane>(), ptr, a, b);
+}
+
+/// A mask as an unsigned vector of all-ones (true) or zero (false) lanes.
+template <typename TLane>
+HWY_API Vec<hwy::MakeUnsigned<TLane>>
+_MaskToUnsigned(const Mask<TLane> &m)
+{
+    return BitCast<hwy::MakeUnsigned<TLane>>(VecFromMask<TLane>(m));
+}
+
+/// Truncates two unsigned vectors to one with lanes half as wide, `a` first.
+template <typename TU>
+HWY_API Vec<hwy::MakeNarrow<TU>>
+_TruncatePair(const Vec<TU> &a, const Vec<TU> &b)
+{
+    return hn::OrderedTruncate2To(_Tag<hwy::MakeNarrow<TU>>(), a, b);
+}
+
+/// Packs the masks of `sizeof(TLane)` consecutive vectors into one vector of
+/// numpy bools (1 for true, 0 for false), in order: byte i of the result is
+/// lane i of the concatenated masks. The overloads below take 2, 4 or 8
+/// masks for 16-, 32- and 64-bit lanes; call with an explicit `TLane`.
+template <typename TLane>
+HWY_API Vec<uint8_t>
+PackMasksToBool(const Mask<TLane> &m0, const Mask<TLane> &m1)
+{
+    static_assert(sizeof(TLane) == 2, "pass sizeof(TLane) masks");
+    const Vec<uint8_t> r = _TruncatePair<uint16_t>(_MaskToUnsigned<TLane>(m0),
+                                                   _MaskToUnsigned<TLane>(m1));
+    return hn::And(r, Set(uint8_t(1)));
+}
+
+template <typename TLane>
+HWY_API Vec<uint8_t>
+PackMasksToBool(const Mask<TLane> &m0, const Mask<TLane> &m1, const Mask<TLane> &m2,
+                const Mask<TLane> &m3)
+{
+    static_assert(sizeof(TLane) == 4, "pass sizeof(TLane) masks");
+    const Vec<uint16_t> r01 = _TruncatePair<uint32_t>(_MaskToUnsigned<TLane>(m0),
+                                                      _MaskToUnsigned<TLane>(m1));
+    const Vec<uint16_t> r23 = _TruncatePair<uint32_t>(_MaskToUnsigned<TLane>(m2),
+                                                      _MaskToUnsigned<TLane>(m3));
+    return hn::And(_TruncatePair<uint16_t>(r01, r23), Set(uint8_t(1)));
+}
+
+template <typename TLane>
+HWY_API Vec<uint8_t>
+PackMasksToBool(const Mask<TLane> &m0, const Mask<TLane> &m1, const Mask<TLane> &m2,
+                const Mask<TLane> &m3, const Mask<TLane> &m4, const Mask<TLane> &m5,
+                const Mask<TLane> &m6, const Mask<TLane> &m7)
+{
+    static_assert(sizeof(TLane) == 8, "pass sizeof(TLane) masks");
+    const Vec<uint32_t> r01 = _TruncatePair<uint64_t>(_MaskToUnsigned<TLane>(m0),
+                                                      _MaskToUnsigned<TLane>(m1));
+    const Vec<uint32_t> r23 = _TruncatePair<uint64_t>(_MaskToUnsigned<TLane>(m2),
+                                                      _MaskToUnsigned<TLane>(m3));
+    const Vec<uint32_t> r45 = _TruncatePair<uint64_t>(_MaskToUnsigned<TLane>(m4),
+                                                      _MaskToUnsigned<TLane>(m5));
+    const Vec<uint32_t> r67 = _TruncatePair<uint64_t>(_MaskToUnsigned<TLane>(m6),
+                                                      _MaskToUnsigned<TLane>(m7));
+    const Vec<uint16_t> r0123 = _TruncatePair<uint32_t>(r01, r23);
+    const Vec<uint16_t> r4567 = _TruncatePair<uint32_t>(r45, r67);
+    return hn::And(_TruncatePair<uint16_t>(r0123, r4567), Set(uint8_t(1)));
+}
+
 // Import common Highway intrinsics
 using hn::Abs;
 using hn::Add;
@@ -264,11 +336,20 @@ using hn::Eq;
 using hn::Floor;
 using hn::Ge;
 using hn::Gt;
+using hn::IfThenElse;
+using hn::IfThenElseZero;
+using hn::IsFinite;
+using hn::IsInf;
+using hn::IsNaN;
+using hn::IsNegative;
 using hn::Le;
 using hn::Lt;
 using hn::Max;
 using hn::Min;
 using hn::Mul;
+using hn::MulAdd;
+using hn::Neg;
+using hn::Not;
 using hn::Or;
 using hn::Round;
 using hn::Sqrt;
