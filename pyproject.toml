@@ -453,5 +453,5 @@ exclude = ["numpy/typing/tests/**"]
 
 [tool.ty.rules]
 deprecated = "ignore"
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"
 subclass-of-final-class = "ignore"

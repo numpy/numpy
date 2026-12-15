@@ -1217,7 +1217,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
     @property
     def shape(self) -> _ShapeT_co: ...
     @shape.setter
-    def shape[ShapeT: _Shape](self: MaskedArray[ShapeT, Any], shape: ShapeT, /) -> None: ...
+    def shape[ShapeT: _Shape](self: MaskedArray[ShapeT, Any], shape: ShapeT, /) -> None: ...  # ty: ignore[incompatible-property-override]
 
     def __setmask__(self, mask: _ArrayLikeInt_co, copy: bool = False) -> None: ...
     @property
@@ -1243,12 +1243,12 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
     @property
     def _data(self) -> ndarray[_ShapeT_co, _DTypeT_co]: ...
     @property
-    def data(self) -> ndarray[_ShapeT_co, _DTypeT_co]: ...  # type: ignore[override]
+    def data(self) -> ndarray[_ShapeT_co, _DTypeT_co]: ...  # type: ignore[override]  # ty: ignore[incompatible-property-override]
 
     @property  # type: ignore[override]
     def flat(self) -> MaskedIterator[_ShapeT_co, _DTypeT_co]: ...
     @flat.setter
-    def flat(self, value: ArrayLike, /) -> None: ...
+    def flat(self, value: ArrayLike, /) -> None: ...  # ty: ignore[incompatible-property-override]
 
     @property
     def fill_value[ScalarT: np.generic](self: _MaskedArray[ScalarT]) -> ScalarT: ...
@@ -1796,7 +1796,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
 
     #
     @property  # type: ignore[misc]
-    def imag[ScalarT: np.generic](  # type: ignore[override]
+    def imag[ScalarT: np.generic](  # type: ignore[override]  # ty: ignore[incompatible-property-override]
         self: _HasDTypeWithRealAndImag[object, ScalarT],
         /,
     ) -> MaskedArray[_ShapeT_co, np.dtype[ScalarT]]: ...
@@ -1807,7 +1807,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
 
     #
     @property  # type: ignore[misc]
-    def real[ScalarT: np.generic](  # type: ignore[override]
+    def real[ScalarT: np.generic](  # type: ignore[override]  # ty: ignore[incompatible-property-override]
         self: _HasDTypeWithRealAndImag[ScalarT, object],
         /,
     ) -> MaskedArray[_ShapeT_co, np.dtype[ScalarT]]: ...

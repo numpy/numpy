@@ -9576,7 +9576,7 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
 #
 # Only the i64/i32/u8 int promotion rules are implemented (most gh code search hits).
 @type_check_only
-class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # type: ignore[misc]
+class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # type: ignore[misc]  # ty: ignore[invalid-generic-class]
     @override
     @overload  # 0d bool, 0d bool  (only if `bool` in domain)
     def __call__(
