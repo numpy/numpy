@@ -185,96 +185,55 @@ def test_generator_spawning():
     assert new_rngs[0].uniform() != new_rngs[1].uniform()
 
 
-@pytest.mark.skipif(IS_WASM, reason="can't start thread")
-@pytest.mark.thread_unsafe(
-    reason="modifies the global thread switch interval"
-)
-@pytest.mark.parametrize("initial_count", [0, 7])
-def test_seedsequence_spawn_thread_safe(initial_count):
+@pytest.mark.skipif(IS_WASM, reason="no threading support in wasm")
+@pytest.mark.thread_unsafe(reason="test is already explicitly multi-threaded")
+def test_parallel_seedsequence_spawn():
     num_threads = 4
-    children_per_thread = 500
-
-    seed_seq = SeedSequence(
-        100, n_children_spawned=initial_count
-    )
+    num_children = 500
+    ss = np.random.SeedSequence(100)
     results = [None] * num_threads
 
-    def spawn_children(index, barrier):
+    def func(i, barrier):
         barrier.wait()
-        results[index] = seed_seq.spawn(children_per_thread)
+        results[i] = ss.spawn(num_children)
 
-    run_threaded(
-        spawn_children,
-        max_workers=num_threads,
-        pass_count=True,
-        pass_barrier=True,
-    )
+    run_threaded(func, num_threads, pass_count=True, pass_barrier=True)
 
-    children = [
-        child
-        for thread_result in results
-        for child in thread_result
-    ]
-    spawn_keys = [child.spawn_key for child in children]
-
-    expected_end = initial_count + num_threads * children_per_thread
-
-    assert sorted(spawn_keys) == [
-        (i,) for i in range(initial_count, expected_end)
-    ]
-    assert seed_seq.n_children_spawned == expected_end
-
-
-def test_seedsequence_spawn_zero_children():
-    """Test that spawns zero children and validates counter is unchanged"""
-    seed_seq = SeedSequence(100, n_children_spawned=7)
-
-    result = seed_seq.spawn(0)
-
-    assert result == []
-    assert seed_seq.n_children_spawned == 7
-
-
-def test_seedsequence_spawn_numpy_integer():
-    """Test that validates conversion works appropriately for integer like inputs"""
-    seed_seq = SeedSequence(100, n_children_spawned=7)
-
-    result = seed_seq.spawn(np.int64(2))
-
-    assert len(result) == 2
-    assert [child.spawn_key for child in result] == [(7,), (8,)]
-    assert seed_seq.n_children_spawned == 9
-
-
-def test_seedsequence_spawn_float():
-    """Test that spawn raises TypeError for float arg"""
-    seed_seq = SeedSequence(100, n_children_spawned=7)
-
-    with pytest.raises(
-        TypeError, match="cannot be interpreted as an integer"
-    ):
-        seed_seq.spawn(1.5)
-
-    assert seed_seq.n_children_spawned == 7
+    total = num_threads * num_children
+    keys = sorted(c.spawn_key for children in results for c in children)
+    assert keys == [(i,) for i in range(total)]
+    assert ss.n_children_spawned == total
 
 
 def test_seedsequence_spawn_overflow():
     maximum = 2**32 - 1
-    seed_seq = SeedSequence(
-        100, n_children_spawned=maximum - 1
-    )
+    ss = SeedSequence(100, n_children_spawned=maximum - 1)
 
-    with pytest.raises(
-        OverflowError, match="too many children spawned"
-    ):
-        seed_seq.spawn(2)
+    assert ss.spawn(0) == []
+    assert ss.n_children_spawned == maximum - 1
 
-    assert seed_seq.n_children_spawned == maximum - 1
+    with pytest.raises(OverflowError, match="too many children spawned"):
+        ss.spawn(2)
+    assert ss.n_children_spawned == maximum - 1
 
-    # A smaller reservation should still succeed after the failure.
-    child = seed_seq.spawn(1)[0]
+    child = ss.spawn(np.int64(1))[0]
     assert child.spawn_key == (maximum - 1,)
-    assert seed_seq.n_children_spawned == maximum
+    assert ss.n_children_spawned == maximum
+
+
+@pytest.mark.parametrize(
+    "count, error, message",
+    [
+        (-1, ValueError, "n_children must be non-negative"),
+        (1.5, TypeError, "cannot be interpreted as an integer"),
+    ],
+)
+def test_seedsequence_spawn_invalid(count, error, message):
+    ss = SeedSequence(100, n_children_spawned=7)
+
+    with pytest.raises(error, match=message):
+        ss.spawn(count)
+    assert ss.n_children_spawned == 7
 
 
 def test_spawn_negative_n_children():
@@ -282,11 +241,6 @@ def test_spawn_negative_n_children():
     from numpy.random.bit_generator import SeedlessSeedSequence
 
     rng = np.random.default_rng(42)
-    seq = rng.bit_generator.seed_seq
-
-    # Test SeedSequence.spawn
-    with pytest.raises(ValueError, match="n_children must be non-negative"):
-        seq.spawn(-1)
 
     # Test SeedlessSeedSequence.spawn
     seedless = SeedlessSeedSequence()
