@@ -65,13 +65,34 @@ struct UnaryFPOp : np::loops::UnaryOpBase {
 // The emulation also loses the sign of zero in Round, Floor and Ceil
 // (e.g. ceil(-0.5) gives +0). Their result always has the sign of the
 // input, so CopySign restores it exactly; Trunc already does this.
+#if NPY_HWY
+// Targets known to round natively (x86 SSE4.1 and later, AArch64) keep the
+// sign of zero already, so the CopySign is skipped there. Every other target
+// keeps it. Highway target bits are shared across architectures, hence the
+// architecture test before comparing HWY_TARGET.
+constexpr bool kNativeRounding =
+        (HWY_ARCH_X86 && HWY_TARGET < HWY_SSSE3) || HWY_ARCH_ARM_A64;
+
+template <typename V>
+HWY_ATTR NPY_FINLINE V
+RestoreZeroSign(V rounded, V input)
+{
+    if constexpr (kNativeRounding) {
+        return rounded;
+    }
+    else {
+        return np::simd128::CopySign(rounded, input);
+    }
+}
+#endif
+
 struct Rint : UnaryFPOp {
     static constexpr bool kClearFPStatus = true;
     static float Scalar(float a) { return npy_rintf(a); }
     static double Scalar(double a) { return npy_rint(a); }
 #if NPY_HWY
     template <typename V>
-    HWY_ATTR static V Vector(V a) { return np::simd128::CopySign(np::simd128::Round(a), a); }
+    HWY_ATTR static V Vector(V a) { return RestoreZeroSign(np::simd128::Round(a), a); }
 #endif
 };
 
@@ -81,7 +102,7 @@ struct Floor : UnaryFPOp {
     static double Scalar(double a) { return npy_floor(a); }
 #if NPY_HWY
     template <typename V>
-    HWY_ATTR static V Vector(V a) { return np::simd128::CopySign(np::simd128::Floor(a), a); }
+    HWY_ATTR static V Vector(V a) { return RestoreZeroSign(np::simd128::Floor(a), a); }
 #endif
 };
 
@@ -91,7 +112,7 @@ struct Ceil : UnaryFPOp {
     static double Scalar(double a) { return npy_ceil(a); }
 #if NPY_HWY
     template <typename V>
-    HWY_ATTR static V Vector(V a) { return np::simd128::CopySign(np::simd128::Ceil(a), a); }
+    HWY_ATTR static V Vector(V a) { return RestoreZeroSign(np::simd128::Ceil(a), a); }
 #endif
 };
 
