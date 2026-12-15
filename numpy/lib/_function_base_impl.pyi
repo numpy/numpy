@@ -1195,29 +1195,29 @@ def diff[T](
     prepend: ArrayLike | _NoValueType = ...,  # = _NoValue
     append: ArrayLike | _NoValueType = ...,  # = _NoValue
 ) -> T: ...
-@overload  # known array-type
-def diff[ArrayT: NDArray[_Numeric_co]](
-    a: ArrayT,
+@overload  # known shape, known scalar-type
+def diff[ShapeT: _Shape, ScalarT: _Numeric_co](
+    a: _Array[ShapeT, ScalarT],
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
-) -> ArrayT: ...
+    prepend: _ArrayLike[ScalarT] | _NoValueType = ...,
+    append: _ArrayLike[ScalarT] | _NoValueType = ...,
+) -> _Array[ShapeT, ScalarT]: ...
 @overload  # known shape, datetime64
 def diff[ShapeT: _Shape](
     a: _Array[ShapeT, np.datetime64],
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLike[np.datetime64] | _NoValueType = ...,
+    append: _ArrayLike[np.datetime64] | _NoValueType = ...,
 ) -> _Array[ShapeT, np.timedelta64]: ...
 @overload  # unknown shape, known scalar-type
 def diff[ScalarT: _Numeric_co](
     a: _ArrayLike[ScalarT],
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLike[ScalarT] | _NoValueType = ...,
+    append: _ArrayLike[ScalarT] | _NoValueType = ...,
 ) -> NDArray[ScalarT]: ...
 @overload  # unknown shape, datetime64
 def diff(
