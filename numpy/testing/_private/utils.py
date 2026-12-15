@@ -2819,16 +2819,28 @@ _glibc_older_than = lambda x: (_glibcver != '0.0' and _glibcver < x)
 
 
 _THREAD_SWITCH_INTERVAL = 1e-5
+_thread_switch_lock = threading.Lock()
+_thread_switch_active_calls = 0
+_thread_switch_old_interval = sys.getswitchinterval()
 
 
 @contextlib.contextmanager
 def _short_thread_switch_interval():
-    old_interval = sys.getswitchinterval()
-    sys.setswitchinterval(_THREAD_SWITCH_INTERVAL)
+    global _thread_switch_active_calls, _thread_switch_old_interval
+
+    with _thread_switch_lock:
+        if _thread_switch_active_calls == 0:
+            _thread_switch_old_interval = sys.getswitchinterval()
+            sys.setswitchinterval(_THREAD_SWITCH_INTERVAL)
+        _thread_switch_active_calls += 1
+
     try:
         yield
     finally:
-        sys.setswitchinterval(old_interval)
+        with _thread_switch_lock:
+            _thread_switch_active_calls -= 1
+            if _thread_switch_active_calls == 0:
+                sys.setswitchinterval(_thread_switch_old_interval)
 
 
 @_short_thread_switch_interval()
