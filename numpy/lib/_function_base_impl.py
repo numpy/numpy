@@ -4078,8 +4078,14 @@ def _median(a, axis=None, out=None, overwrite_input=False):
     indexer = tuple(indexer)
 
     # Use mean in both odd and even case to coerce data type,
-    # using out array if needed.
-    rout = mean(part[indexer], axis=axis, out=out)
+    # using out array if needed. For even-length timedelta64, use _lerp
+    # to match quantile(0.5) / percentile(50).
+    if part.dtype.kind == 'm' and part.shape[axis] % 2 == 0:
+        a_lo = np.take(part, index - 1, axis=axis)
+        a_hi = np.take(part, index, axis=axis)
+        rout = _lerp(a_lo, a_hi, 0.5, out=out)
+    else:
+        rout = mean(part[indexer], axis=axis, out=out)
     if supports_nans and sz > 0:
         # If nans are possible, warn and replace by nans like mean would.
         rout = np.lib._utils_impl._median_nancheck(part, rout, axis)
