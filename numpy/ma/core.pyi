@@ -4126,8 +4126,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLike[np.datetime64] | _NoValueType = ...,
+    append: _ArrayLike[np.datetime64] | _NoValueType = ...,
 ) -> _MaskedArray[np.timedelta64]: ...
 @overload  # 1d int
 def diff(
@@ -4135,8 +4135,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLikeInt_co | _NoValueType = ...,
+    append: _ArrayLikeInt_co | _NoValueType = ...,
 ) -> _Masked1D[np.int_]: ...
 @overload  # 2d int
 def diff(
@@ -4144,8 +4144,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLikeInt_co | _NoValueType = ...,
+    append: _ArrayLikeInt_co | _NoValueType = ...,
 ) -> _Masked2D[np.int_]: ...
 @overload  # 1d float  (the `list` avoids overlap with the `int` overloads)
 def diff(
@@ -4153,8 +4153,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLikeFloat_co | _NoValueType = ...,
+    append: _ArrayLikeFloat_co | _NoValueType = ...,
 ) -> _Masked1D[np.float64]: ...
 @overload  # 2d float
 def diff(
@@ -4162,8 +4162,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLikeFloat_co | _NoValueType = ...,
+    append: _ArrayLikeFloat_co | _NoValueType = ...,
 ) -> _Masked2D[np.float64]: ...
 @overload  # 1d complex  (the `list` avoids overlap with the `int` overloads)
 def diff(
@@ -4171,8 +4171,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLikeComplex_co | _NoValueType = ...,
+    append: _ArrayLikeComplex_co | _NoValueType = ...,
 ) -> _Masked1D[np.complex128]: ...
 @overload  # 2d complex
 def diff(
@@ -4180,8 +4180,8 @@ def diff(
     /,
     n: int = 1,
     axis: SupportsIndex = -1,
-    prepend: ArrayLike | _NoValueType = ...,
-    append: ArrayLike | _NoValueType = ...,
+    prepend: _ArrayLikeComplex_co | _NoValueType = ...,
+    append: _ArrayLikeComplex_co | _NoValueType = ...,
 ) -> _Masked2D[np.complex128]: ...
 @overload  # unknown shape, unknown scalar-type
 def diff(
