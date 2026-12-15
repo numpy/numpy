@@ -1181,10 +1181,11 @@ PyArray_MatrixProduct2(PyObject *op1, PyObject *op2, PyArrayObject* out)
  *     out[lag - min_lag] = sum_n ap1[n + lag] * ap2[n]
  *
  * for every lag in [min_lag, max_lag).  Lags at which the inputs do not
- * overlap produce zero.  Callers that want correlate(ap1, ap2) rather than
- * correlate(ap2, ap1) must reverse the result when *inverted is set, and
- * must pass a lag range that is symmetric under that reversal (all of the
- * named modes and the symmetric lags window are).
+ * overlap produce zero.  min_lag/max_lag are interpreted after the swap,
+ * so callers should derive them from the sorted lengths (as
+ * _lags_from_mode is called) or use a window symmetric about 0.  To get
+ * correlate(ap1, ap2) rather than correlate(ap2, ap1), reverse the result
+ * when *inverted is set (PyArray_Correlate intentionally does not).
  */
 static PyArrayObject*
 _pyarray_correlate(PyArrayObject *ap1, PyArrayObject *ap2, PyArray_Descr *typec,
@@ -1415,7 +1416,11 @@ _lags_from_mode(int mode, npy_intp n1, npy_intp n2,
  * correlate(a1,a2,mode)
  *
  * This function computes the usual correlation (correlate(a1, a2) !=
- * correlate(a2, a1), and conjugate the second argument for complex inputs
+ * correlate(a2, a1)), and conjugates the second argument for complex inputs.
+ *
+ * For an explicit lag window instead of a named mode, see
+ * multiarray.correlatelags (array_correlatelags).  For the variant without
+ * conjugation, used by np.convolve, see PyArray_Correlate.
  */
 NPY_NO_EXPORT PyObject *
 PyArray_Correlate2(PyObject *op1, PyObject *op2, int mode)
@@ -1504,6 +1509,22 @@ clean_ap1:
 
 /*NUMPY_API
  * Numeric.correlate(a1,a2,mode)
+ *
+ * Legacy correlation function, kept for C-API backward compatibility.
+ * Prefer PyArray_Correlate2.  It differs from a true correlation in two
+ * ways:
+ *
+ *   - It does NOT conjugate the second array for complex inputs.
+ *   - When len(a1) < len(a2) it swaps the inputs without reversing the
+ *     result, so for unequal lengths correlate(a1, a2) == correlate(a2, a1).
+ *     For equal lengths nothing is swapped, so correlate(a2, a1) is
+ *     correlate(a1, a2) reversed, as for a true correlation.  The
+ *     argument-order behavior therefore depends on whether the lengths
+ *     happen to differ.
+ *
+ * np.convolve(a, v) uses this as correlate(a, v[::-1]): no conjugation is
+ * right for convolution, and np.convolve puts the longer array first, so
+ * the missing reversal never affects it.
  */
 NPY_NO_EXPORT PyObject *
 PyArray_Correlate(PyObject *op1, PyObject *op2, int mode)
@@ -1542,8 +1563,8 @@ PyArray_Correlate(PyObject *op1, PyObject *op2, int mode)
     }
 
     /*
-     * Legacy behavior: if the inputs get swapped the result is NOT reversed,
-     * so correlate(a1, a2) == correlate(a2, a1) here.
+     * Legacy behavior: if the inputs get swapped (len(a1) < len(a2)) the
+     * result is NOT reversed.  See the comment above this function.
      */
     n1 = PyArray_DIM(ap1, 0);
     n2 = PyArray_DIM(ap2, 0);
@@ -3193,6 +3214,10 @@ array_correlate2(PyObject *NPY_UNUSED(dummy),
  *                   out[k] = sum_n a[n+k] * conj(v[n])
  * conjugate == 0 -- no conjugation (convolution semantics); the caller is
  *                   responsible for reversing v before calling.
+ *
+ * For a named mode ('valid', 'same' or 'full') instead of a lag window, see
+ * PyArray_Correlate2 (conjugating) and PyArray_Correlate (not), which use
+ * _lags_from_mode to turn the mode into a lag range.
  */
 static PyObject*
 array_correlatelags(PyObject *NPY_UNUSED(dummy),
