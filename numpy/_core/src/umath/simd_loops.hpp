@@ -37,13 +37,13 @@
  * The drivers exist in both np::simd (widest vectors) and np::simd128
  * (128-bit vectors), matching the wrapper's namespaces.
  */
-#include <cstdint>
-#include <type_traits>
-
 #include "numpy/npy_common.h"
 #include "numpy/npy_math.h"
 #include "loops_utils.h"
 #include "simd/simd.hpp"
+
+#include <cstdint>
+#include <type_traits>
 
 namespace np { namespace loops {
 
