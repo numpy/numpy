@@ -262,6 +262,57 @@ LoadInterleaved2(const TLane *ptr, Vec<TLane> &a, Vec<TLane> &b)
     hn::LoadInterleaved2(_Tag<TLane>(), ptr, a, b);
 }
 
+#if !HWY_HAVE_SCALABLE && HWY_TARGET != HWY_SCALAR && HWY_IS_LITTLE_ENDIAN
+/// Loads `MaxLanes(d) / 2` (a, b) pairs, the first at `ptr` and the next ones
+/// `stride` elements apart, into one vector of interleaved pairs. Each
+/// 128-bit block is built from plain loads, two pairs of 32-bit lanes or one
+/// pair of 64-bit lanes, which is faster than a gather on x86.
+template <class D, typename TLane>
+HWY_API hn::VFromD<D>
+_LoadPairs(D d, const TLane *ptr, ptrdiff_t stride)
+{
+    if constexpr (hn::MaxLanes(d) * sizeof(TLane) > 16) {
+        const hn::Half<D> dh;
+        const ptrdiff_t half_pairs = static_cast<ptrdiff_t>(hn::MaxLanes(dh) / 2);
+        return hn::Combine(d, _LoadPairs(dh, ptr + half_pairs * stride, stride),
+                           _LoadPairs(dh, ptr, stride));
+    }
+    else if constexpr (sizeof(TLane) == 8) {
+        return hn::LoadU(d, ptr);
+    }
+    else {
+        static_assert(sizeof(TLane) == 4, "pairs of 32-bit or 64-bit lanes");
+        // CopyBytes: complex64 data is only guaranteed 4-byte aligned
+        uint64_t lo, hi;
+        hwy::CopyBytes<8>(ptr, &lo);
+        hwy::CopyBytes<8>(ptr + stride, &hi);
+        const hn::Repartition<uint64_t, D> du64;
+        return hn::BitCast(d, hn::Dup128VecFromValues(du64, lo, hi));
+    }
+}
+#endif
+
+/// Loads `Lanes()` (a, b) pairs, e.g. complex (real, imag), whose first
+/// elements are `stride` elements apart, and splits them:
+/// `a[i] = ptr[i * stride]`, `b[i] = ptr[i * stride + 1]`. The stride may be
+/// zero or negative and must satisfy `IsLoadableStride`.
+template <typename TLane>
+HWY_API void
+LoadStridedInterleaved2(const TLane *ptr, ptrdiff_t stride, Vec<TLane> &a, Vec<TLane> &b)
+{
+#if !HWY_HAVE_SCALABLE && HWY_TARGET != HWY_SCALAR && HWY_IS_LITTLE_ENDIAN
+    const _Tag<TLane> d;
+    const ptrdiff_t half = static_cast<ptrdiff_t>(Lanes<TLane>() / 2);
+    const Vec<TLane> lo = _LoadPairs(d, ptr, stride);
+    const Vec<TLane> hi = _LoadPairs(d, ptr + half * stride, stride);
+    a = hn::ConcatEven(d, hi, lo);
+    b = hn::ConcatOdd(d, hi, lo);
+#else
+    a = LoadStrided(ptr, stride);
+    b = LoadStrided(ptr + 1, stride);
+#endif
+}
+
 /// A mask as an unsigned vector of all-ones (true) or zero (false) lanes.
 template <typename TLane>
 HWY_API Vec<hwy::MakeUnsigned<TLane>>

@@ -120,6 +120,7 @@ The wrapper provides the following common operations that are used in NumPy:
   - `LoadStridedN`, `LoadStridedNOr`: Partial strided loads, like `LoadN` and `LoadNOr`
   - `StoreStrided`: Stores lane `i` to `ptr[i * stride]`
   - `StoreStridedN`: Partial strided store, like `StoreN`
+  - `LoadStridedInterleaved2`: Loads (a, b) pairs whose first elements are `stride` apart and splits them into two vectors, like `LoadInterleaved2`; builds each vector from plain loads rather than a gather where it can
   
 - Vector information:
   - `Lanes`: Returns the number of vector lanes based on the lane type
@@ -273,7 +274,7 @@ struct Negative : np::loops::UnaryOpBase {
 
 ### When not to use a driver
 
-The drivers cover elementwise operations whose input and output have the same number of elements per lane. Anything else can still be written with the same wrapper helpers. For example, complex `absolute` (`loops_unary_complex.dispatch.cpp`) reads pairs of floats and writes one, so it has its own loop built from `LoadInterleaved2`, `LoadStrided` and `StoreStrided`.
+The drivers cover elementwise operations whose input and output have the same number of elements per lane. Anything else can still be written with the same wrapper helpers. For example, complex `absolute` (`loops_unary_complex.dispatch.cpp`) reads pairs of floats and writes one, so it has its own loop built from `LoadInterleaved2`, `LoadStridedInterleaved2` and `StoreStrided`.
 
 ## Extending
 

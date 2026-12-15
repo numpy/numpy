@@ -65,10 +65,17 @@ CAbsoluteLoop(const T *src, ptrdiff_t ssrc, T *dst, ptrdiff_t sdst, npy_intp len
             StoreU(CAbsolute<T>(re, im), dst);
         }
     }
+    else if (sdst == 1) {
+        for (; len >= vstep; len -= vstep, src += ssrc * vstep, dst += vstep) {
+            Vec<T> re, im;
+            LoadStridedInterleaved2(src, ssrc, re, im);
+            StoreU(CAbsolute<T>(re, im), dst);
+        }
+    }
     else {
         for (; len >= vstep; len -= vstep, src += ssrc * vstep, dst += sdst * vstep) {
-            const Vec<T> re = LoadStrided(src, ssrc);
-            const Vec<T> im = LoadStrided(src + 1, ssrc);
+            Vec<T> re, im;
+            LoadStridedInterleaved2(src, ssrc, re, im);
             StoreStrided(CAbsolute<T>(re, im), dst, sdst);
         }
     }
