@@ -491,7 +491,7 @@ cdef class SeedSequence:
         # Python to C conversion before reserving spawn indices.
         cdef Py_ssize_t count = n_children
 
-        if n_children < 0:
+        if count < 0:
             raise ValueError("n_children must be non-negative")
 
         with critical_section(self):
