@@ -2871,14 +2871,14 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         axis: None = None,
     ) -> MaskedArray[tuple[int], _DTypeT_co]: ...
     @overload  # >=1d, axis=<given>
-    def repeat[DTypeT: dtype, ShapeT: tuple[int, *tuple[int, ...]]](
+    def repeat[DTypeT: np.dtype, ShapeT: tuple[int, *tuple[int, ...]]](
         self: MaskedArray[ShapeT, DTypeT],
         repeats: _ArrayLikeInt_co,
         /,
         axis: SupportsIndex,
     ) -> MaskedArray[ShapeT, DTypeT]: ...
     @overload  # 0d, axis=<given>
-    def repeat[DTypeT: dtype](
+    def repeat[DTypeT: np.dtype](
         self: MaskedArray[tuple[()], DTypeT],
         repeats: _ArrayLikeInt_co,
         /,
@@ -2900,13 +2900,13 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         axis: SupportsIndex | tuple[SupportsIndex, ...] | None = None,
     ) -> MaskedArray[ShapeT, DTypeT]: ...
     @overload  # 1d, axis=<single>
-    def squeeze[DTypeT: dtype](
+    def squeeze[DTypeT: np.dtype](
         self: MaskedArray[tuple[int], DTypeT],
         /,
         axis: SupportsIndex | tuple[SupportsIndex],
     ) -> MaskedArray[tuple[()], DTypeT]: ...
     @overload  # 2d, axis=<single>
-    def squeeze[DTypeT: dtype](
+    def squeeze[DTypeT: np.dtype](
         self: MaskedArray[tuple[int, int], DTypeT],
         /,
         axis: SupportsIndex | tuple[SupportsIndex],
@@ -2918,7 +2918,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         axis: SupportsIndex | tuple[SupportsIndex],
     ) -> MaskedArray[tuple[int, int], DTypeT]: ...
     @overload  # 4d, axis=<single>
-    def squeeze[DTypeT: dtype](
+    def squeeze[DTypeT: np.dtype](
         self: MaskedArray[tuple[int, int, int, int], DTypeT],
         /,
         axis: SupportsIndex | tuple[SupportsIndex],
