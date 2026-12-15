@@ -360,5 +360,35 @@ Overriding ufunc behavior
 =========================
 
 Classes (including ndarray subclasses) can override how ufuncs act on
-them by defining certain special methods.  For details, see
+them by defining certain special methods. For details, see
 :ref:`arrays.classes`.
+
+For arrays with ``object`` dtype, some ufuncs can also operate by
+calling a corresponding method on each Python object. For example,
+``np.exp`` can call the ``exp`` method of an object:
+
+.. code-block:: python
+
+    import numpy as np
+
+    class MyNumber:
+        def exp(self):
+            return 100
+
+    x = MyNumber()
+    print(np.exp(np.array([x], dtype=object)))
+
+The output is::
+
+    [100]
+
+This behavior depends on the ufunc having an appropriate object-dtype
+loop and the corresponding method being available on the object.
+It is not supported by every ufunc. For example, ``np.heaviside``
+does not provide the same object-method fallback.
+
+This behavior is separate from the ``__array_ufunc__`` protocol.
+When an input object implements ``__array_ufunc__``, NumPy uses that
+protocol to dispatch the ufunc before executing its normal ufunc loop.
+
+
