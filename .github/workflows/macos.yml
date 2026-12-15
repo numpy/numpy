@@ -47,7 +47,6 @@ jobs:
         echo "dir=$CCACHE_DIR" >> $GITHUB_OUTPUT
         NOW=$(date -u +"%F-%T")
         echo "timestamp=${NOW}" >> $GITHUB_OUTPUT
-        echo "today=$(/bin/date -u '+%Y%m%d')" >> $GITHUB_OUTPUT
 
     - name: Setup compiler cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -70,23 +69,8 @@ jobs:
         miniforge-version: latest
         use-mamba: true
 
-    # Updates if `environment.yml` or the date changes. The latter is needed to
-    # ensure we re-solve once a day (since we don't lock versions). Could be
-    # replaced by a conda-lock based approach in the future.
-    - name: Cache conda environment
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      env:
-        # Increase this value to reset cache if environment.yml has not changed
-        CACHE_NUMBER: 1
-      with:
-        path: ${{ env.CONDA }}/envs/numpy-dev
-        key:
-          ${{ runner.os }}--${{ steps.prep-ccache.outputs.today }}-conda-${{ env.CACHE_NUMBER }}-${{ hashFiles('environment.yml') }}
-      id: envcache
-
     - name: Update Conda Environment
       run: mamba env update -n numpy-dev -f environment.yml
-      if: steps.envcache.outputs.cache-hit != 'true'
 
     - name: Build and Install NumPy
       shell: bash -l {0}
