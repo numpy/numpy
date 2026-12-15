@@ -234,3 +234,31 @@ def test_complex_absolute_special_values():
             with np.errstate(all="raise"):
                 assert_array_equal(np.absolute(data), np.resize(expected, n),
                                    err_msg=f"n={n}")
+
+
+# Inputs whose rounded result is zero or near it, and the expected results.
+# The sign of zero must follow the input, also where rounding is emulated.
+SIGNED_ZERO_IN = [-0.0, -0.3, -0.5, 0.3, -1.5, 0.0, -0.7, 2.5]
+SIGNED_ZERO_OUT = {
+    "rint": [-0.0, -0.0, -0.0, 0.0, -2.0, 0.0, -1.0, 2.0],
+    "floor": [-0.0, -1.0, -1.0, 0.0, -2.0, 0.0, -1.0, 2.0],
+    "ceil": [-0.0, -0.0, -0.0, 1.0, -1.0, 0.0, -0.0, 3.0],
+    "trunc": [-0.0, -0.0, -0.0, 0.0, -1.0, 0.0, -0.0, 2.0],
+}
+
+
+@pytest.mark.parametrize("code", "fd")
+@pytest.mark.parametrize("name", list(SIGNED_ZERO_OUT))
+def test_signed_zero_rounding(name, code):
+    ufunc = getattr(np, name)
+    data = np.resize(np.array(SIGNED_ZERO_IN, dtype=code), FULL)
+    expected = np.resize(np.array(SIGNED_ZERO_OUT[name], dtype=code), FULL)
+    for in_step, out_step in LAYOUTS:
+        for n in LENGTHS:
+            out, _, _ = _output_view(code, n, out_step)
+            ufunc(_input_view(data, n, in_step), out=out)
+            want = _input_view(expected, n, in_step)
+            msg = f"n={n}, in_step={in_step}, out_step={out_step}"
+            assert_array_equal(out, want, err_msg=msg)
+            assert_array_equal(np.signbit(out), np.signbit(want),
+                               err_msg=msg)

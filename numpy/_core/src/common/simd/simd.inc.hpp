@@ -331,6 +331,7 @@ using hn::Add;
 using hn::And;
 using hn::AndNot;
 using hn::Ceil;
+using hn::CopySign;
 using hn::Div;
 using hn::Eq;
 using hn::Floor;

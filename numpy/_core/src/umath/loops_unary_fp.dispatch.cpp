@@ -62,13 +62,16 @@ struct UnaryFPOp : np::loops::UnaryOpBase {
 // Rint/Floor/Ceil/Trunc clear the FP status: targets without native
 // rounding (x86 before SSE4.1, ARMv7) emulate it with float<->int
 // conversions and ordered compares that raise 'invalid' on NaN.
+// The emulation also loses the sign of zero in Round, Floor and Ceil
+// (e.g. ceil(-0.5) gives +0). Their result always has the sign of the
+// input, so CopySign restores it exactly; Trunc already does this.
 struct Rint : UnaryFPOp {
     static constexpr bool kClearFPStatus = true;
     static float Scalar(float a) { return npy_rintf(a); }
     static double Scalar(double a) { return npy_rint(a); }
 #if NPY_HWY
     template <typename V>
-    HWY_ATTR static V Vector(V a) { return np::simd128::Round(a); }
+    HWY_ATTR static V Vector(V a) { return np::simd128::CopySign(np::simd128::Round(a), a); }
 #endif
 };
 
@@ -78,7 +81,7 @@ struct Floor : UnaryFPOp {
     static double Scalar(double a) { return npy_floor(a); }
 #if NPY_HWY
     template <typename V>
-    HWY_ATTR static V Vector(V a) { return np::simd128::Floor(a); }
+    HWY_ATTR static V Vector(V a) { return np::simd128::CopySign(np::simd128::Floor(a), a); }
 #endif
 };
 
@@ -88,7 +91,7 @@ struct Ceil : UnaryFPOp {
     static double Scalar(double a) { return npy_ceil(a); }
 #if NPY_HWY
     template <typename V>
-    HWY_ATTR static V Vector(V a) { return np::simd128::Ceil(a); }
+    HWY_ATTR static V Vector(V a) { return np::simd128::CopySign(np::simd128::Ceil(a), a); }
 #endif
 };
 
