@@ -2853,8 +2853,8 @@ def run_threaded(func, max_workers=8, pass_count=False,
     thread interleaving on GIL-enabled Python builds.
     """
     for _ in range(outer_iterations):
-        with (concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)
-            as tpe):
+        tpe = concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)
+        with tpe:
             if prepare_args is None:
                 args = []
             else:
