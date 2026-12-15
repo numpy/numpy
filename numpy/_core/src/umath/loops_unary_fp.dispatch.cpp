@@ -59,7 +59,11 @@ struct UnaryFPOp : np::loops::UnaryOpBase {
     static constexpr int kUnrollStridedOut = 2;
 };
 
+// Rint/Floor/Ceil/Trunc clear the FP status: targets without native
+// rounding (x86 before SSE4.1, ARMv7) emulate it with float<->int
+// conversions and ordered compares that raise 'invalid' on NaN.
 struct Rint : UnaryFPOp {
+    static constexpr bool kClearFPStatus = true;
     static float Scalar(float a) { return npy_rintf(a); }
     static double Scalar(double a) { return npy_rint(a); }
 #if NPY_HWY
@@ -69,6 +73,7 @@ struct Rint : UnaryFPOp {
 };
 
 struct Floor : UnaryFPOp {
+    static constexpr bool kClearFPStatus = true;
     static float Scalar(float a) { return npy_floorf(a); }
     static double Scalar(double a) { return npy_floor(a); }
 #if NPY_HWY
@@ -78,6 +83,7 @@ struct Floor : UnaryFPOp {
 };
 
 struct Ceil : UnaryFPOp {
+    static constexpr bool kClearFPStatus = true;
     static float Scalar(float a) { return npy_ceilf(a); }
     static double Scalar(double a) { return npy_ceil(a); }
 #if NPY_HWY
@@ -87,6 +93,7 @@ struct Ceil : UnaryFPOp {
 };
 
 struct Trunc : UnaryFPOp {
+    static constexpr bool kClearFPStatus = true;
     static float Scalar(float a) { return npy_truncf(a); }
     static double Scalar(double a) { return npy_trunc(a); }
 #if NPY_HWY
