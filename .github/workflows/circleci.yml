@@ -24,3 +24,4 @@ jobs:
           artifact-path: 0/doc/build/html/index.html
           circleci-jobs: build
           no-artifact-state: skip
+          post-pending: false
