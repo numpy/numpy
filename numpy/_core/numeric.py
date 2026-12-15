@@ -719,11 +719,19 @@ def flatnonzero(a):
 
 
 def _check_lags(lags):
-    if not isinstance(lags, (int, nt.integer)):
+    # Accept anything usable as an index (Python and NumPy integers, 0-d
+    # integer arrays), but not booleans, which would silently mean 0 or 1.
+    if isinstance(lags, (builtins.bool, nt.bool)):
         raise TypeError("lags must be an integer")
-    lags = int(lags)
+    try:
+        lags = operator.index(lags)
+    except TypeError:
+        raise TypeError("lags must be an integer") from None
     if lags < 0:
         raise ValueError("lags must be non-negative")
+    # The output has 2*lags + 1 entries, which must fit in an intp.
+    if lags > (sys.maxsize - 1) // 2:
+        raise ValueError("lags is too large")
     return lags
 
 

@@ -1229,8 +1229,29 @@ _pyarray_correlate(PyArrayObject *ap1, PyArrayObject *ap2, PyArray_Descr *typec,
     /*
      * Need to choose an output array that can hold a sum
      * -- use priority to determine which subtype.
+     *
+     * Lags outside the overlap region are never written below, so when the
+     * window reaches past it the output must start out as zero.  Allocate it
+     * zeroed like np.zeros (calloc, or a Python 0 for object dtype) rather
+     * than filling it afterwards: a large lags window is mostly padding, and
+     * writing every page of it can exhaust memory where calloc would not.
      */
-    ret = new_array_for_sum(ap1, ap2, NULL, 1, &length, typec, NULL);
+    if (min_lag < -n2 + 1 || max_lag > n1) {
+        /* Same subtype choice as new_array_for_sum. */
+        PyArrayObject *proto = ap1;
+        if (Py_TYPE(ap2) != Py_TYPE(ap1) &&
+                PyArray_GetPriority((PyObject *)ap2, 0.0) >
+                PyArray_GetPriority((PyObject *)ap1, 0.0)) {
+            proto = ap2;
+        }
+        Py_INCREF(typec);
+        ret = (PyArrayObject *)PyArray_NewFromDescr_int(
+                Py_TYPE(proto), typec, 1, &length, NULL, NULL, 0,
+                (PyObject *)proto, NULL, _NPY_ARRAY_ZEROED);
+    }
+    else {
+        ret = new_array_for_sum(ap1, ap2, NULL, 1, &length, typec, NULL);
+    }
     if (ret == NULL) {
         return NULL;
     }
@@ -1242,26 +1263,6 @@ _pyarray_correlate(PyArrayObject *ap1, PyArrayObject *ap2, PyArray_Descr *typec,
     }
 
     int needs_pyapi = PyDataType_FLAGCHK(PyArray_DESCR(ret), NPY_NEEDS_PYAPI);
-
-    /* Lags outside the overlap region are never written below, so they
-     * must start out as zero.  Object (and other Python-API) dtypes cannot
-     * be zeroed with memset, so fill those with a Python integer 0. */
-    if (min_lag < -n2 + 1 || max_lag > n1) {
-        if (needs_pyapi) {
-            PyObject *zero = PyLong_FromLong(0);
-            if (zero == NULL) {
-                goto clean_ret;
-            }
-            int res = PyArray_FillWithScalar(ret, zero);
-            Py_DECREF(zero);
-            if (res < 0) {
-                goto clean_ret;
-            }
-        }
-        else {
-            memset(PyArray_DATA(ret), 0, PyArray_NBYTES(ret));
-        }
-    }
 
     NPY_BEGIN_THREADS_DESCR(PyArray_DESCR(ret));
     ip1 = PyArray_DATA(ap1);

@@ -3771,16 +3771,55 @@ class TestCorrelate:
         res = np.correlate(np.array([2], dtype=object), [2], lags=1)
         assert res.tolist() == [0, 4, 0]
 
-    def test_lags_too_large(self):
+    @pytest.mark.parametrize("lags", [np.iinfo(np.intp).max,
+                                      np.iinfo(np.intp).max // 2 + 1,
+                                      2**70])
+    def test_lags_too_large(self, lags):
         with pytest.raises(ValueError, match="too large"):
-            np.correlate([1, 2], [3], lags=np.iinfo(np.intp).max)
+            np.correlate([1, 2], [3], lags=lags)
 
-    def test_lags_non_int_rejected(self):
+    @pytest.mark.parametrize("lags", [range(-1, 2), slice(-1, 2), 1.0,
+                                      np.float64(1), True, np.True_,
+                                      np.array([1])])
+    def test_lags_non_int_rejected(self, lags):
         self._setup(float)
         with pytest.raises(TypeError, match="lags must be an integer"):
-            np.correlate(self.x, self.y, lags=range(-1, 2))
-        with pytest.raises(TypeError, match="lags must be an integer"):
-            np.correlate(self.x, self.y, lags=slice(-1, 2))
+            np.correlate(self.x, self.y, lags=lags)
+
+    @pytest.mark.parametrize("lags", [np.int64(1), np.uint8(1), np.array(1)])
+    def test_lags_numpy_integer(self, lags):
+        self._setup(float)
+        assert_array_equal(np.correlate(self.x, self.y, lags=lags),
+                           np.correlate(self.x, self.y, lags=1))
+
+    @pytest.mark.parametrize("func", [np.correlate, np.convolve])
+    def test_lags_empty_input_rejected(self, func):
+        with pytest.raises(ValueError, match="cannot be empty"):
+            func([], [1, 2], lags=1)
+        with pytest.raises(ValueError, match="cannot be empty"):
+            func([1, 2], [], lags=1)
+
+    @pytest.mark.parametrize("n1", range(1, 6))
+    @pytest.mark.parametrize("n2", range(1, 6))
+    @pytest.mark.parametrize("lags", [0, 2, 7])
+    def test_lags_plain_python_reference(self, n1, n2, lags):
+        # Independent of the C core that 'full' mode also uses:
+        # c_k = sum_n a[n+k] * conj(v[n]) for correlate, and convolve(a, v)
+        # is the correlation of the longer input with the reversed shorter
+        # one, without conjugation.
+        a = _lags_test_data(n1, np.complex128, 1)
+        v = _lags_test_data(n2, np.complex128, 2)
+
+        def ref(x, y):
+            return [sum(x[n + k] * y[n] for n in range(len(y))
+                        if 0 <= n + k < len(x))
+                    for k in range(-lags, lags + 1)]
+
+        # Small integer-valued data, so the comparison can be exact.
+        assert_array_equal(np.correlate(a, v, lags=lags), ref(a, v.conj()))
+        long_, short = (a, v) if n1 >= n2 else (v, a)
+        assert_array_equal(np.convolve(a, v, lags=lags),
+                           ref(long_, short[::-1]))
 
     # --- Default mode resolution ---
 
