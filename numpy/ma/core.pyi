@@ -376,7 +376,7 @@ type _Seq2D[T] = Sequence[Sequence[T]]
 type _Seq3D[T] = Sequence[_Seq2D[T]]
 
 type _CorrelateMode = Literal["valid", "same", "full"]
-type _LagsArg = int | np.integer
+type _LagsArg = SupportsIndex
 
 type _0D = tuple[()]
 type _1D = tuple[int]

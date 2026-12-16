@@ -1350,7 +1350,7 @@ def flatnonzero(a: ArrayLike) -> Array1D[np.intp]: ...
 
 # NOTE: we ignore UP047 because inlining `_AnyScalarT` would result in a lot of code duplication
 
-type _LagsArg = int | np.integer
+type _LagsArg = SupportsIndex
 
 # keep in sync with `convolve` and `ma.core.correlate`
 @overload

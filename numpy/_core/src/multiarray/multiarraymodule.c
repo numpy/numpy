@@ -3321,10 +3321,18 @@ array_correlatelags(PyObject *NPY_UNUSED(dummy),
         typec = PyArray_DescrFromType(NPY_DEFAULT_TYPE);
     }
     Py_SETREF(typec, NPY_DT_CALL_ensure_canonical(typec));
+    if (typec == NULL) {
+        return NULL;
+    }
 
+    /*
+     * The inputs are only read, so don't require them to be writeable:
+     * with a small lag window only a small part of a large read-only input
+     * (e.g. a memmap) is used, and copying all of it would defeat ``lags``.
+     */
     Py_INCREF(typec);
     ap1 = (PyArrayObject *)PyArray_FromAny(op1, typec, 1, 1,
-                                           NPY_ARRAY_DEFAULT, NULL);
+                                           NPY_ARRAY_CARRAY_RO, NULL);
     if (ap1 == NULL) {
         Py_DECREF(typec);
         return NULL;
@@ -3332,7 +3340,7 @@ array_correlatelags(PyObject *NPY_UNUSED(dummy),
 
     Py_INCREF(typec);
     ap2 = (PyArrayObject *)PyArray_FromAny(op2, typec, 1, 1,
-                                           NPY_ARRAY_DEFAULT, NULL);
+                                           NPY_ARRAY_CARRAY_RO, NULL);
     if (ap2 == NULL) {
         goto clean_ap1;
     }

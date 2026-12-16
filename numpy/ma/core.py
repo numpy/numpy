@@ -8501,17 +8501,25 @@ def _convolve_or_correlate(f, a, v, mode, propagate_mask, lags=None):
     """
     Helper function for ma.correlate and ma.convolve
     """
+    # Only forward the arguments that were given and let ``f`` apply its
+    # own defaults, so that ``__array_function__`` overrides written for
+    # the ``(a, v, mode)`` signature keep working.
+    kw = {}
+    if mode is not None:
+        kw["mode"] = mode
+    if lags is not None:
+        kw["lags"] = lags
     if propagate_mask:
         # results which are contributed to by either item in any pair being invalid
         mask = (
-            f(getmaskarray(a), np.ones(np.shape(v), dtype=bool), mode=mode, lags=lags)
-          | f(np.ones(np.shape(a), dtype=bool), getmaskarray(v), mode=mode, lags=lags)
+            f(getmaskarray(a), np.ones(np.shape(v), dtype=bool), **kw)
+          | f(np.ones(np.shape(a), dtype=bool), getmaskarray(v), **kw)
         )
-        data = f(getdata(a), getdata(v), mode=mode, lags=lags)
+        data = f(getdata(a), getdata(v), **kw)
     else:
         # results which are not contributed to by any pair of valid elements
-        mask = ~f(~getmaskarray(a), ~getmaskarray(v), mode=mode, lags=lags)
-        data = f(filled(a, 0), filled(v, 0), mode=mode, lags=lags)
+        mask = ~f(~getmaskarray(a), ~getmaskarray(v), **kw)
+        data = f(filled(a, 0), filled(v, 0), **kw)
 
     return masked_array(data, mask=mask)
 
