@@ -3066,6 +3066,13 @@ def param_eval(v, g_params, params, dimspec=None):
     We are choosing 2 for now.
     """
     if dimspec is None:
+        if not isinstance(v, str):
+            # get_parameters() passes an int for parameters matching
+            # real16pattern / real8pattern (e.g. kind(1.0d0) -> 8).
+            # Calling eval() on it raises a confusing
+            # "eval() arg 1 must be a string, bytes or code object" message,
+            # so accept the value as-is instead of re-evaluating it.
+            return v
         try:
             p = eval(v, g_params, params)
         except Exception as msg:
