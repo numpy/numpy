@@ -454,7 +454,7 @@ array_struct_get(PyArrayObject *self, void *NPY_UNUSED(ignored))
             PyErr_Clear();
         }
         else {
-            inter->flags &= NPY_ARR_HAS_DESCR;
+            inter->flags |= NPY_ARR_HAS_DESCR;
         }
     }
     else {
