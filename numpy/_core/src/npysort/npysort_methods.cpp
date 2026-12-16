@@ -67,7 +67,7 @@ sort_loop_(PyArrayMethod_Context *context, char *const data[],
             (PyArrayMethod_SortParameters *)context->parameters;
     switch ((int)params->flags) {
         case NPY_SORT_DEFAULT:
-            return quicksort_<Tag, type, false>(data[0], dimensions[0], nullptr);
+            return quicksort_<Tag, type, false>((type *)data[0], dimensions[0]);
         case NPY_SORT_STABLE:
         if constexpr (use_radixsort) {
             return radixsort<type>(data[0], dimensions[0]);
@@ -76,7 +76,7 @@ sort_loop_(PyArrayMethod_Context *context, char *const data[],
             return timsort_<Tag, type, false>((type *)data[0], dimensions[0]);
         }
         case NPY_SORT_DEFAULT | NPY_SORT_DESCENDING:
-            return quicksort_<Tag, type, true>(data[0], dimensions[0], nullptr);
+            return quicksort_<Tag, type, true>((type *)data[0], dimensions[0]);
         case NPY_SORT_STABLE | NPY_SORT_DESCENDING:
         if constexpr (use_radixsort) {
             return radixsort<type, true>(data[0], dimensions[0]);
@@ -209,7 +209,7 @@ make_sorts_(PyArray_DTypeMeta *dtypemeta, const char *name)
         std::is_same_v<Tag, npy::short_tag>
     );
 
-    NPY_DT_SLOTS(dtypemeta)->f.sort[0] = quicksort_<Tag, type>;
+    NPY_DT_SLOTS(dtypemeta)->f.sort[0] = quicksort_impl<Tag, type>;
     NPY_DT_SLOTS(dtypemeta)->f.sort[1] = heapsort_impl<Tag, type>;
     if constexpr (use_radixsort) {
         NPY_DT_SLOTS(dtypemeta)->f.sort[2] = radixsort_impl<Tag, type>;

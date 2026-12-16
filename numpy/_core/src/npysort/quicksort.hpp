@@ -56,9 +56,8 @@
 #include "highway_qsort.hpp"
 
 #include <cstdlib>
-#include <new>
 #include <utility>
-#include <vector>
+
 /*
  * pushing largest partition has upper bound of log2(n) space
  * we store two pointers each time
@@ -141,7 +140,7 @@ inline bool aquicksort_dispatch(T *start, npy_intp* arg, npy_intp num)
 
 template <typename Tag, typename type, bool reverse = false>
 static int
-quicksort_impl(type *start, npy_intp num)
+quicksort_(type *start, npy_intp num)
 {
     using T = typename std::conditional<std::is_same_v<Tag, npy::half_tag>, np::Half, typename Tag::type>::type;
     if (quicksort_dispatch<Tag, T, reverse>((T *)start, num)) {
@@ -257,53 +256,14 @@ quicksort_impl(type *start, npy_intp num)
 // ``PyArray_SortFunc``-shaped trampoline.
 template <typename Tag, typename type, bool reverse = false>
 static int
-quicksort_(void *start, npy_intp num, void *NPY_UNUSED(varr))
+quicksort_impl(void *start, npy_intp num, void *NPY_UNUSED(varr))
 {
-    if constexpr (std::is_same_v<Tag, npy::object_tag>) {
-        if (num <= 1) {
-            return 0;
-        }
-        PyObject **arr = static_cast<PyObject **>(start);
-        std::vector<PyObject *> refs;
-        std::vector<PyObject *> buf;
-        size_t size = static_cast<size_t>(num);
-        if (size > refs.max_size() || size > buf.max_size()) {
-            PyErr_NoMemory();
-            return -1;
-        }
-        try {
-            refs.resize(size);
-            buf.resize(size);
-        }
-        catch (const std::bad_alloc &) {
-            PyErr_NoMemory();
-            return -1;
-        }
-        for (npy_intp i = 0; i < num; ++i) {
-            refs[i] = arr[i];
-            Py_XINCREF(refs[i]);
-            buf[i] = refs[i];
-        }
-        int ret = quicksort_impl<Tag, PyObject *, reverse>(buf.data(), num);
-        if (ret >= 0) {
-            for (npy_intp i = 0; i < num; ++i) {
-                Py_XINCREF(buf[i]);
-                Py_XSETREF(arr[i], buf[i]);
-            }
-        }
-        for (npy_intp i = 0; i < num; ++i) {
-            Py_XDECREF(refs[i]);
-        }
-        return ret;
-    }
-    else {
-        return quicksort_impl<Tag, type, reverse>((type *)start, num);
-    }
+    return quicksort_<Tag, type, reverse>((type *)start, num);
 }
 
 template <typename Tag, typename type, bool reverse = false>
 static int
-aquicksort_inner(type *vv, npy_intp *tosort, npy_intp num)
+aquicksort_(type *vv, npy_intp *tosort, npy_intp num)
 {
     if (aquicksort_dispatch<Tag, type, reverse>((type *)vv, tosort, num)) {
         return 0;
@@ -411,43 +371,6 @@ aquicksort_inner(type *vv, npy_intp *tosort, npy_intp num)
     }
 
     return 0;
-}
-
-template <typename Tag, typename type, bool reverse = false>
-static int
-aquicksort_(type *vv, npy_intp *tosort, npy_intp num)
-{
-    if constexpr (std::is_same_v<Tag, npy::object_tag>) {
-        if (num <= 1) {
-            return 0;
-        }
-        std::vector<PyObject *> buf;
-        size_t size = static_cast<size_t>(num);
-        if (size > buf.max_size()) {
-            PyErr_NoMemory();
-            return -1;
-        }
-        try {
-            buf.resize(size);
-        }
-        catch (const std::bad_alloc &) {
-            PyErr_NoMemory();
-            return -1;
-        }
-        for (npy_intp i = 0; i < num; ++i) {
-            buf[i] = vv[i];
-            Py_XINCREF(buf[i]);
-        }
-        int ret = aquicksort_inner<Tag, PyObject *, reverse>(
-                buf.data(), tosort, num);
-        for (npy_intp i = 0; i < num; ++i) {
-            Py_XDECREF(buf[i]);
-        }
-        return ret;
-    }
-    else {
-        return aquicksort_inner<Tag, type, reverse>(vv, tosort, num);
-    }
 }
 
 // ``PyArray_ArgSortFunc``-shaped trampoline.
