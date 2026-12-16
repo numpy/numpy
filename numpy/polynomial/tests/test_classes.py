@@ -435,6 +435,16 @@ def test_divmod(Poly):
         assert_raises(TypeError, divmod, p1, Polynomial([0]))
 
 
+@pytest.mark.parametrize("divide", [op.floordiv, op.mod, divmod])
+def test_division_by_zero_polynomial(Poly, divide):
+    p1 = Poly([1, 2, 3])
+    for zero in (Poly([0]), Poly([0, 0, 0]), 0):
+        with pytest.raises(ZeroDivisionError, match="polynomial division by zero"):
+            divide(p1, zero)
+    with pytest.raises(ZeroDivisionError, match="polynomial division by zero"):
+        divide([1, 2, 3], Poly([0]))
+
+
 def test_roots(Poly):
     d = Poly.domain * 1.25 + .25
     w = Poly.window

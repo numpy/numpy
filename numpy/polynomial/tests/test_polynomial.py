@@ -103,7 +103,8 @@ class TestArithmetic:
 
     def test_polydiv(self):
         # check zero division
-        assert_raises(ZeroDivisionError, poly.polydiv, [1], [0])
+        with pytest.raises(ZeroDivisionError, match="polynomial division by zero"):
+            poly.polydiv([1], [0])
 
         # check scalar division
         quo, rem = poly.polydiv([2], [2])
