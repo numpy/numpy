@@ -826,9 +826,9 @@ class _ufunc_11_f_b(_ufunc_11):  # type: ignore[misc]
     @overload
     def at(self, a: npt.NDArray[np.floating], indices: _ToAtIndices, /) -> None: ...
 
-# ?bBhHiIlLqQefdgFDGmM => ?
+# ?bBhHiIlLqQefdgFDGmM => ?, and T => ? if `T` in domain
 @type_check_only
-class _ufunc_11_bifgcm_b(_ufunc_11):  # type: ignore[misc]
+class _ufunc_11_bifgcm_b(_ufunc_11[None], Generic[_T_contra]):  # type: ignore[misc]
     @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
@@ -844,6 +844,16 @@ class _ufunc_11_bifgcm_b(_ufunc_11):  # type: ignore[misc]
     def __call__[ShapeT: _Shape](
         self,
         x: _Array[ShapeT, _to_number | _time],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: _DTypeLikeBool | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> _Array[ShapeT, np.bool]: ...
+    @overload  # Nd ~T, known shape  (if `T` in domain)
+    def __call__[ShapeT: _Shape](
+        self: _ufunc_11_bifgcm_b[str],
+        x: np.ndarray[ShapeT, np.dtypes.StringDType[Any]],
         /,
         *,
         out: EllipsisType | None = None,
@@ -3369,9 +3379,9 @@ class _ufunc_11_sut_i(_ufunc_11[Literal[0]]):  # type: ignore[misc]
 isnat: Final[_ufunc_11_m_b] = ...
 signbit: Final[_ufunc_11_f_b] = ...
 
-isfinite: Final[_ufunc_11_bifgcm_b] = ...
-isinf: Final[_ufunc_11_bifgcm_b] = ...
-isnan: Final[_ufunc_11_bifgcm_b] = ...  # TODO: StringDType[?] support
+isfinite: Final[_ufunc_11_bifgcm_b[Never]] = ...
+isinf: Final[_ufunc_11_bifgcm_b[Never]] = ...
+isnan: Final[_ufunc_11_bifgcm_b[str]] = ...
 
 logical_not: Final[_ufunc_11_bifgco_bo] = ...
 
