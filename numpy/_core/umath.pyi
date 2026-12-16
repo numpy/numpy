@@ -927,6 +927,8 @@ class _ufunc_11_bifgcm_b(_ufunc_11[None], Generic[_T_contra]):  # type: ignore[m
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at(self, a: npt.NDArray[_to_number], indices: _ToAtIndices, /) -> None: ...
+    @overload
+    def at(self: _ufunc_11_bifgcm_b[str], a: np.ndarray[Any, np.dtypes.StringDType[Any]], indices: _ToAtIndices, /) -> None: ...
 
 # ?bBhHiIlLqQefdgFDGO => ?O, where ?bBhHiIlLqQefdgFDG => ? and O => O (builtins.bool)
 @type_check_only
