@@ -51,6 +51,7 @@ from numpy._typing import (
     _SupportsArray,
 )
 from numpy._typing._array_like import _DualArrayLike
+from numpy._typing._ufunc import _ToAtIndices
 
 from .multiarray import frompyfunc
 
@@ -631,7 +632,7 @@ class _ufunc_11_m_b(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_time], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_time], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -723,7 +724,7 @@ class _ufunc_11_f_b(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.floating], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.floating], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -815,7 +816,7 @@ class _ufunc_11_bifgcm_b(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_number], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_number], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -917,7 +918,7 @@ class _ufunc_11_bifgco_bo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -1019,7 +1020,7 @@ class _ufunc_11_io(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_integer], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_integer], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -1211,7 +1212,7 @@ class _ufunc_11_f(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.bool | np.number], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.bool | np.number], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -1403,7 +1404,7 @@ class _ufunc_11_fo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.floating | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.floating | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -1625,7 +1626,7 @@ class _ufunc_11_fco(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.inexact | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.inexact | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -1867,7 +1868,7 @@ class _ufunc_11_ifco(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -2089,7 +2090,7 @@ class _ufunc_11_ifcmo_ifco(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -2291,7 +2292,7 @@ class _ufunc_11_ifcmo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_numeric | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_numeric | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -2483,7 +2484,7 @@ class _ufunc_11_bio(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_integer | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_integer | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -2705,7 +2706,7 @@ class _ufunc_11_bifo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_floating | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -2987,7 +2988,7 @@ class _ufunc_11_bifcmo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating | np.timedelta64 | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_floating | np.timedelta64 | np.object_], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -3079,7 +3080,7 @@ class _ufunc_11_ut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray[_Shape, _DTypeString], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: np.ndarray[_Shape, _DTypeString], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -3171,7 +3172,7 @@ class _ufunc_11_sut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -3263,7 +3264,7 @@ class _ufunc_11_sut_i(_ufunc_11[Literal[0]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ToAtIndices, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
 
@@ -4004,7 +4005,7 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray, indices: _ArrayLikeInt, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: np.ndarray, indices: _ToAtIndices, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -4566,7 +4567,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray, indices: _ArrayLikeInt, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: np.ndarray, indices: _ToAtIndices, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -5323,7 +5324,7 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating], indices: _ArrayLikeInt, b: _ArrayLikeInt_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_floating], indices: _ToAtIndices, b: _ArrayLikeInt_co, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -6245,7 +6246,7 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.inexact], indices: _ArrayLikeInt, b: _ArrayLikeNumber_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[np.inexact], indices: _ToAtIndices, b: _ArrayLikeNumber_co, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -7412,7 +7413,7 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating], indices: _ArrayLikeInt, b: _ArrayLikeFloat_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_floating], indices: _ToAtIndices, b: _ArrayLikeFloat_co, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -9061,7 +9062,7 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeNumericObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ToAtIndices, b: _ArrayLikeNumericObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -10413,12 +10414,12 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
     def at(  # pyrefly:ignore[bad-override]
         self: _ufunc_21_bio[Any, np.bool],
         a: npt.NDArray[np.bool],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLikeIntObj_co,
         /,
     ) -> None: ...
     @overload
-    def at(self, a: npt.NDArray[np.integer | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeIntObj_co, /) -> None: ...
+    def at(self, a: npt.NDArray[np.integer | np.object_], indices: _ToAtIndices, b: _ArrayLikeIntObj_co, /) -> None: ...
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -12178,7 +12179,7 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
     def at(  # pyrefly:ignore[bad-override]
         self: _ufunc_21_mod[np.timedelta64, Any],
         a: npt.NDArray[np.timedelta64],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLike[np.timedelta64],
         /,
     ) -> None: ...
@@ -12186,12 +12187,12 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
     def at(
         self: _ufunc_21_mod[np.object_, Any],
         a: npt.NDArray[np.object_],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLikeFloatObj_co,
         /,
     ) -> None: ...
     @overload
-    def at(self, a: npt.NDArray[_to_floating], indices: _ArrayLikeInt, b: _ArrayLikeFloat_co, /) -> None: ...
+    def at(self, a: npt.NDArray[_to_floating], indices: _ToAtIndices, b: _ArrayLikeFloat_co, /) -> None: ...
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -14438,12 +14439,12 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeNumberObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ToAtIndices, b: _ArrayLikeNumberObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at(
         self: _ufunc_21_pow_sub[np.timedelta64 | np.datetime64],
         a: npt.NDArray[np.timedelta64 | np.datetime64 | _to_integer],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _DualArrayLike[np.dtype[np.timedelta64 | _to_integer], int],
         /,
     ) -> None: ...
@@ -16700,7 +16701,7 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeNumericObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ToAtIndices, b: _ArrayLikeNumericObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
@@ -18913,7 +18914,7 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
     def at(  # pyrefly:ignore[bad-override]
         self,
         a: npt.NDArray[_to_numeric | np.datetime64 | np.object_],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLikeNumTimeObj_co,
         /,
     ) -> None: ...
@@ -18921,7 +18922,7 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
     def at(
         self: _ufunc_21_extremum[str],
         a: np.ndarray[Any, np.dtypes.StringDType],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _DualArrayLike[np.dtypes.StringDType, str],
         /,
     ) -> None: ...
@@ -21221,7 +21222,7 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray, indices: _ArrayLikeInt, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at(self, a: np.ndarray, indices: _ToAtIndices, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
     @overload
