@@ -169,7 +169,6 @@ class _CanArray[ArrayT: np.ndarray](Protocol):
     def __array__(self, /) -> ArrayT: ...
 
 type _ArrayLike1D = _CanArray[Array1D[Any]] | Sequence[_ScalarLike_co]
-type _ArrayLikeInt1D = _CanArray[Array1D[np.integer]] | Sequence[int | np.integer]
 
 type _ToInt0D = _IntLike_co | np.ndarray[_0D, np.dtype[np.integer | np.bool]]
 type _ToInt1D = _ToArray1D2[np.integer | np.bool, _IntLike_co]
