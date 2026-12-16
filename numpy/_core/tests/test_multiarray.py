@@ -3820,10 +3820,11 @@ class TestMethods:
 
     def test_searchsorted_gufunc_descr_mismatch(self):
         # the loops read both searched operands through `a`'s descriptor, so
-        # one dtype with two descriptors, differing in unit or itemsize, has
-        # to be promoted rather than compared as is
+        # two DTypes, or one DType with two descriptors differing in unit or
+        # itemsize, have to be promoted rather than compared as is
         from numpy._core.umath import _searchsorted_left
         cases = [
+            (np.arange(5), np.array([2.5])),
             (np.array(['2020', '2022', '2024'], dtype='M8[Y]'),
              np.array(['2021-06-01'], dtype='M8[D]')),
             (np.array([b'aaaa', b'cccc'], dtype='S4'),
@@ -3885,13 +3886,23 @@ class TestMethods:
             "numpy._core._rational_tests").rational
         a = np.array([[1, 3, 5], [2, 4, 6]], dtype=rational)
         v = np.array(4, dtype=rational)
-        msg = "registers no searchsorted gufunc loop"
+        msg = "have no searchsorted gufunc loop"
         for kwargs in ({}, {'sorter': np.argsort(a, axis=-1)}):
             with pytest.raises(ValueError, match=msg):
                 np.searchsorted(a, v, **kwargs)
+        with pytest.raises(ValueError, match=msg):
+            np.searchsorted(np.zeros((2, 3), dtype=np.int64), v)
         # one dimension keeps working
         assert_equal(np.searchsorted(a[0], v), 2)
         assert_equal(np.searchsorted(a[1], v, sorter=np.argsort(a[1])), 1)
+        assert_equal(np.searchsorted(np.arange(6), v), 4)
+
+    def test_searchsorted_incompatible_dtypes(self):
+        a = np.arange(3.)
+        v = np.array(['2000-01-01'], dtype='M8[D]')
+        for arr in (a, np.stack([a, a])):
+            with pytest.raises(TypeError):
+                np.searchsorted(arr, v)
 
     def test_searchsorted_nd_scalar_promotion(self):
         # searchsorted promotes by value, so an out-of-range key must not

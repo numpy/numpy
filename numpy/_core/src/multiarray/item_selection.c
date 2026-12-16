@@ -2222,53 +2222,6 @@ binsearch_compare_default(const void *a, const void *b,
 
 
 /*
- * Promote `op1` and `op2` to a common descriptor and convert both to it.
- * `ap1_min_depth` and `ap1_max_depth` bound the dimensions of `op1`, 0
- * meaning no limit.
- */
-static int
-searchsorted_cast_operands(PyArrayObject *op1, PyObject *op2,
-                           int ap1_min_depth, int ap1_max_depth,
-                           int ap1_flags, int ap2_flags,
-                           PyArrayObject **ap1, PyArrayObject **ap2)
-{
-    /* Find common type */
-    PyArray_Descr *dtype = PyArray_DescrFromObject(op2, PyArray_DESCR(op1));
-    if (dtype == NULL) {
-        return -1;
-    }
-    /* note: steals the dtype reference */
-    *ap2 = (PyArrayObject *)PyArray_CheckFromAny(op2, dtype, 0, 0,
-                                                 ap2_flags, NULL);
-    if (*ap2 == NULL) {
-        return -1;
-    }
-    /*
-     * The dtype reference we had was used for creating ap2, which may have
-     * replaced it with another. So here we copy the dtype of ap2 and use it
-     * for `ap1`.
-     */
-    dtype = (PyArray_Descr *)Py_NewRef(PyArray_DESCR(*ap2));
-
-    /*
-     * If the needle (ap2) is larger than the haystack (op1) we copy the
-     * haystack to a contiguous array for improved cache utilization.
-     */
-    if (PyArray_SIZE(*ap2) > PyArray_SIZE(op1)) {
-        ap1_flags |= NPY_ARRAY_CARRAY_RO;
-    }
-    *ap1 = (PyArrayObject *)PyArray_CheckFromAny((PyObject *)op1, dtype,
-                                                 ap1_min_depth, ap1_max_depth,
-                                                 ap1_flags, NULL);
-    if (*ap1 == NULL) {
-        Py_CLEAR(*ap2);
-        return -1;
-    }
-    return 0;
-}
-
-
-/*
  * Convert `perm` into an intp array of sorting indices.  `max_depth` is 0 for
  * no limit and 1 for the one dimensional implementation below.
  */
@@ -2337,25 +2290,56 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
     PyArrayObject *ap2 = NULL;
     PyArrayObject *sorter = NULL;
     PyArrayObject *ret = NULL;
+    PyArray_Descr *dtype;
     int ap1_flags = NPY_ARRAY_NOTSWAPPED | NPY_ARRAY_ALIGNED;
     PyArray_BinSearchFunc *binsearch = NULL;
     PyArray_ArgBinSearchFunc *argbinsearch = NULL;
     NPY_BEGIN_THREADS_DEF;
 
-    if (searchsorted_cast_operands(op1, op2, 1, 1, ap1_flags,
-            NPY_ARRAY_CARRAY_RO | NPY_ARRAY_NOTSWAPPED, &ap1, &ap2) < 0) {
+    /* Find common type */
+    dtype = PyArray_DescrFromObject((PyObject *)op2, PyArray_DESCR(op1));
+    if (dtype == NULL) {
         return NULL;
     }
 
     /* Look for binary search function */
     if (perm) {
-        argbinsearch = get_argbinsearch_func(PyArray_DESCR(ap2), side);
+        argbinsearch = get_argbinsearch_func(dtype, side);
     }
     else {
-        binsearch = get_binsearch_func(PyArray_DESCR(ap2), side);
+        binsearch = get_binsearch_func(dtype, side);
     }
     if (binsearch == NULL && argbinsearch == NULL) {
         PyErr_SetString(PyExc_TypeError, "compare not supported for type");
+        Py_DECREF(dtype);
+        return NULL;
+    }
+
+    /* need ap2 as contiguous array and of right dtype (note: steals dtype reference) */
+    ap2 = (PyArrayObject *)PyArray_CheckFromAny(op2, dtype,
+                                0, 0,
+                                NPY_ARRAY_CARRAY_RO | NPY_ARRAY_NOTSWAPPED,
+                                NULL);
+    if (ap2 == NULL) {
+        return NULL;
+    }
+    /*
+     * The dtype reference we had was used for creating ap2, which may have
+     * replaced it with another. So here we copy the dtype of ap2 and use it for `ap1`.
+     */
+     dtype = (PyArray_Descr *)Py_NewRef(PyArray_DESCR(ap2));
+
+    /*
+     * If the needle (ap2) is larger than the haystack (op1) we copy the
+     * haystack to a contiguous array for improved cache utilization.
+     */
+    if (PyArray_SIZE(ap2) > PyArray_SIZE(op1)) {
+        ap1_flags |= NPY_ARRAY_CARRAY_RO;
+    }
+    /* dtype is stolen, after this we have no reference */
+    ap1 = (PyArrayObject *)PyArray_CheckFromAny((PyObject *)op1, dtype,
+                                1, 1, ap1_flags, NULL);
+    if (ap1 == NULL) {
         goto fail;
     }
 
@@ -2449,15 +2433,12 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
 }
 
 
-/*
- * Search the last axis of `a` with the private searchsorted gufuncs, after
- * promoting `a` and `v` as PyArray_SearchSorted does.
- */
+/* Search the last axis of `a` with the private searchsorted gufuncs. */
 static PyObject *
-searchsorted_gufunc(PyArrayObject *op1, PyObject *op2,
+searchsorted_gufunc(PyArrayObject *op1, PyArrayObject *ap2,
                     NPY_SEARCHSIDE side, PyObject *perm)
 {
-    PyArrayObject *ap1 = NULL, *ap2 = NULL, *sorter = NULL;
+    PyArrayObject *ap1 = NULL, *sorter = NULL;
     PyObject *ret = NULL;
 
     if (perm != NULL) {
@@ -2473,9 +2454,16 @@ searchsorted_gufunc(PyArrayObject *op1, PyObject *op2,
         }
     }
 
-    /* NPY_ARRAY_ENSUREARRAY keeps the result a base class ndarray. */
-    if (searchsorted_cast_operands(op1, op2, 1, 0, NPY_ARRAY_ENSUREARRAY,
-                                   NPY_ARRAY_ENSUREARRAY, &ap1, &ap2) < 0) {
+    /*
+     * If the needle (ap2) is larger than the haystack (op1) we copy the
+     * haystack to a contiguous array for improved cache utilization.
+     */
+    int ap1_flags = NPY_ARRAY_ENSUREARRAY;
+    if (PyArray_SIZE(ap2) > PyArray_SIZE(op1)) {
+        ap1_flags |= NPY_ARRAY_CARRAY_RO;
+    }
+    ap1 = (PyArrayObject *)PyArray_FromArray(op1, NULL, ap1_flags);
+    if (ap1 == NULL) {
         goto finish;
     }
 
@@ -2507,9 +2495,19 @@ searchsorted_gufunc(PyArrayObject *op1, PyObject *op2,
 
   finish:
     Py_XDECREF(ap1);
-    Py_XDECREF(ap2);
     Py_XDECREF(sorter);
     return ret;
+}
+
+
+/* DTypes defined outside NumPy, which have no searchsorted gufunc loop. */
+static int
+searchsorted_is_user_dtype(PyArray_DTypeMeta *dtype)
+{
+    if (NPY_DT_is_legacy(dtype)) {
+        return dtype->type_num >= NPY_USERDEF;
+    }
+    return dtype != &PyArray_StringDType;
 }
 
 
@@ -2521,29 +2519,39 @@ NPY_NO_EXPORT PyObject *
 npy_searchsorted(PyArrayObject *op1, PyObject *op2,
                  NPY_SEARCHSIDE side, PyObject *perm)
 {
-    PyObject *ret = searchsorted_gufunc(op1, op2, side, perm);
-    if (ret != NULL) {
-        return ret;
+    /*
+     * The gufunc promotes `a` and `v`.  NPY_ARRAY_ENSUREARRAY keeps the
+     * result a base class ndarray.
+     */
+    PyArrayObject *ap2 = (PyArrayObject *)PyArray_FromAny(
+            op2, NULL, 0, 0, NPY_ARRAY_ENSUREARRAY, NULL);
+    if (ap2 == NULL) {
+        return NULL;
     }
+    PyObject *ret = searchsorted_gufunc(op1, ap2, side, perm);
 
     /*
-     * Only a failure to dispatch may fall back to the generic
-     * implementation: dtypes without a loop, those defined outside NumPy,
-     * fail with _UFuncNoLoopError.  Any other error (a bad `sorter`, a
-     * failing object comparison, ...) is a genuine one.
+     * Dtypes defined outside NumPy have no loop and fall back to the one
+     * dimensional implementation.  Any other error is a genuine one.
      */
-    if (!PyErr_ExceptionMatches(
-            _npy_module_state->static_pydata._UFuncNoLoopError)) {
-        return NULL;
+    int user_dtype = searchsorted_is_user_dtype(NPY_DTYPE(PyArray_DESCR(op1)))
+            || searchsorted_is_user_dtype(NPY_DTYPE(PyArray_DESCR(ap2)));
+    if (ret != NULL || !user_dtype || !PyErr_ExceptionMatches(
+                _npy_module_state->static_pydata._UFuncNoLoopError)) {
+        Py_DECREF(ap2);
+        return ret;
     }
     if (PyArray_NDIM(op1) > 1) {
         PyErr_Clear();
         PyErr_Format(PyExc_ValueError,
-                     "a must be 1-dimensional for dtype %R, which "
-                     "registers no searchsorted gufunc loop",
-                     (PyObject *)PyArray_DESCR(op1));
+                     "a must be 1-dimensional for dtypes %R and %R, which "
+                     "have no searchsorted gufunc loop",
+                     (PyObject *)PyArray_DESCR(op1),
+                     (PyObject *)PyArray_DESCR(ap2));
+        Py_DECREF(ap2);
         return NULL;
     }
+    Py_DECREF(ap2);
     PyErr_Clear();
 
     return PyArray_SearchSorted(op1, op2, side, perm);

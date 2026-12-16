@@ -259,7 +259,8 @@ searchsorted_resolve_descriptors(
         PyArray_Descr *loop_descrs[],
         npy_intp *NPY_UNUSED(view_offset))
 {
-    if (NPY_DTYPE(given_descrs[0]) == &PyArray_StringDType) {
+    if (NPY_DTYPE(given_descrs[0]) == &PyArray_StringDType
+            && NPY_DTYPE(given_descrs[1]) == &PyArray_StringDType) {
         loop_descrs[0] = (PyArray_Descr *)Py_NewRef(given_descrs[0]);
         loop_descrs[1] = (PyArray_Descr *)Py_NewRef(given_descrs[1]);
     }
@@ -368,23 +369,18 @@ add_searchsorted_loop_for_typenum(PyObject *ufunc, int typenum,
 }
 
 
-/*
- * The sorter and the result are always intp, so correct them, for instance
- * for a direct call with a sorter of another integer dtype.  The wrapper
- * casts both searched operands to one descriptor.
- */
+/* Search `a` and `v` in their common DType, with an intp sorter and result. */
 static int
 searchsorted_promoter(PyObject *ufunc, PyArray_DTypeMeta *const op_dtypes[],
                       PyArray_DTypeMeta *const NPY_UNUSED(signature[]),
                       PyArray_DTypeMeta *new_op_dtypes[])
 {
     PyUFuncObject *ufunc_obj = (PyUFuncObject *)ufunc;
-    PyArray_DTypeMeta *dt = op_dtypes[0];
-
-    if (dt == NULL || op_dtypes[1] != dt) {
+    PyArray_DTypeMeta *dt = PyArray_CommonDType(op_dtypes[0], op_dtypes[1]);
+    if (dt == NULL) {
         return -1;
     }
-    new_op_dtypes[0] = NPY_DT_NewRef(dt);
+    new_op_dtypes[0] = dt;
     new_op_dtypes[1] = NPY_DT_NewRef(dt);
     for (int i = 2; i < ufunc_obj->nargs; i++) {
         new_op_dtypes[i] = NPY_DT_NewRef(&PyArray_IntpDType);
