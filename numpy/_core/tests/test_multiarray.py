@@ -2471,6 +2471,47 @@ class TestMethods:
             c.sort(kind=kind)
             assert_equal(c, a, msg)
 
+    @pytest.mark.parametrize("operation", ["sort", "argsort"])
+    @pytest.mark.parametrize("raise_error", [False, True])
+    def test_object_quicksort_reentrant_mutation(self, operation, raise_error):
+        arr = np.empty(8 if raise_error else 16, dtype=object)
+        armed = [False]
+        comparisons = [0]
+
+        class EvilObj:
+            def __init__(self, value):
+                self.value = value
+
+            def __lt__(self, other):
+                if armed[0]:
+                    armed[0] = False
+                    arr[:] = [None] * len(arr)
+                    _ = [bytes(64) for _ in range(512)]
+                comparisons[0] += 1
+                if raise_error and comparisons[0] == 5:
+                    raise RuntimeError("comparison failed")
+                return self.value < other.value
+
+        for i in range(len(arr)):
+            arr[i] = EvilObj(len(arr) - i)
+
+        armed[0] = True
+        if raise_error:
+            with pytest.raises(RuntimeError, match="comparison failed"):
+                if operation == "sort":
+                    arr.sort()
+                else:
+                    arr.argsort()
+        elif operation == "sort":
+            arr.sort()
+            assert_equal([obj.value for obj in arr], list(range(1, len(arr) + 1)))
+        else:
+            assert_equal(
+                    arr.argsort(),
+                    np.arange(len(arr) - 1, -1, -1, dtype=np.intp))
+
+        arr[:] = [0] * len(arr)
+
     @pytest.mark.parametrize("dt", [
             np.dtype([('f', float), ('i', int)]),
             np.dtype([('f', float), ('i', object)])])
