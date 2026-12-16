@@ -3791,7 +3791,8 @@ class TestMethods:
                       for i in range(2)])
 
     @pytest.mark.parametrize("dtype", ['O', 'S4', 'U4',
-                                       [('x', 'i4'), ('y', 'i4')]])
+                                       [('x', 'i4'), ('y', 'i4')],
+                                       np.dtypes.StringDType()])
     def test_searchsorted_nd_generic_dtype(self, dtype):
         # dtypes searched through the generic comparison function support
         # more than one dimension too, so that it is not limited to the
@@ -3858,14 +3859,23 @@ class TestMethods:
             assert_equal(_searchsorted_left_sorter(a, v, s), [3])
 
     def test_searchsorted_stringdtype(self):
-        # StringDType has no loop of its own yet, so it keeps using the
-        # one-dimensional generic implementation
+        # StringDType compares each operand through its own descriptor, so
+        # keys from another array, with their own allocator, are fine too
         s = np.dtypes.StringDType()
-        a = np.array(['a', 'c', 'e'], dtype=s)
-        assert_equal(np.searchsorted(a, 'd'), 2)
-        # including for heap allocated strings
-        big = np.array(['a' * 100, 'c' * 100, 'e' * 100], dtype=s)
-        assert_equal(np.searchsorted(big, 'd' * 100), 2)
+        big = np.array([[c * 100 for c in 'ace'], [c * 100 for c in 'bdf']],
+                       dtype=s)
+        keys = np.array(['d' * 100, 'a' * 100], dtype=s)
+        expected = [[2, 0], [1, 0]]
+        assert_equal(np.searchsorted(big, keys), expected)
+        sorter = np.argsort(big, axis=-1)
+        assert_equal(np.searchsorted(big, keys, sorter=sorter), expected)
+
+        # a comparison error is raised, as it is for one dimension
+        n = np.dtypes.StringDType(na_object=None)
+        a = np.array([['a', 'b'], ['c', 'd']], dtype=n)
+        for arr in (a, a[0]):
+            with pytest.raises(ValueError, match="Cannot compare null"):
+                np.searchsorted(arr, np.array([None], dtype=n))
 
     def test_searchsorted_nd_dtype_without_loop(self):
         # a dtype defined outside NumPy has no gufunc loop and is limited to

@@ -2528,8 +2528,8 @@ npy_searchsorted(PyArrayObject *op1, PyObject *op2,
 
     /*
      * Only a failure to dispatch may fall back to the generic
-     * implementation: dtypes without a loop, StringDType and those defined
-     * outside NumPy, fail with _UFuncNoLoopError.  Any other error (a bad `sorter`, a
+     * implementation: dtypes without a loop, those defined outside NumPy,
+     * fail with _UFuncNoLoopError.  Any other error (a bad `sorter`, a
      * failing object comparison, ...) is a genuine one.
      */
     if (!PyErr_ExceptionMatches(
