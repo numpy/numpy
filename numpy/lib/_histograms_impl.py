@@ -26,7 +26,8 @@ def _ptp(x):
     peak-to-peak value that cannot be represented with the array's data type.
     This function returns an unsigned value for signed integer arrays.
     """
-    return _unsigned_subtract(x.max(), x.min())
+    x_min, x_max = np.minmax(x)
+    return _unsigned_subtract(x_max, x_min)
 
 
 def _hist_bin_sqrt(x, range):
@@ -322,7 +323,7 @@ def _get_outer_edges(a, range):
         # handle empty arrays. Can't determine range, so use 0-1.
         first_edge, last_edge = 0, 1
     else:
-        first_edge, last_edge = a.min(), a.max()
+        first_edge, last_edge = np.minmax(a)
         if not (np.isfinite(first_edge) and np.isfinite(last_edge)):
             raise ValueError(
                 f"autodetected range of [{first_edge}, {last_edge}] is not finite")
@@ -642,7 +643,7 @@ def histogram_bin_edges(a, bins=10, range=None, weights=None):
     Examples
     --------
     >>> import numpy as np
-    >>> arr = np.array([0, 0, 0, 1, 2, 3, 3, 4, 5])
+    >>> arr = np.array([0, 0, 0, 1, 2, 3, 3, 4, 5], dtype=float)
     >>> np.histogram_bin_edges(arr, bins='auto', range=(0, 1))
     array([0.  , 0.25, 0.5 , 0.75, 1.  ])
     >>> np.histogram_bin_edges(arr, bins=2)

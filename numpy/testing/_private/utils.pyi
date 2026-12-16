@@ -5,7 +5,7 @@ import types
 import unittest
 import warnings
 from _typeshed import ConvertibleToFloat, GenericPath, StrOrBytesPath, StrPath, Unused
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import _GeneratorContextManager
 from pathlib import Path
 from re import Pattern
@@ -19,11 +19,12 @@ from typing import (
     NoReturn,
     Self,
     SupportsIndex,
+    TypeVar,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeVar, deprecated
 from unittest.case import SkipTest
+from warnings import deprecated
 
 import numpy as np
 from numpy._typing import (
@@ -530,6 +531,22 @@ def run_threaded(
     pass_barrier: L[True],
     outer_iterations: int = 1,
     prepare_args: None = None,
+) -> None: ...
+
+#
+def run_with_memory_limit(
+    func: Callable[..., Unused],
+    make_args: Callable[[], Mapping[str, tuple[Any, ...]]],
+    limit: int,
+) -> None: ...
+
+#
+def trace_memory_growth() -> _GeneratorContextManager[Callable[[], int]]: ...
+def assert_memory_growth_below(
+    func: Callable[..., Unused],
+    limit: int,
+    repeat: int = 10,
+    make_args: Callable[[], tuple[Any, ...]] | None = None,
 ) -> None: ...
 
 #

@@ -71,9 +71,9 @@ def take_along_axis(arr, indices, axis=-1):
 
     Parameters
     ----------
-    arr : ndarray (Ni..., M, Nk...)
+    arr : array_like (Ni..., M, Nk...)
         Source array
-    indices : ndarray (Ni..., J, Nk...)
+    indices : array_like (Ni..., J, Nk...)
         Indices to take along each 1d slice of ``arr``. This must match the
         dimension of ``arr``, but dimensions Ni and Nj only need to broadcast
         against ``arr``.
@@ -165,12 +165,15 @@ def take_along_axis(arr, indices, axis=-1):
     array([[10, 30],
            [40, 60]])
     """
+    arr = asanyarray(arr)
+    indices = asanyarray(indices)
+
     # normalize inputs
     if axis is None:
         if indices.ndim != 1:
             raise ValueError(
                 'when axis=None, `indices` must have a single dimension.')
-        arr = np.array(arr.flat)
+        arr = np.ravel(arr)
         axis = 0
     else:
         axis = normalize_axis_index(axis, arr.ndim)
@@ -306,7 +309,7 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
         slices of `arr` along the specified axis.
     axis : integer
         Axis along which `arr` is sliced.
-    arr : ndarray (Ni..., M, Nk...)
+    arr : array_like (Ni..., M, Nk...)
         Input array.
     args : any
         Additional arguments to `func1d`.
@@ -485,8 +488,8 @@ def apply_over_axes(func, a, axes):
             [124]]])
 
     """
-    val = asarray(a)
-    N = a.ndim
+    val = asanyarray(a)
+    N = val.ndim
     if array(axes).ndim == 0:
         axes = (axes,)
     for axis in axes:
@@ -744,10 +747,11 @@ def array_split(ary, indices_or_sections, axis=0):
     [array([0, 1, 2]), array([3, 4]), array([5, 6]), array([7, 8])]
 
     """
+    sary = _nx.swapaxes(ary, axis, 0)
     try:
-        Ntotal = ary.shape[axis]
+        Ntotal = sary.shape[0]
     except AttributeError:
-        Ntotal = len(ary)
+        Ntotal = len(sary)
     try:
         # handle array case.
         Nsections = len(indices_or_sections) + 1
@@ -764,7 +768,6 @@ def array_split(ary, indices_or_sections, axis=0):
         div_points = _nx.array(section_sizes, dtype=_nx.intp).cumsum()
 
     sub_arys = []
-    sary = _nx.swapaxes(ary, axis, 0)
     for i in range(Nsections):
         st = div_points[i]
         end = div_points[i + 1]
@@ -784,7 +787,7 @@ def split(ary, indices_or_sections, axis=0):
 
     Parameters
     ----------
-    ary : ndarray
+    ary : array_like
         Array to be divided into sub-arrays.
     indices_or_sections : int or 1-D array
         If `indices_or_sections` is an integer, N, the array will be divided
@@ -849,7 +852,7 @@ def split(ary, indices_or_sections, axis=0):
         len(indices_or_sections)
     except TypeError:
         sections = indices_or_sections
-        N = ary.shape[axis]
+        N = _nx.shape(ary)[axis]
         if N % sections:
             raise ValueError(
                 'array split does not result in an equal division') from None
@@ -923,9 +926,10 @@ def hsplit(ary, indices_or_sections):
     [array([0, 1, 2]), array([3, 4, 5])]
 
     """
-    if _nx.ndim(ary) == 0:
+    ndim = _nx.ndim(ary)
+    if ndim == 0:
         raise ValueError('hsplit only works on arrays of 1 or more dimensions')
-    if ary.ndim > 1:
+    if ndim > 1:
         return split(ary, indices_or_sections, 1)
     else:
         return split(ary, indices_or_sections, 0)

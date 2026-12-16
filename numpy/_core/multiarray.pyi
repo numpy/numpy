@@ -2,7 +2,7 @@ import datetime as dt
 from _typeshed import Incomplete, StrOrBytesPath, SupportsLenAndGetItem
 from collections.abc import Buffer, Callable, Iterable, Sequence
 from decimal import Decimal
-from types import EllipsisType, TracebackType
+from types import CapsuleType, EllipsisType, TracebackType
 from typing import (
     Any,
     ClassVar,
@@ -14,11 +14,11 @@ from typing import (
     Protocol,
     Self,
     SupportsIndex,
+    TypeVar,
     final,
     overload,
     type_check_only,
 )
-from typing_extensions import CapsuleType, TypeVar
 
 import numpy as np
 from numpy import (
@@ -155,6 +155,7 @@ __all__ = [
     "interp",
     "interp_complex",
     "is_busday",
+    "issubdtype",
     "lexsort",
     "matmul",
     "vecdot",
@@ -3625,6 +3626,7 @@ def asfortranarray(
 ) -> NDArray[Any]: ...
 
 #
+def issubdtype(arg1: DTypeLike | None, arg2: DTypeLike | None) -> bool: ...
 def promote_types(__type1: DTypeLike, __type2: DTypeLike) -> dtype: ...
 
 # `sep` is a de facto mandatory argument, as its default value is deprecated
@@ -3956,7 +3958,7 @@ def datetime_data(dtype: str | _DTypeLike[datetime64 | timedelta64], /) -> tuple
 #
 @final
 class busdaycalendar:
-    __module__: ClassVar[L["numpy"]] = "numpy"  # type: ignore[misc]  # pyright: ignore[reportIncompatibleVariableOverride]
+    __module__: ClassVar[L["numpy"]] = "numpy"  # type: ignore[misc]  # pyright: ignore[reportIncompatibleVariableOverride]  # ty: ignore[incompatible-attribute-override]
 
     def __init__(
         self,
@@ -4325,7 +4327,7 @@ class flagsobj:
 
 @final
 class flatiter(Generic[_ArrayT_co]):
-    __module__: ClassVar[L["numpy"]] = "numpy"  # type: ignore[misc] # pyright: ignore[reportIncompatibleVariableOverride]
+    __module__: ClassVar[L["numpy"]] = "numpy"  # type: ignore[misc]  # pyright: ignore[reportIncompatibleVariableOverride]  # ty: ignore[incompatible-attribute-override]
     __hash__: ClassVar[None] = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleMethodOverride]
 
     @property
@@ -4393,7 +4395,7 @@ class flatiter(Generic[_ArrayT_co]):
 
 @final
 class nditer:
-    __module__: ClassVar[L["numpy"]] = "numpy"  # type: ignore[misc] # pyright: ignore[reportIncompatibleVariableOverride]
+    __module__: ClassVar[L["numpy"]] = "numpy"  # type: ignore[misc]  # pyright: ignore[reportIncompatibleVariableOverride]  # ty: ignore[incompatible-attribute-override]
 
     @overload
     def __init__(

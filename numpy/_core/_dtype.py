@@ -19,6 +19,13 @@ _kind_to_stem = {
     'U': 'str',
 }
 
+# bool, object and numeric dtypes have one name per DType class
+# (e.g. Int32DType -> "int32"); _name_get caches it on first use.
+_class_names = {}
+
+_no_suffix_kinds = "Ob"
+_datetime_kinds = "Mm"
+
 
 def _kind_name(dtype):
     try:
@@ -319,44 +326,49 @@ def _subarray_str(dtype):
     return f"({_construction_repr(base, short=True)}, {shape})"
 
 
-def _name_includes_bit_suffix(dtype):
-    if dtype.type == np.object_:
-        # pointer size varies by system, best to omit it
-        return False
-    elif dtype.type == np.bool:
-        # implied
-        return False
-    elif dtype.type is None:
-        return True
-    elif np.issubdtype(dtype, np.flexible) and _isunsized(dtype):
-        # unspecified
-        return False
-    else:
-        return True
-
-
 def _name_get(dtype):
     # provides dtype.name.__get__, documented as returning a "bit name"
 
-    if dtype.isbuiltin == 2:
+    name = _class_names.get(type(dtype))
+    if name is not None:
+        return name
+
+    builtin = dtype.isbuiltin
+    if builtin == 1:
+        kind = dtype.kind
+        if kind in "bOiufc":
+            name = _kind_to_stem[kind]
+            if kind not in "bO":
+                name += str(dtype.itemsize * 8)
+            _class_names[type(dtype)] = name
+            return name
+        elif kind in ('S', 'U', 'V') and dtype.itemsize == 0:
+            # Unsized flexible dtypes also have fixed names.
+            return _kind_to_stem[kind]
+
+    scalar_type = dtype.type
+    if builtin == 2:
         # user dtypes don't promise to do anything special
-        return dtype.type.__name__
+        return scalar_type.__name__
 
-    if not type(dtype)._legacy:
-        name = type(dtype).__name__
+    dtype_type = type(dtype)
+    if dtype_type._legacy:
+        kind = dtype.kind
+        name = scalar_type.__name__ if kind == 'V' else _kind_to_stem[kind]
+        if kind in _no_suffix_kinds:  # bool/object that aren't the singleton
+            return name
+        itemsize = dtype.itemsize
+        if itemsize == 0:
+            return name
+        name = f"{name}{itemsize * 8}"
+        if kind in _datetime_kinds:
+            name += _datetime_metadata_str(dtype)
+        return name
 
-    elif issubclass(dtype.type, np.void):
-        # historically, void subclasses preserve their name, eg `record64`
-        name = dtype.type.__name__
-    else:
-        name = _kind_name(dtype)
-
-    # append bit counts
-    if _name_includes_bit_suffix(dtype):
+    # The flexible check only matters for
+    # unsized dtypes, which avoids a subtype check for ordinary sized dtypes.
+    name = dtype_type.__name__
+    if (scalar_type is None or dtype.itemsize != 0 or
+            not np.issubdtype(dtype, np.flexible)):
         name += f"{dtype.itemsize * 8}"
-
-    # append metadata to datetimes
-    if dtype.type in (np.datetime64, np.timedelta64):
-        name += _datetime_metadata_str(dtype)
-
     return name

@@ -906,7 +906,7 @@ void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
             return NULL;
         }
         PyObject *result = PyObject_CallFunctionObjArgs(
-                state->runtime_imports._promote_fields,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._promote_fields),
                 descr1, descr2, NULL);
         if (result == NULL) {
             return NULL;
@@ -1086,10 +1086,12 @@ default_builtin_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
         Py_INCREF(Py_NotImplemented);
         return (PyArray_DTypeMeta *)Py_NotImplemented;
     }
-    if (other->type_num > cls->type_num) {
+    if (other->type_num > cls->type_num || other->type_num == NPY_OBJECT) {
         /*
-         * Let the more generic (larger type number) DType handle this
-         * (note that half is after all others, which works out here.)
+         * Let the more generic DType handle this. Object has the highest
+         * priority even though its type number is below void, datetime,
+         * timedelta, and half.
+         * (Half is otherwise after all others, which works out here.)
          */
         Py_INCREF(Py_NotImplemented);
         return (PyArray_DTypeMeta *)Py_NotImplemented;
@@ -1354,7 +1356,7 @@ dtypemeta_wrap_legacy_descriptor(
         }
 
         if (PyObject_CallFunction(
-                state->runtime_imports._add_dtype_helper,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
                 "Os", (PyObject *)dtype_class, alias) == NULL) {
             goto fail;
         }

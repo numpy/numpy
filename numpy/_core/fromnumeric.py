@@ -209,9 +209,9 @@ def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
         The number of largest/smallest elements to return. ``k`` must
         be a non-negative integer and within indexable range specified by
         ``axis``.
-    axis: int, optional
-        Axis along which to find the largest/smallest elements.
-        The default is -1 (the last axis).
+    axis: int or None, optional
+        Axis along which to find the largest/smallest elements. If None,
+        the flattened array is used. The default is -1 (the last axis).
     mode: {"largest", "smallest"}, optional
         If "largest", the largest elements are returned. If "smallest",
         the smallest elements are returned. The default is "largest".
@@ -230,7 +230,7 @@ def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
         ``topk_values`` are the top ``k`` values and ``topk_indices``
         are the corresponding indices. Both arrays are of the shape
         of the input array with the dimension along ``axis`` replaced
-        by ``k``.
+        by ``k``. If ``axis`` is None, both arrays are of shape (k,).
 
 
     Notes
@@ -268,13 +268,14 @@ def top_k(a, k, /, *, axis=-1, mode="largest", sorted=True):
     """
     if k < 0:
         raise ValueError(f'k(={k}) provided must be a non-negative integer.')
-    if axis is None:
-        raise ValueError('axis=None is not supported. Please provide a valid axis.')
     if mode not in ["largest", "smallest"]:
         raise ValueError(f'mode(="{mode}") must be either "largest" or "smallest".')
     largest = mode == "largest"
 
     arr = np.asanyarray(a)
+    if axis is None:
+        arr = arr.ravel()
+        axis = -1
     axis = normalize_axis_index(axis, arr.ndim)
 
     kth = k - 1 if k > 0 else np.array([], dtype=np.intp)
@@ -2793,6 +2794,19 @@ def all(a, axis=None, out=None, keepdims=np._NoValue, *, where=np._NoValue):
                                   keepdims, where)
 
 
+def _cumulative_initial(func, arr, axis):
+    item = [slice(None)] * arr.ndim
+    item[axis] = slice(0, 0)
+    try:
+        return func.reduce(arr[tuple(item)], axis=axis,
+                           dtype=type(arr.dtype), keepdims=True)
+    except ValueError:
+        # the loop defines no initial value, use the ufunc's default identity
+        shape = list(arr.shape)
+        shape[axis] = 1
+        return np.full_like(arr, func.identity, shape=shape)
+
+
 def _cumulative_func(x, func, axis, dtype, out, include_initial):
     x = np.atleast_1d(x)
     x_ndim = x.ndim
@@ -2806,18 +2820,13 @@ def _cumulative_func(x, func, axis, dtype, out, include_initial):
         item = [slice(None)] * x_ndim
         item[axis] = slice(1, None)
         func.accumulate(x, axis=axis, dtype=dtype, out=out[tuple(item)])
-        item[axis] = 0
-        out[tuple(item)] = func.identity
+        item[axis] = slice(0, 1)
+        out[tuple(item)] = _cumulative_initial(func, out, axis)
         return out
 
     res = func.accumulate(x, axis=axis, dtype=dtype, out=out)
     if include_initial:
-        initial_shape = list(x.shape)
-        initial_shape[axis] = 1
-        res = np.concat(
-            [np.full_like(res, func.identity, shape=initial_shape), res],
-            axis=axis,
-        )
+        res = np.concat([_cumulative_initial(func, res, axis), res], axis=axis)
 
     return res
 
@@ -3110,12 +3119,6 @@ def ptp(a, axis=None, out=None, keepdims=np._NoValue):
         If this is set to True, the axes which are reduced are left
         in the result as dimensions with size one. With this option,
         the result will broadcast correctly against the input array.
-
-        If the default value is passed, then `keepdims` will not be
-        passed through to the `ptp` method of sub-classes of
-        `ndarray`, however any non-default value will be.  If the
-        sub-class' method does not implement `keepdims` any
-        exceptions will be raised.
 
     Returns
     -------
@@ -3448,6 +3451,29 @@ def amin(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
                           keepdims, initial, where)
 
 
+def _overrides_min_max(a):
+    cls = type(a)
+    return (getattr(cls, 'min', mu.ndarray.min) is not mu.ndarray.min
+            or getattr(cls, 'max', mu.ndarray.max) is not mu.ndarray.max)
+
+
+def _minmax_separate(a, axis, out, keepdims, initial, where):
+    out_min, out_max = out if out is not None else (None, None)
+    initial_min, initial_max = (initial if isinstance(initial, tuple)
+                                else (initial, initial))
+    # out_min may alias the operands of the maximum, so the minimum goes to a
+    # temporary that is copied into out_min after the maximum is computed
+    tmp_min = None if out_min is None else np.empty_like(out_min)
+    min_value = min(a, axis=axis, out=tmp_min, keepdims=keepdims,
+                    initial=initial_min, where=where)
+    max_value = max(a, axis=axis, out=out_max, keepdims=keepdims,
+                    initial=initial_max, where=where)
+    if out_min is None:
+        return min_value, max_value
+    out_min[...] = min_value
+    return out_min, max_value
+
+
 def _minmax_dispatcher(a, axis=None, out=None, keepdims=None, initial=None,
                        where=None):
     return (a, *out) if type(out) is tuple else (a, out)
@@ -3528,31 +3554,14 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     (array([0, 2]), array([1, 3]))
 
     """
+    if (type(a) is not mu.ndarray and not hasattr(a, 'minmax')
+            and _overrides_min_max(a)):
+        return _minmax_separate(a, axis, out, keepdims, initial, where)
     try:
         return _wrapreduction(a, um.minimummaximum, 'minmax', axis, None, out,
                               keepdims, initial, where)
     except np._core._exceptions._UFuncNoLoopError:
-        out_min, out_max = out if out is not None else (None, None)
-        initial_min, initial_max = (initial if isinstance(initial, tuple)
-                                    else (initial, initial))
-        if out_min is not None:
-            # the minimum is written before the maximum's operands are read
-            # check for aliasing and copy if needed
-            a = np.asanyarray(a)
-            if np.may_share_memory(a, out_min):
-                a = a.copy()
-            if where is not np._NoValue:
-                if not isinstance(where, np.ndarray):
-                    where = np.asarray(where, dtype=bool)
-                if np.may_share_memory(where, out_min):
-                    where = where.copy()
-            if (initial_max is not np._NoValue
-                    and np.may_share_memory(initial_max, out_min)):
-                initial_max = np.asanyarray(initial_max, copy=True)
-        return (min(a, axis=axis, out=out_min, keepdims=keepdims,
-                    initial=initial_min, where=where),
-                max(a, axis=axis, out=out_max, keepdims=keepdims,
-                    initial=initial_max, where=where))
+        return _minmax_separate(a, axis, out, keepdims, initial, where)
 
 
 def _prod_dispatcher(a, axis=None, dtype=None, out=None, keepdims=None,

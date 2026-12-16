@@ -370,6 +370,10 @@ assert_type(MAR_2d_f4.repeat(MAR_i8, axis=0), np.ma.MaskedArray[tuple[int, int],
 assert_type(np.ma.allequal(AR_f4, MAR_f4), bool)
 assert_type(np.ma.allequal(AR_f4, MAR_f4, fill_value=False), bool)
 
+assert_type(np.ma.assert_array_equal(AR_f4, MAR_f4), None)
+assert_type(np.ma.assert_array_equal(AR_f4, MAR_f4, err_msg="msg", verbose=False), None)
+assert_type(np.ma.assert_array_equal(AR_f4, MAR_f4, strict=True), None)
+
 assert_type(np.ma.allclose(AR_f4, MAR_f4), bool)
 assert_type(np.ma.allclose(AR_f4, MAR_f4, masked_equal=False), bool)
 assert_type(np.ma.allclose(AR_f4, MAR_f4, rtol=.4, atol=.3), bool)
@@ -483,11 +487,15 @@ assert_type(MAR_f8.round(), MaskedArray[np.float64])
 assert_type(MAR_f8.round(out=MAR_subclass), MaskedArraySubclassC)
 
 assert_type(MAR_i8.reshape(None), MaskedArray[np.int64])
-assert_type(MAR_f8.reshape(-1), np.ma.MaskedArray[tuple[int], np.dtype[np.float64]])
-assert_type(MAR_c8.reshape(2, 3, 4, 5), np.ma.MaskedArray[tuple[int, int, int, int], np.dtype[np.complex64]])
-assert_type(MAR_td64.reshape(()), np.ma.MaskedArray[tuple[()], np.dtype[np.timedelta64]])
-assert_type(MAR_s.reshape([]), np.ma.MaskedArray[tuple[()], np.dtype[np.str_]])
-assert_type(MAR_V.reshape((480, 720, 4)), np.ma.MaskedArray[tuple[int, int, int], np.dtype[np.void]])
+assert_type(MAR_f8.reshape(4), np.ma.MaskedArray[tuple[int], np.dtype[np.float64]])
+assert_type(MAR_c8.reshape((4,)), np.ma.MaskedArray[tuple[int], np.dtype[np.complex64]])
+assert_type(MAR_td64.reshape(2, 2), np.ma.MaskedArray[tuple[int, int], np.dtype[np.timedelta64]])
+assert_type(MAR_u4.reshape((2, 2)), np.ma.MaskedArray[tuple[int, int], np.dtype[np.uint32]])
+
+assert_type(MAR_s.reshape((2, 2), order="C"), np.ma.MaskedArray[tuple[int, int], np.dtype[np.str_]])
+assert_type(MAR_V.reshape(4, order="C"), np.ma.MaskedArray[tuple[int], np.dtype[np.void]])
+
+assert_type(MAR_V.reshape(MAR_V.shape), MaskedArray[np.void])
 
 assert_type(MAR_f8.cumprod(), np.ma.MaskedArray[tuple[int], np.dtype[np.float64]])
 assert_type(MAR_f8.cumprod(out=MAR_subclass), MaskedArraySubclassC)

@@ -243,7 +243,7 @@ initialize_abstract_dtypes(multiarray_umath_state *state)
         }
         *spec->out = dt;
         PyObject *res = PyObject_CallFunctionObjArgs(
-                state->runtime_imports._add_dtype_helper,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
                 (PyObject *)dt, Py_None, NULL);
         if (res == NULL) {
             return -1;
