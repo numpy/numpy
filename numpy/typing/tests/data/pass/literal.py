@@ -1,14 +1,10 @@
-from __future__ import annotations
-
+from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 
 import numpy as np
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 AR = np.array(0)
 AR.setflags(write=False)

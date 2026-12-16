@@ -1,10 +1,7 @@
 """A module containing the `_NestedSequence` protocol."""
 
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
+from collections.abc import Iterator
+from typing import Any, Protocol, TypeVar, runtime_checkable
 
 __all__ = ["_NestedSequence"]
 
