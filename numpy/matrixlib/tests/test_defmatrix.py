@@ -10,6 +10,7 @@ from numpy.testing import (
     assert_array_equal,
     assert_equal,
     assert_raises,
+    assert_raises_regex,
 )
 
 
@@ -383,6 +384,11 @@ class TestNewScalarIndexing:
         x = asmatrix(A)
         assert_array_equal(x[:, [1, 0]], x[:, ::-1])
         assert_array_equal(x[[2, 1, 0], :], x[::-1, :])
+
+    def test_too_many_dimensions(self):
+        for index in [(None,), (..., None), (slice(None), slice(None), None)]:
+            assert_raises_regex(ValueError, 'shape too large to be a matrix',
+                                self.a.__getitem__, index)
 
 
 class TestPower:
