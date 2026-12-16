@@ -517,6 +517,21 @@ class TestParamEval:
         ret = crackfortran.param_eval(v, g_params, params, dimspec=None)
         assert ret == '3.14_dp'
 
+    def test_param_eval_non_string_value(self):
+        # get_parameters() passes an int to param_eval for parameters
+        # matching real16pattern / real8pattern (e.g. kind(1.0d0) -> 8).
+        # It must be returned as-is, without a confusing eval() warning.
+        g_params = {"kind": crackfortran._kind_func,
+                "selected_int_kind": crackfortran._selected_int_kind_func,
+                "selected_real_kind": crackfortran._selected_real_kind_func}
+        params = {}
+        ret = crackfortran.param_eval(8, g_params, params, dimspec=None)
+        assert ret == 8
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            crackfortran.param_eval(8, g_params, params, dimspec=None)
+        assert "param_eval" not in captured.getvalue()
+
     def test_param_eval_too_many_dims(self):
         v = 'reshape((/ (i, i=1, 250) /), (/5, 10, 5/))'
         g_params = {"kind": crackfortran._kind_func,
