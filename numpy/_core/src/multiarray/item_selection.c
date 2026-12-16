@@ -2253,12 +2253,7 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
     PyArray_ArgBinSearchFunc *argbinsearch = NULL;
     NPY_BEGIN_THREADS_DEF;
 
-    /*
-     * Find the common search type: discover `v`'s dtype once, then promote
-     * with `a`'s dtype.  This gives the same result as the historical
-     * ``PyArray_DescrFromObject(op2, dtype_a)`` without scanning a possibly
-     * large sequence `v` a second time.
-     */
+    /* Find common type, discovering the dtype of `v` only once. */
     PyArray_Descr *dtype_a = PyArray_DESCR(op1);
     PyArray_Descr *dtype_v = NULL;
     if (PyArray_DTypeFromObject(op2, NPY_MAXDIMS, &dtype_v) < 0) {
@@ -2279,11 +2274,11 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
         dtype = PyArray_PromoteTypes(dtype_a, dtype_v);
         if (dtype == NULL) {
             /*
-             * The dtype discovery machinery falls back to object on
-             * promotion failure (e.g. datetime64 vs. string); mirror that
-             * so these pairings behave exactly as before.
+             * Fall back to object on promotion failure (e.g. datetime64 vs.
+             * string), as dtype discovery does.
              */
-            if (PyErr_ExceptionMatches(_npy_module_state->static_pydata.DTypePromotionError)) {
+            if (PyErr_ExceptionMatches(
+                    _npy_module_state->static_pydata.DTypePromotionError)) {
                 PyErr_Clear();
                 dtype = PyArray_DescrFromType(NPY_OBJECT);
             }
@@ -2299,7 +2294,7 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
          * that pairings promoting to StringDType or object keep working, and
          * it only involves the dtypes, so an explicitly-typed but empty `v`
          * is rejected just like a non-empty one, matching how comparison
-         * ufuncs such as ``np.less`` reject the same dtype pairing.
+         * ufuncs such as `np.less` reject the same dtype pairing.
          */
         if (PyTypeNum_ISSTRING(dtype->type_num)
                 && !(PyTypeNum_ISSTRING(dtype_a->type_num)
