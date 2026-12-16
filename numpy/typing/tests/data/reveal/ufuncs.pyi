@@ -303,6 +303,7 @@ assert_type(np.isinf(_td_ns_2d), npt.Array2D[np.bool])
 assert_type(np.isinf(_td_ns_nd), npt.NDArray[np.bool])
 
 assert_type(np.isnan(_T_1d), npt.Array1D[np.bool])
+assert_type(np.isnan(_T_1d, out=_bool_1d), npt.Array1D[np.bool])
 assert_type(np.isnan.at(_T_1d, 0), None)
 
 assert_type(np.isinf(_py_i_2d, out=_f32_2d), npt.Array2D[np.float32])

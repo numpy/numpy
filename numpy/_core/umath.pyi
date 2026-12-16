@@ -920,6 +920,16 @@ class _ufunc_11_bifgcm_b(_ufunc_11[None], Generic[_T_contra]):  # type: ignore[m
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+    @overload  # ~T, out=<given>  (if `T` in domain)
+    def __call__[OutT: np.ndarray](
+        self: _ufunc_11_bifgcm_b[str],
+        x: np.ndarray[Any, np.dtypes.StringDType[Any]],
+        /,
+        out: OutT,
+        *,
+        dtype: _DTypeLikeBool | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
 
     #
     @override
