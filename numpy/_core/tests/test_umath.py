@@ -2658,6 +2658,13 @@ class TestMaximum(_FilterInvalids):
                 assert_equal(np.maximum([v1], [v2]), [expected])
                 assert_equal(np.maximum.reduce([v1, v2]), expected)
 
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    @pytest.mark.parametrize("position", [0, 1, 5000, 9999])
+    def test_reduce_nan(self, dtype, position):
+        a = np.arange(10_000).astype(dtype)
+        a[position] = np.nan
+        assert_equal(np.maximum.reduce(a), np.nan)
+
 
 class TestMinimum(_FilterInvalids):
     def test_reduce(self):
@@ -2755,6 +2762,13 @@ class TestMinimum(_FilterInvalids):
             for v1, v2, expected in test_cases:
                 assert_equal(np.minimum([v1], [v2]), [expected])
                 assert_equal(np.minimum.reduce([v1, v2]), expected)
+
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    @pytest.mark.parametrize("position", [0, 1, 5000, 9999])
+    def test_reduce_nan(self, dtype, position):
+        a = np.arange(10_000).astype(dtype)
+        a[position] = np.nan
+        assert_equal(np.minimum.reduce(a), np.nan)
 
 
 class TestMinimumMaximum(_FilterInvalids):
@@ -2902,6 +2916,20 @@ class TestMinimumMaximum(_FilterInvalids):
             np.array([], dtype=np.float64), initial=(np.inf, -np.inf))
         assert_equal((lo, hi), (np.inf, -np.inf))
 
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    @pytest.mark.parametrize("position", [0, 1, 5000, 9999])
+    def test_reduce_nan(self, dtype, position):
+        a = np.arange(10_000).astype(dtype)
+        a[position] = np.nan
+        self.check_reduce(a)
+
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    def test_reduce_nan_initial(self, dtype):
+        a = np.arange(5).astype(dtype)
+        lo, hi = ncu.minimummaximum.reduce(a, initial=(np.nan, -np.inf))
+        assert_equal(lo, np.nan)
+        assert_equal(hi, 4)
+
 
 class TestFmax(_FilterInvalids):
     def test_reduce(self):
@@ -2965,6 +2993,18 @@ class TestFmax(_FilterInvalids):
                 assert_equal(np.fmax([v1], [v2]), [expected])
                 assert_equal(np.fmax.reduce([v1, v2]), expected)
 
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    @pytest.mark.parametrize("position", [0, 1, 5000, 9999])
+    def test_reduce_nan(self, dtype, position):
+        a = np.arange(10_000).astype(dtype)
+        a[position] = np.nan
+        expected = np.delete(a, position).max()
+        assert_equal(np.fmax.reduce(a), expected)
+
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    def test_reduce_all_nan(self, dtype):
+        assert_equal(np.fmax.reduce(np.full(5, np.nan, dtype=dtype)), np.nan)
+
 
 class TestFmin(_FilterInvalids):
     def test_reduce(self):
@@ -3027,6 +3067,18 @@ class TestFmin(_FilterInvalids):
             for v1, v2, expected in test_cases:
                 assert_equal(np.fmin([v1], [v2]), [expected])
                 assert_equal(np.fmin.reduce([v1, v2]), expected)
+
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    @pytest.mark.parametrize("position", [0, 1, 5000, 9999])
+    def test_reduce_nan(self, dtype, position):
+        a = np.arange(10_000).astype(dtype)
+        a[position] = np.nan
+        expected = np.delete(a, position).min()
+        assert_equal(np.fmin.reduce(a), expected)
+
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    def test_reduce_all_nan(self, dtype):
+        assert_equal(np.fmin.reduce(np.full(5, np.nan, dtype=dtype)), np.nan)
 
 
 class TestBool:

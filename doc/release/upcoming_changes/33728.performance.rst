@@ -1,0 +1,2 @@
+* Faster reduction loops of minima and maxima for ``float16``, ``datetime64``
+  and ``timedelta64``.
