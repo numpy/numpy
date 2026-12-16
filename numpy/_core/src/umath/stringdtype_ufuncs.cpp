@@ -403,6 +403,16 @@ fail:
     return -1;
 }
 
+static int
+add_get_reduction_initial(PyArrayMethod_Context *context,
+                          npy_bool NPY_UNUSED(reduction_is_empty),
+                          void *initial)
+{
+    // a zero-filled packed string is the empty string
+    memset(initial, 0, context->descriptors[0]->elsize);
+    return 1;
+}
+
 
 static int
 minimum_maximum_strided_loop(PyArrayMethod_Context *context, char *const data[],
@@ -1142,7 +1152,7 @@ string_lrstrip_chars_strided_loop(
             }
         }
         {
-            char *new_buf = (char *)PyMem_RawCalloc(s1.size, 1);
+            char *new_buf = (char *)PyMem_RawMalloc(s1.size);
             if (new_buf == NULL) {
                 npy_gil_error(PyExc_MemoryError,
                               "Failed to allocate string in %s", ufunc_name);
@@ -1270,7 +1280,7 @@ string_lrstrip_whitespace_strided_loop(
             }
         }
         {
-            char *new_buf = (char *)PyMem_RawCalloc(s.size, 1);
+            char *new_buf = (char *)PyMem_RawMalloc(s.size);
             if (new_buf == NULL) {
                 npy_gil_error(PyExc_MemoryError,
                               "Failed to allocate string in %s", ufunc_name);
@@ -1376,11 +1386,8 @@ write_replacement(Buffer<enc> buf1, Buffer<enc> buf2, Buffer<enc> buf3,
     if (in_count < 0) {
         in_count = NPY_MAX_INT64;
     }
-    npy_int64 found_count = string_count<enc>(buf1, buf2, 0, NPY_MAX_INT64);
-    if (found_count < 0) {
-        return -1;
-    }
-    size_t count = (size_t)Py_MIN(in_count, found_count);
+    npy_intp max_count = (npy_intp)Py_MIN(in_count, PY_SSIZE_T_MAX);
+    size_t count = buffer_count(buf1, buf2, max_count);
 
     // matches don't overlap, so count * size2 <= size1
     size_t size1 = buf1.after - buf1.buf;
@@ -2586,7 +2593,8 @@ init_ufunc(PyObject *umath, const char *ufunc_name, PyArray_DTypeMeta **dtypes,
            PyArrayMethod_ResolveDescriptors *resolve_func,
            PyArrayMethod_StridedLoop *loop_func, int nin, int nout,
            NPY_CASTING casting, NPY_ARRAYMETHOD_FLAGS flags,
-           void *static_data)
+           void *static_data,
+           PyArrayMethod_GetReductionInitial *get_reduction_initial = NULL)
 {
     PyObject *ufunc = PyObject_GetAttrString(umath, ufunc_name);
     if (ufunc == NULL) {
@@ -2609,6 +2617,7 @@ init_ufunc(PyObject *umath, const char *ufunc_name, PyArray_DTypeMeta **dtypes,
             {NPY_METH_resolve_descriptors, (void *)resolve_func},
             {NPY_METH_strided_loop, (void *)loop_func},
             {_NPY_METH_static_data, static_data},
+            {NPY_METH_get_reduction_initial, (void *)get_reduction_initial},
             {0, NULL}};
 
     spec.slots = resolve_slots;
@@ -2868,7 +2877,8 @@ init_stringdtype_ufuncs(PyObject *umath)
 
     if (init_ufunc(umath, "add", binary_dtypes, binary_resolve_descriptors,
                    &add_strided_loop, 2, 1, NPY_NO_CASTING,
-                   (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) {
+                   (NPY_ARRAYMETHOD_FLAGS) 0, NULL,
+                   &add_get_reduction_initial) < 0) {
         return -1;
     }
 

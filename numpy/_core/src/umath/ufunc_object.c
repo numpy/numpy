@@ -2384,10 +2384,7 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
     }
 
     if (ufuncimpl->get_reduction_loop == NULL) {
-        PyErr_Format(PyExc_TypeError,
-                "%s.%s is not supported: the resolved loop does not register "
-                "a reduction loop",
-                ufunc_get_name_cstr(ufunc), method);
+        raise_no_reduction_loop_found_error(ufunc, (PyObject **)fwd_descrs, method);
         goto fail;
     }
 
@@ -2454,9 +2451,6 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
  * @param signature The DType signature, which may already be set due to the
  *        dtype passed in by the user, or the special cases (add, multiply).
  *        (Contains borrowed references and may be modified.)
- * @param enforce_uniform_args If `NPY_TRUE` fully uniform dtypes/descriptors
- *        are enforced as required for accumulate and (currently) reduceat.
- *        Ignored for multi-output ufuncs.
  * @param out_descrs New references to the resolved descriptors (on success).
  * @param method The ufunc method, "reduce", "reduceat", or "accumulate".
 
@@ -2466,8 +2460,7 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
 static PyArrayMethodObject *
 reducelike_promote_and_resolve(PyUFuncObject *ufunc,
         PyArrayObject *arr, PyArrayObject *out[],
-        PyArray_DTypeMeta *signature[],
-        npy_bool enforce_uniform_args, PyArray_Descr *out_descrs[],
+        PyArray_DTypeMeta *signature[], PyArray_Descr *out_descrs[],
         NPY_CASTING casting, char *method)
 {
     if (ufunc->nout > 1) {
@@ -2555,15 +2548,12 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
 
     /*
      * The first operand and output should be the same array, so they should
-     * be identical.  The second argument can be different for reductions,
-     * but is checked to be identical for accumulate and reduceat.
+     * be identical.  The second argument can be different.
      * Ideally, the type-resolver ensures that all are identical, but we do
      * not enforce this here strictly.  Otherwise correct handling of
      * byte-order changes (or metadata) requires a lot of care; see gh-20699.
      */
-    if (!PyArray_EquivTypes(out_descrs[0], out_descrs[2]) || (
-            enforce_uniform_args && !PyArray_EquivTypes(
-                    out_descrs[0], out_descrs[1]))) {
+    if (!PyArray_EquivTypes(out_descrs[0], out_descrs[2])) {
         PyErr_Format(PyExc_TypeError,
                 "the resolved dtypes are not compatible with %s.%s. "
                 "Resolved (%R, %R, %R)",
@@ -2983,7 +2973,7 @@ PyUFunc_Reduce(PyUFuncObject *ufunc,
 
     PyArray_Descr *descrs[NPY_MAXARGS];
     PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
-            arr, out, signature, NPY_FALSE, descrs, NPY_UNSAFE_CASTING, "reduce");
+            arr, out, signature, descrs, NPY_UNSAFE_CASTING, "reduce");
     if (ufuncimpl == NULL) {
         return NULL;
     }
@@ -3008,6 +2998,102 @@ PyUFunc_Reduce(PyUFuncObject *ufunc,
     /* Fall through to shared cleanup of `descrs`. */
     multi_DECREF((PyObject *const *)descrs, 2 * ufunc->nout + 1);
     return result;
+}
+
+
+/*
+ * Both methods start each result by copying an element from the stream.
+ *
+ * Descriptor layout produced by the resolver (2*nout+1 entries):
+ *     [acc_0 .. acc_{nout-1}, stream, out_0 .. out_{nout-1}]
+ * with acc_i == out_i (same descriptor).  For a single-output ufunc this
+ * collapses to the classic [acc, stream, out] triplet.
+ * The caller owns these descriptors on success.
+ */
+static int
+init_accumulator_context(PyArrayMethod_Context *context,
+        PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *out[],
+        PyArray_DTypeMeta *signature[], PyArray_Descr *descrs[], int operation)
+{
+    assert(operation == UFUNC_ACCUMULATE || operation == UFUNC_REDUCEAT);
+    char *method = operation == UFUNC_ACCUMULATE ? "accumulate" : "reduceat";
+    PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(
+            ufunc, arr, out, signature, descrs, NPY_UNSAFE_CASTING, method);
+    if (ufuncimpl == NULL) {
+        return -1;
+    }
+
+    int nout = ufunc->nout;
+    /* Multi-output reductions can use a different dtype for each output. */
+    if (nout == 1 && !PyArray_EquivTypes(descrs[1], descrs[2])) {
+        const char *element = operation == UFUNC_ACCUMULATE
+                ? "first input element" : "first element of each segment";
+        PyErr_Format(PyExc_TypeError,
+                "%s.%s cannot copy the %s into the output under the "
+                "'no' casting rule (from %R to %R).",
+                ufunc_get_name_cstr(ufunc), method, element,
+                descrs[1], descrs[2]);
+        multi_DECREF((PyObject *const *)descrs, 3);
+        return -1;
+    }
+
+    /* acc_i and out_i must be interchangeable. The stream may differ. */
+    for (int i = 0; i < nout; i++) {
+        assert(PyArray_EquivTypes(descrs[i], descrs[nout + 1 + i]));
+    }
+    NPY_context_init(context, descrs);
+    context->caller = (PyObject *)ufunc;
+    context->method = ufuncimpl;
+    return 0;
+}
+
+
+/*
+ * Select the reduction loop and first-element transfers using the actual
+ * operand descriptors after the iterator has made any copies. The caller
+ * frees auxdata and any initialized transfers, including on failure.
+ */
+static int
+get_reduction_and_copy_loops(PyArrayMethod_Context *context,
+        PyArrayObject *const op[], PyArray_Descr *loop_descrs[],
+        const npy_intp *fixed_strides, PyArrayMethod_StridedLoop **strided_loop,
+        NpyAuxData **auxdata, NPY_cast_info copy_info[],
+        NPY_ARRAYMETHOD_FLAGS *flags)
+{
+    int nout = context->method->nout;
+    /* The loop descriptors borrow from the final iterator/array operands. */
+    PyArray_Descr *stream = PyArray_DESCR(op[nout]);
+    loop_descrs[nout] = stream;
+    for (int i = 0; i < nout; i++) {
+        loop_descrs[i] = loop_descrs[nout + 1 + i] = PyArray_DESCR(op[i]);
+    }
+    context->descriptors = loop_descrs;
+
+    if (reduction_get_loop_func(context->method)(context, 1, 0,
+            fixed_strides, strided_loop, auxdata, flags) < 0) {
+        return -1;
+    }
+
+    /*
+     * When the stream and an output dtype differ (only possible for
+     * multi-output loops) or the output holds references, set up a transfer
+     * to copy the first element (of each segment for reduceat).  Otherwise,
+     * a plain memmove is used.
+     */
+    for (int i = 0; i < nout; i++) {
+        PyArray_Descr *dst = loop_descrs[nout + 1 + i];
+        if (PyDataType_REFCHK(dst) || !PyArray_EquivTypes(stream, dst)) {
+            NPY_ARRAYMETHOD_FLAGS copy_flags;
+            /* Setup guarantees aligned here. */
+            if (PyArray_GetDTypeTransferFunction(
+                    1, fixed_strides[nout], fixed_strides[i], stream, dst, 0,
+                    &copy_info[i], &copy_flags) == NPY_FAIL) {
+                return -1;
+            }
+            *flags = PyArrayMethod_COMBINED_FLAGS(*flags, copy_flags);
+        }
+    }
+    return 0;
 }
 
 
@@ -3127,30 +3213,13 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
         Py_XINCREF(out[i]);
     }
 
-    /*
-     * Descriptor layout produced by the resolver (2*nout+1 entries):
-     *     [acc_0 .. acc_{nout-1}, stream, out_0 .. out_{nout-1}]
-     * with acc_i == out_i (same descriptor).  For a single-output ufunc this
-     * collapses to the classic [acc, stream, out] triplet.
-     */
     PyArray_Descr *descrs[NPY_MAXARGS];
-    PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
-            arr, out, signature, NPY_TRUE, descrs, NPY_UNSAFE_CASTING,
-            "accumulate");
-    if (ufuncimpl == NULL) {
+    PyArrayMethod_Context context;
+    if (init_accumulator_context(&context, ufunc, arr, out,
+            signature, descrs, UFUNC_ACCUMULATE) < 0) {
         multi_XDECREF((PyObject *const *)out, nout);
         return NULL;
     }
-
-    /* acc_i and out_i must be interchangeable. The stream may differ. */
-    for (int i = 0; i < nout; i++) {
-        assert(PyArray_EquivTypes(descrs[i], descrs[nout + 1 + i]));
-    }
-
-    PyArrayMethod_Context context;
-    NPY_context_init(&context, descrs);
-    context.caller = (PyObject *)ufunc;
-    context.method = ufuncimpl;
     ndim = PyArray_NDIM(arr);
 
 #if NPY_UF_DBG_TRACING
@@ -3271,15 +3340,6 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
         }
     }
 
-    /* The loop descriptors borrow from the final iterator/array operands. */
-    PyArray_Descr *loop_descrs[NPY_MAXARGS];
-    for (int i = 0; i < nout; i++) {
-        loop_descrs[i] = PyArray_DESCR(op[i]);
-        loop_descrs[nout + 1 + i] = PyArray_DESCR(op[i]);
-    }
-    loop_descrs[nout] = PyArray_DESCR(op[nout]);
-    context.descriptors = loop_descrs;
-
     /*
      * Build the (2*nout+1) reduction-loop stride array in the layout
      *     [acc_0 .. acc_{nout-1}, x, out_0 .. out_{nout-1}].
@@ -3293,30 +3353,11 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
     }
     fixed_strides[nout] = PyArray_STRIDES(op[nout])[axis];
 
-    if (reduction_get_loop_func(ufuncimpl)(&context,
-            1, 0, fixed_strides, &strided_loop, &auxdata, &flags) < 0) {
+    PyArray_Descr *loop_descrs[NPY_MAXARGS];
+    if (get_reduction_and_copy_loops(&context, op, loop_descrs, fixed_strides,
+            &strided_loop, &auxdata, copy_info, &flags) < 0) {
         goto fail;
     }
-    /*
-     * When the stream and an output dtype differ (only possible for
-     * multi-output loops) or the output holds references, set up a transfer
-     * to copy the first element.  Otherwise, a plain memmove is used.
-     */
-    for (int i = 0; i < nout; i++) {
-        if (PyDataType_REFCHK(loop_descrs[nout + 1 + i])
-                || !PyArray_EquivTypes(loop_descrs[nout],
-                                       loop_descrs[nout + 1 + i])) {
-            NPY_ARRAYMETHOD_FLAGS copy_flags;
-            /* Setup guarantees aligned here. */
-            if (PyArray_GetDTypeTransferFunction(
-                    1, 0, 0, loop_descrs[nout], loop_descrs[nout + 1 + i], 0,
-                    &copy_info[i], &copy_flags) == NPY_FAIL) {
-                goto fail;
-            }
-            flags = PyArrayMethod_COMBINED_FLAGS(flags, copy_flags);
-        }
-    }
-
     if (iter != NULL) {
         flags = PyArrayMethod_COMBINED_FLAGS(flags, NpyIter_GetTransferFlags(iter));
     }
@@ -3622,41 +3663,13 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         Py_XINCREF(out[i]);
     }
 
-    /*
-     * Descriptor layout produced by the resolver (2*nout+1 entries):
-     *     [acc_0 .. acc_{nout-1}, stream, out_0 .. out_{nout-1}]
-     * with acc_i == out_i (same descriptor).  For a single-output ufunc this
-     * collapses to the classic [acc, stream, out] triplet.
-     */
     PyArray_Descr *descrs[NPY_MAXARGS];
-    PyArrayMethodObject *ufuncimpl = reducelike_promote_and_resolve(ufunc,
-            arr, out, signature, NPY_TRUE, descrs, NPY_UNSAFE_CASTING,
-            "reduceat");
-    if (ufuncimpl == NULL) {
+    PyArrayMethod_Context context;
+    if (init_accumulator_context(&context, ufunc, arr, out,
+            signature, descrs, UFUNC_REDUCEAT) < 0) {
         multi_XDECREF((PyObject *const *)out, nout);
         return NULL;
     }
-
-    /* acc_i and out_i must be interchangeable. The stream may differ. */
-    for (int i = 0; i < nout; i++) {
-        assert(PyArray_EquivTypes(descrs[i], descrs[nout + 1 + i]));
-        if (PyDataType_REFCHK(descrs[nout + 1 + i])
-                && descrs[nout + 1 + i]->type_num != NPY_OBJECT) {
-            /*
-             * This can be removed, but the initial element copy needs
-             * fixing
-             */
-            PyErr_SetString(PyExc_TypeError,
-                    "reduceat currently only supports `object` dtype with "
-                    "references");
-            goto fail;
-        }
-    }
-
-    PyArrayMethod_Context context;
-    NPY_context_init(&context, descrs);
-    context.caller = (PyObject *)ufunc;
-    context.method = ufuncimpl;
     ndim = PyArray_NDIM(arr);
 
 #if NPY_UF_DBG_TRACING
@@ -3665,10 +3678,32 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
     printf("\n");
 #endif
 
+    /* The iterator ignores extra `out` dimensions, they must have length one */
+    for (int i = 0; i < nout; i++) {
+        if (out[i] == NULL) {
+            continue;
+        }
+        int out_ndim = PyArray_NDIM(out[i]);
+        while (out_ndim > ndim && PyArray_DIM(out[i], out_ndim - 1) == 1) {
+            out_ndim--;
+        }
+        if (out_ndim != ndim) {
+            PyErr_Format(PyExc_ValueError,
+                    "output parameter for reduction operation %s has the wrong "
+                    "number of dimensions: Found %d but expected %d "
+                    "(extra trailing dimensions must have length one)",
+                    ufunc_name, PyArray_NDIM(out[i]), ndim);
+            goto fail;
+        }
+    }
+
+    /* The result shape, so that the iterator does not broadcast to `out` */
+    npy_intp itershape[NPY_MAXDIMS];
     /* Set up the op_axes for the outer loop */
     for (idim = 0; idim < ndim; ++idim) {
         /* Use the i-th iteration dimension to match up ind */
         if (idim == axis) {
+            itershape[idim] = ind_size;
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = axis;    /* out_i */
             }
@@ -3676,6 +3711,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
             op_axes_arrays[nout + 1][idim] = 0;    /* ind */
         }
         else {
+            itershape[idim] = PyArray_DIM(arr, idim);
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = idim;    /* out_i */
             }
@@ -3739,7 +3775,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         iter = NpyIter_AdvancedNew(nout + 2, op, iter_flags,
                                    NPY_KEEPORDER, NPY_UNSAFE_CASTING,
                                    op_flags, op_dtypes,
-                                   ndim, op_axes, NULL, 0);
+                                   ndim, op_axes, itershape, 0);
         if (iter == NULL) {
             goto fail;
         }
@@ -3783,15 +3819,6 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         }
     }
 
-    /* The loop descriptors borrow from the final iterator/array operands. */
-    PyArray_Descr *loop_descrs[NPY_MAXARGS];
-    for (int i = 0; i < nout; i++) {
-        loop_descrs[i] = PyArray_DESCR(op[i]);
-        loop_descrs[nout + 1 + i] = PyArray_DESCR(op[i]);
-    }
-    loop_descrs[nout] = PyArray_DESCR(op[nout]);
-    context.descriptors = loop_descrs;
-
     /*
      * Build the (2*nout+1) reduction-loop stride array in the layout
      *     [acc_0 .. acc_{nout-1}, x, out_0 .. out_{nout-1}].
@@ -3805,28 +3832,10 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         fixed_strides[nout + 1 + i] = 0;
     }
 
-    if (reduction_get_loop_func(ufuncimpl)(&context,
-            1, 0, fixed_strides, &strided_loop, &auxdata, &flags) < 0) {
+    PyArray_Descr *loop_descrs[NPY_MAXARGS];
+    if (get_reduction_and_copy_loops(&context, op, loop_descrs, fixed_strides,
+            &strided_loop, &auxdata, copy_info, &flags) < 0) {
         goto fail;
-    }
-    /*
-     * When the stream and an output dtype differ (only possible for
-     * multi-output loops) or the output holds references, set up a transfer
-     * to copy the first element of each segment.  Otherwise, a plain memmove
-     * is used.
-     */
-    for (int i = 0; i < nout; i++) {
-        if (PyDataType_REFCHK(loop_descrs[nout + 1 + i])
-                || !PyArray_EquivTypes(loop_descrs[nout],
-                                       loop_descrs[nout + 1 + i])) {
-            NPY_ARRAYMETHOD_FLAGS copy_flags;
-            if (PyArray_GetDTypeTransferFunction(
-                    1, 0, 0, loop_descrs[nout], loop_descrs[nout + 1 + i], 0,
-                    &copy_info[i], &copy_flags) == NPY_FAIL) {
-                goto fail;
-            }
-            flags = PyArrayMethod_COMBINED_FLAGS(flags, copy_flags);
-        }
     }
     if (iter != NULL) {
         flags = PyArrayMethod_COMBINED_FLAGS(flags, NpyIter_GetTransferFlags(iter));
@@ -6191,7 +6200,8 @@ prepare_input_arguments_for_outer(
     PyObject *tmp1 = ufunc_input[0];
     PyObject *tmp2 = ufunc_input[1];
 
-    int is_matrix = PyObject_IsInstance(tmp1, state->runtime_imports.numpy_matrix);
+    int is_matrix = PyObject_IsInstance(
+            tmp1, NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.numpy_matrix));
     if (is_matrix == -1) {
         return -1;
     }
@@ -6201,7 +6211,8 @@ prepare_input_arguments_for_outer(
         return -1;
     }
 
-    is_matrix = PyObject_IsInstance(tmp2, state->runtime_imports.numpy_matrix);
+    is_matrix = PyObject_IsInstance(
+            tmp2, NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.numpy_matrix));
     if (is_matrix == -1) {
         return -1;
     }
@@ -6885,12 +6896,17 @@ ufunc_at(PyUFuncObject *ufunc, PyObject *args)
          * - the matching info has a indexed loop
          * - idx must be exactly one integer index array
          * - all operands are 1d
+         * - op2 has a single element or one element per index, since
+         *   op2 is walked linearly alongside the index iteration
          * A future enhancement could loosen the restriction on 1d operands
          * by adding an iteration loop inside trivial_at_loop
          */
         if ((ufuncimpl->contiguous_indexed_loop != NULL) &&
                 (PyArray_NDIM(op1_array) == 1)  &&
-                (op2_array == NULL || PyArray_NDIM(op2_array) <= 1) &&
+                (op2_array == NULL || PyArray_NDIM(op2_array) == 0 ||
+                (PyArray_NDIM(op2_array) == 1 &&
+                (PyArray_DIM(op2_array, 0) <= 1 ||
+                 iter->size == PyArray_DIM(op2_array, 0)))) &&
                 (iter->subspace_iter == NULL) && (iter->num_fancy == 1)) {
             res = trivial_at_loop(ufuncimpl, flags, iter, op1_array,
                         op2_array, &context);
@@ -7152,7 +7168,7 @@ py_resolve_dtypes_generic(PyUFuncObject *ufunc, npy_bool return_context,
         }
 
         ufuncimpl = reducelike_promote_and_resolve(ufunc,
-                dummy_arrays[1], &dummy_arrays[0], signature, NPY_FALSE,
+                dummy_arrays[1], &dummy_arrays[0], signature,
                 operation_descrs, casting, "resolve_dtypes");
 
         if (ufuncimpl == NULL) {
@@ -7403,7 +7419,7 @@ ufunc_get_doc(PyUFuncObject *ufunc, void *NPY_UNUSED(ignored))
      * of it the doc string shouldn't need the calling convention
      */
     doc = PyObject_CallFunctionObjArgs(
-            state->runtime_imports._ufunc_doc_signature_formatter,
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._ufunc_doc_signature_formatter),
             (PyObject *)ufunc, NULL);
     if (doc == NULL) {
         return NULL;

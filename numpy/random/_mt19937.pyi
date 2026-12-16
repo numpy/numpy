@@ -26,4 +26,4 @@ class MT19937(BitGenerator):
     @property  # type: ignore[override]
     def state(self) -> _MT19937State: ...  # pyrefly: ignore[bad-override]
     @state.setter
-    def state(self, value: _MT19937State) -> None: ...
+    def state(self, value: _MT19937State) -> None: ...  # ty: ignore[incompatible-property-override]

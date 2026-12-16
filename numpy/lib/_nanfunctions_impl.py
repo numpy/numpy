@@ -344,7 +344,7 @@ def nanmin(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     Positive infinity is treated as a very large number and negative
     infinity is treated as a very small (i.e. negative) number.
 
-    If the input has a integer type the function is equivalent to np.min.
+    If the input has an integer type the function is equivalent to np.min.
 
     Examples
     --------
@@ -469,7 +469,7 @@ def nanmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     Positive infinity is treated as a very large number and negative
     infinity is treated as a very small (i.e. negative) number.
 
-    If the input has a integer type the function is equivalent to np.max.
+    If the input has an integer type the function is equivalent to np.max.
 
     Examples
     --------
@@ -1826,6 +1826,10 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=np._NoValue,
 
     cnt = np.sum(~mask, axis=axis, dtype=np.intp, keepdims=_keepdims,
                      where=where)
+
+    if dtype is None and arr.dtype.type is np.object_ and arr.size == 0 and cnt.size:
+        # Object division raises on zero before the warning for empty slices.
+        arr = arr.astype(np.float64)
 
     if mean is not np._NoValue:
         avg = mean

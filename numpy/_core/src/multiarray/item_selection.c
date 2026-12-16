@@ -300,16 +300,7 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
             goto fail;
         }
 
-        if (arrays_overlap(out, self)) {
-            flags |= NPY_ARRAY_ENSURECOPY;
-        }
-
-        if (clipmode == NPY_RAISE) {
-            /*
-             * we need to make sure and get a copy
-             * so the input array is not changed
-             * before the error is called
-             */
+        if (arrays_overlap(out, self) || arrays_overlap(out, indices)) {
             flags |= NPY_ARRAY_ENSURECOPY;
         }
         dtype = PyArray_DESCR(self);
@@ -951,6 +942,16 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         goto fail;
     }
     if (broadcast) {
+        if (counts[0] < 0) {
+            PyErr_SetString(PyExc_ValueError,
+                            "repeats may not contain negative values");
+            goto fail;
+        }
+        if (counts[0] > 0 && n > NPY_MAX_INTP / counts[0]) {
+            PyErr_SetString(PyExc_ValueError,
+                            "total number of repeats is too large");
+            goto fail;
+        }
         total = counts[0] * n;
     }
     else {
@@ -958,6 +959,11 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
             if (counts[j] < 0) {
                 PyErr_SetString(PyExc_ValueError,
                                 "repeats may not contain negative values.");
+                goto fail;
+            }
+            if (total > NPY_MAX_INTP - counts[j]) {
+                PyErr_SetString(PyExc_ValueError,
+                                "total number of repeats is too large");
                 goto fail;
             }
             total += counts[j];

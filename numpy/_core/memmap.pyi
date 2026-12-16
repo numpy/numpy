@@ -6,11 +6,11 @@ from typing import (
     Literal,
     Protocol,
     Self,
+    TypeVar,
     overload,
     override,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy import _OrderKACF, _SupportsFileMethods
@@ -85,7 +85,7 @@ class memmap(np.ndarray[_ShapeT_co, _DTypeT_co]):
     def __array_wrap__(  # type: ignore[override]
         self,
         /,
-        array: memmap[_ShapeT_co, _DTypeT_co],
+        array: memmap[_ShapeT_co, _DTypeT_co],  # ty: ignore[invalid-generic-class]
         context: tuple[np.ufunc, tuple[Any, ...], int] | None = None,
         return_scalar: bool = False,
     ) -> Any: ...

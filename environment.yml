@@ -7,7 +7,7 @@ name: numpy-dev
 channels:
   - conda-forge
 dependencies:
-  - python=3.12 # need to pin to avoid issues with builds
+  - python=3.14 # need to pin to avoid issues with builds
   - cython>=3.0
   - compilers
   - openblas
@@ -29,8 +29,7 @@ dependencies:
   # For building docs
   - sphinx>=8.0
   - sphinx-copybutton
-  # TODO: see gh-33279
-  - sphinx-design<0.8
+  - sphinx-design>=0.8.0
   - numpydoc=1.11.0
   - ipython
   - scipy

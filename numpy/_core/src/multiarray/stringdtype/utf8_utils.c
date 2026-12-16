@@ -87,12 +87,12 @@ num_utf8_bytes_for_codepoint(uint32_t code)
 // is the number of codepoints that are not trailing null codepoints. Returns
 // 0 on success and -1 when an invalid code point is found.
 NPY_NO_EXPORT int
-utf8_size(const Py_UCS4 *codepoints, long max_length, size_t *num_codepoints,
+utf8_size(const char *codepoints, long max_length, size_t *num_codepoints,
           size_t *utf8_bytes)
 {
     size_t ucs4len = max_length;
 
-    while (ucs4len > 0 && codepoints[ucs4len - 1] == 0) {
+    while (ucs4len > 0 && read_ucs4(codepoints, ucs4len - 1) == 0) {
         ucs4len--;
     }
     // ucs4len is now the number of codepoints that aren't trailing nulls.
@@ -100,7 +100,7 @@ utf8_size(const Py_UCS4 *codepoints, long max_length, size_t *num_codepoints,
     size_t num_bytes = 0;
 
     for (size_t i = 0; i < ucs4len; i++) {
-        Py_UCS4 code = codepoints[i];
+        Py_UCS4 code = read_ucs4(codepoints, i);
         int codepoint_bytes = num_utf8_bytes_for_codepoint((uint32_t)code);
         if (codepoint_bytes == -1) {
             return -1;
@@ -241,34 +241,6 @@ num_codepoints_for_utf8_bytes(const unsigned char *s, size_t *num_codepoints, si
     }
 
     return state != UTF8_ACCEPT;
-}
-
-NPY_NO_EXPORT void
-find_start_end_locs(char* buf, size_t buffer_size, npy_int64 start_index, npy_int64 end_index,
-                    char **start_loc, char **end_loc) {
-    size_t bytes_consumed = 0;
-    size_t num_codepoints = 0;
-    if (num_codepoints == (size_t) start_index) {
-        *start_loc = buf;
-    }
-    if (num_codepoints == (size_t) end_index) {
-        *end_loc = buf;
-    }
-    while (bytes_consumed < buffer_size && num_codepoints < (size_t) end_index) {
-        size_t num_bytes = num_bytes_for_utf8_character_bounded(
-                (const unsigned char*)buf, buffer_size - bytes_consumed);
-        num_codepoints += 1;
-        bytes_consumed += num_bytes;
-        buf += num_bytes;
-        if (num_codepoints == (size_t) start_index) {
-            *start_loc = buf;
-        }
-        if (num_codepoints == (size_t) end_index) {
-            *end_loc = buf;
-        }
-    }
-    assert(start_loc != NULL);
-    assert(end_loc != NULL);
 }
 
 NPY_NO_EXPORT size_t

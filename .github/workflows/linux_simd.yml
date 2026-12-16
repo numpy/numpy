@@ -70,8 +70,8 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
-    - uses: ./.github/meson_actions
+        python-version: '3.13'
+    - uses: $/.github/meson_actions
       name: Build/Test
 
   old_gcc:
@@ -80,6 +80,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       MESON_ARGS: "-Dallow-noblas=true"
+      CC: gcc-10
+      CXX: g++-10
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -88,7 +90,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
 
     - name: Install GCC10
       timeout-minutes: ${{ fromJSON(env.APT_TIMEOUT_MINUTES) }}
@@ -97,18 +99,13 @@ jobs:
         sudo apt update
         sudo apt install -y g++-10
 
-    - name: Enable gcc-10
-      run: |
-        sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-10 2
-        sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-10 2
-
-    - uses: ./.github/meson_actions
+    - uses: $/.github/meson_actions
       name: Build/Test against gcc-10
 
   arm64_simd:
     if: github.repository == 'numpy/numpy'
     needs: [baseline_only]
-    runs-on: ubuntu-22.04-arm
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix:
@@ -128,10 +125,10 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Install dependencies
       run: |
-        python -m pip install --group dev-cli --group test-extending
+        python -m pip install --group dev-cli --group test-c-extending
     - name: Build
       run: |
         spin build -- ${{ matrix.config.args }}
@@ -151,17 +148,17 @@ jobs:
           - [
             "without optimizations",
             "-Dallow-noblas=true -Ddisable-optimization=true",
-            "3.12"
+            "3.13"
           ]
           - [
             "native",
             "-Dallow-noblas=true -Dcpu-baseline=native -Dcpu-dispatch=none",
-            "3.12"
+            "3.13"
           ]
           - [
             "without avx512",
             "-Dallow-noblas=true -Dcpu-dispatch=max-x86_v4",
-            "3.12"
+            "3.13"
           ]
 
     env:
@@ -177,7 +174,7 @@ jobs:
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "${{ matrix.BUILD_PROP[2] }}"
-    - uses: ./.github/meson_actions
+    - uses: $/.github/meson_actions
       name: Build/Test
 
   intel_sde_avx512:
@@ -191,7 +188,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
 
     - name: Install Intel SDE
       # setup-sde v5.0 installs Intel SDE 9.58.0 when requested below.
@@ -245,7 +242,7 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: '3.12'
+        python-version: '3.13'
 
     - name: Install Intel SDE
       # setup-sde v5.0 installs Intel SDE 9.58.0 when requested below.

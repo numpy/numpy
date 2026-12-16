@@ -4,21 +4,25 @@ from typing import (
     Any,
     ClassVar,
     Literal,
+    Never,
     Protocol,
+    Self,
     SupportsIndex,
+    TypeVar,
     overload,
+    override,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
-from numpy import _ByteOrder, _OrderKACF
+from numpy import _ByteOrder, _OrderACF, _OrderKACF
 from numpy._typing import (
     ArrayLike,
     DTypeLike,
     NDArray,
     _AnyShape,
     _ArrayLikeVoid_co,
+    _DTypeLikeVoid,
     _NestedSequence,
     _Shape,
     _ShapeLike,
@@ -55,6 +59,15 @@ class record(np.void):  # type: ignore[misc]
     __name__: ClassVar[Literal["record"]] = "record"
     __module__: Literal["numpy"] = "numpy"  # pyrefly: ignore[bad-override]
 
+    # these __new__ overrides are only needed as a mypy workaround
+    @overload
+    def __new__(cls, length: int | np.integer, /, dtype: None = None) -> Self: ...
+    @overload
+    def __new__(cls, data: bytes | np.void | np.bool_, /, dtype: None = None) -> np.void: ...  # type:ignore[misc]
+    @overload
+    def __new__(cls, length_or_data: object, /, dtype: _DTypeLikeVoid | str) -> np.void: ...  # type:ignore[misc]
+
+    #
     def pprint(self) -> str: ...
 
     def __getattribute__(self, attr: str, /) -> Any: ...
@@ -113,6 +126,28 @@ class recarray(np.ndarray[_ShapeT_co, _DTypeT_co]):
     def field(self, /, attr: int | str, val: ArrayLike) -> None: ...
     @overload
     def field(self, /, attr: int | str, val: None = None) -> Incomplete: ...
+
+    @override  # type: ignore[override]
+    @overload
+    def reshape(  # pyrefly:ignore[bad-override]
+        self, shape: None, /, *, order: _OrderACF = "C", copy: bool | None = None
+    ) -> Self: ...
+    @overload  # (workaround; 4 * Never to avoid overlap with the <=3d shapes below)
+    def reshape(
+        self, shape: tuple[Never, Never, Never, Never], /, *, order: _OrderACF = "C", copy: bool | None = None
+    ) -> recarray[_AnyShape, _DTypeT_co]: ...
+    @overload
+    def reshape[AnyShapeT: (tuple[()], tuple[int], tuple[int, int], tuple[int, int, int])](
+        self, shape: AnyShapeT, /, *, order: _OrderACF = "C", copy: bool | None = None
+    ) -> recarray[AnyShapeT, _DTypeT_co]: ...
+    @overload
+    def reshape(
+        self, size0: SupportsIndex, /, *shape: SupportsIndex, order: _OrderACF = "C", copy: bool | None = None
+    ) -> recarray[_AnyShape, _DTypeT_co]: ...
+    @overload
+    def reshape(
+        self, shape: Sequence[SupportsIndex], /, *, order: _OrderACF = "C", copy: bool | None = None
+    ) -> recarray[_AnyShape, _DTypeT_co]: ...
 
 # exported in `numpy.rec`
 class format_parser:
