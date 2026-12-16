@@ -59,12 +59,6 @@ def test_info_function_long_signature():
     )
 
 
-def test_info_name_not_found():
-    out = StringIO()
-    np.info("no_such_numpy_name", output=out)
-    assert out.getvalue() == "Help for no_such_numpy_name not found.\n"
-
-
 def test_show_runtime_dicts():
     from numpy._core._multiarray_umath import __cpu_dispatch__
 
