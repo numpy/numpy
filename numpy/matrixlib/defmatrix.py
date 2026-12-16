@@ -203,6 +203,8 @@ class matrix(N.ndarray):
         if not isinstance(out, N.ndarray):
             return out
 
+        if out.ndim > 2:
+            raise ValueError("shape too large to be a matrix.")
         if out.ndim == 0:
             return out[()]
         if out.ndim == 1:

@@ -1,5 +1,7 @@
 import collections.abc
 
+import pytest
+
 import numpy as np
 from numpy import asmatrix, bmat, matrix
 from numpy.linalg import matrix_power
@@ -383,6 +385,12 @@ class TestNewScalarIndexing:
         x = asmatrix(A)
         assert_array_equal(x[:, [1, 0]], x[:, ::-1])
         assert_array_equal(x[[2, 1, 0], :], x[::-1, :])
+
+    @pytest.mark.parametrize("index", [(None,), (..., None),
+                                       (slice(None), slice(None), None)])
+    def test_too_many_dimensions(self, index):
+        with pytest.raises(ValueError, match="shape too large to be a matrix"):
+            self.a[index]
 
 
 class TestPower:
