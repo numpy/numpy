@@ -911,6 +911,12 @@ assert_type(np.less(_td_ns_1d, _td_ns_1d), npt.Array1D[np.bool])
 assert_type(np.less(_td_ns_2d, _td_ns_2d), npt.Array2D[np.bool])
 assert_type(np.less(_td_ns_nd, _td_ns_nd), npt.NDArray[np.bool])
 
+assert_type(np.equal(None, None), np.bool)
+assert_type(np.equal(None, _obj_1d), npt.Array1D[np.bool])
+assert_type(np.not_equal(_obj_1d, None), npt.Array1D[np.bool])
+assert_type(np.equal(_py_f_1d, None), npt.NDArray[np.bool])
+assert_type(np.not_equal(None, _py_f_1d), npt.NDArray[np.bool])
+
 assert_type(np.less(_py_i_2d, _py_i_2d, out=_f32_2d), npt.Array2D[np.float32])
 
 assert_type(np.less.outer(_py_c_0d, _py_c_0d), np.bool)
