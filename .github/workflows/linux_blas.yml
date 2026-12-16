@@ -109,12 +109,12 @@ jobs:
   openblas_no_pkgconfig_fedora:
     if: github.repository == 'numpy/numpy'
     runs-on: ubuntu-latest
-    container: fedora:39
+    container: fedora:44
     name: "OpenBLAS (Fedora, no pkg-config, LP64/ILP64)"
     steps:
     - name: Install system dependencies
       run: |
-        dnf install git gcc-gfortran g++ python3-devel openblas-devel -y
+        dnf install git gcc-gfortran g++ uv openblas-devel -y
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -122,10 +122,18 @@ jobs:
         fetch-tags: true
         persist-credentials: false
 
+    - name: Create python venv
+      run: |
+        uv python install 3.13
+        uv venv --python 3.13
+        # automatically activate it for future steps
+        echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+
     - name: Install dependencies
       run: |
-        pip install --upgrade pip
-        pip install --group dev-cli --group test-core
+        uv pip install --upgrade pip
+        uv pip install --group dev-cli --group test-core
 
     - name: Build (LP64)
       run: spin build -- -Dblas=openblas -Dlapack=openblas -Ddisable-optimization=true -Dallow-noblas=false
@@ -145,12 +153,12 @@ jobs:
   flexiblas_fedora:
     if: github.repository == 'numpy/numpy'
     runs-on: ubuntu-latest
-    container: fedora:39
+    container: fedora:44
     name: "FlexiBLAS (LP64, ILP64 on Fedora)"
     steps:
     - name: Install system dependencies
       run: |
-        dnf install git gcc-gfortran g++ python3-devel flexiblas-devel -y
+        dnf install git gcc-gfortran g++ uv flexiblas-devel -y
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -158,10 +166,18 @@ jobs:
         fetch-tags: true
         persist-credentials: false
 
+    - name: Create python venv
+      run: |
+        uv python install 3.13
+        uv venv --python 3.13
+        # automatically activate it for future steps
+        echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+
     - name: Install dependencies
       run: |
-        pip install --upgrade pip
-        pip install --group dev-cli --group test-core
+        uv pip install --upgrade pip
+        uv pip install --group dev-cli --group test-core
 
     - name: Build
       run: spin build -- -Ddisable-optimization=true -Dallow-noblas=false
