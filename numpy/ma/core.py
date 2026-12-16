@@ -8468,26 +8468,26 @@ outer.__doc__ = doc_note(np.outer.__doc__,
 outerproduct = outer
 
 
-def _convolve_or_correlate(f, a, v, mode, propagate_mask):
+def _convolve_or_correlate(f, a, v, mode, propagate_mask, lags=None):
     """
     Helper function for ma.correlate and ma.convolve
     """
     if propagate_mask:
         # results which are contributed to by either item in any pair being invalid
         mask = (
-            f(getmaskarray(a), np.ones(np.shape(v), dtype=bool), mode=mode)
-          | f(np.ones(np.shape(a), dtype=bool), getmaskarray(v), mode=mode)
+            f(getmaskarray(a), np.ones(np.shape(v), dtype=bool), mode=mode, lags=lags)
+          | f(np.ones(np.shape(a), dtype=bool), getmaskarray(v), mode=mode, lags=lags)
         )
-        data = f(getdata(a), getdata(v), mode=mode)
+        data = f(getdata(a), getdata(v), mode=mode, lags=lags)
     else:
         # results which are not contributed to by any pair of valid elements
-        mask = ~f(~getmaskarray(a), ~getmaskarray(v), mode=mode)
-        data = f(filled(a, 0), filled(v, 0), mode=mode)
+        mask = ~f(~getmaskarray(a), ~getmaskarray(v), mode=mode, lags=lags)
+        data = f(filled(a, 0), filled(v, 0), mode=mode, lags=lags)
 
     return masked_array(data, mask=mask)
 
 
-def correlate(a, v, mode='valid', propagate_mask=True):
+def correlate(a, v, mode=None, propagate_mask=True, *, lags=None):
     """
     Cross-correlation of two 1-dimensional sequences.
 
@@ -8497,11 +8497,17 @@ def correlate(a, v, mode='valid', propagate_mask=True):
         Input sequences.
     mode : {'valid', 'same', 'full'}, optional
         Refer to the `np.convolve` docstring.  Note that the default
-        is 'valid', unlike `convolve`, which uses 'full'.
+        is 'valid', unlike `convolve`, which uses 'full'.  Cannot be
+        combined with ``lags``.
     propagate_mask : bool
         If True, then a result element is masked if any masked element contributes
         towards it. If False, then a result element is only masked if no non-masked
         element contribute towards it
+    lags : int, optional
+        Compute the symmetric lag window ``[-lags, lags]`` instead of a
+        named mode; see `numpy.correlate`.  Lags where the inputs do not
+        overlap have no contributing elements, so they are masked when
+        ``propagate_mask`` is False and are an unmasked 0 otherwise.
 
     Returns
     -------
@@ -8543,10 +8549,11 @@ def correlate(a, v, mode='valid', propagate_mask=True):
            fill_value=999999)
 
     """
-    return _convolve_or_correlate(np.correlate, a, v, mode, propagate_mask)
+    return _convolve_or_correlate(np.correlate, a, v, mode, propagate_mask,
+                                  lags=lags)
 
 
-def convolve(a, v, mode='full', propagate_mask=True):
+def convolve(a, v, mode=None, propagate_mask=True, *, lags=None):
     """
     Returns the discrete, linear convolution of two one-dimensional sequences.
 
@@ -8555,12 +8562,18 @@ def convolve(a, v, mode='full', propagate_mask=True):
     a, v : array_like
         Input sequences.
     mode : {'valid', 'same', 'full'}, optional
-        Refer to the `np.convolve` docstring.
+        Refer to the `np.convolve` docstring.  Cannot be combined with
+        ``lags``.
     propagate_mask : bool
         If True, then if any masked element is included in the sum for a result
         element, then the result is masked.
         If False, then the result element is only masked if no non-masked cells
         contribute towards it
+    lags : int, optional
+        Compute the symmetric lag window ``[-lags, lags]`` instead of a
+        named mode; see `numpy.convolve`.  Lags where the inputs do not
+        overlap have no contributing elements, so they are masked when
+        ``propagate_mask`` is False and are an unmasked 0 otherwise.
 
     Returns
     -------
@@ -8573,7 +8586,8 @@ def convolve(a, v, mode='full', propagate_mask=True):
     numpy.ma.correlate : Cross-correlation of two 1-D sequences; see its
         examples for ``propagate_mask`` behaviour.
     """
-    return _convolve_or_correlate(np.convolve, a, v, mode, propagate_mask)
+    return _convolve_or_correlate(np.convolve, a, v, mode, propagate_mask,
+                                  lags=lags)
 
 
 def allequal(a, b, fill_value=True):

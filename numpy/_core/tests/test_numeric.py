@@ -3767,7 +3767,8 @@ class TestCorrelate:
         assert_array_equal(result, expected)
 
     def test_lags_object_padding_is_zero(self):
-        # gh-31261: positions without overlap were left as None
+        # Regression test: object outputs at lags without overlap must be
+        # 0, not None (object arrays cannot be zero-filled with memset).
         res = np.correlate(np.array([2], dtype=object), [2], lags=1)
         assert res.tolist() == [0, 4, 0]
 
