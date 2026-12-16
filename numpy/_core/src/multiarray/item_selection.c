@@ -2222,10 +2222,9 @@ binsearch_compare_default(const void *a, const void *b,
 
 
 /*
- * Promote `op1` and `op2` to a common descriptor and cast both to it.
- * `ap1_min_depth` and `ap1_max_depth` bound the accepted dimensionality of
- * `op1`, 0 meaning no limit.  On success both outputs hold new references to arrays sharing one
- * descriptor instance.
+ * Promote `op1` and `op2` to a common descriptor and convert both to it.
+ * `ap1_min_depth` and `ap1_max_depth` bound the dimensions of `op1`, 0
+ * meaning no limit.
  */
 static int
 searchsorted_cast_operands(PyArrayObject *op1, PyObject *op2,
@@ -2451,11 +2450,8 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
 
 
 /*
- * Dispatch to the private searchsorted gufuncs, which search the last axis
- * of `a`.  As PyArray_SearchSorted, `a` and `v` are promoted to a common
- * descriptor and cast to it, so the gufunc matches one of its loops exactly.
- * Returns NULL with an exception set on failure, which the caller may
- * recover from by falling back.
+ * Search the last axis of `a` with the private searchsorted gufuncs, after
+ * promoting `a` and `v` as PyArray_SearchSorted does.
  */
 static PyObject *
 searchsorted_gufunc(PyArrayObject *op1, PyObject *op2,
@@ -2469,6 +2465,7 @@ searchsorted_gufunc(PyArrayObject *op1, PyObject *op2,
         if (sorter == NULL) {
             return NULL;
         }
+        /* Keep the legacy error for a one dimensional `a`. */
         if (PyArray_NDIM(op1) == 1 && PyArray_NDIM(sorter) == 1
                 && PyArray_SIZE(sorter) != PyArray_SIZE(op1)) {
             PyErr_SetString(PyExc_ValueError, "sorter.size must equal a.size");
@@ -2476,8 +2473,7 @@ searchsorted_gufunc(PyArrayObject *op1, PyObject *op2,
         }
     }
 
-    /* NPY_ARRAY_ENSUREARRAY keeps the result a base ndarray, as it has
-     * always been for the functions returning indices. */
+    /* NPY_ARRAY_ENSUREARRAY keeps the result a base class ndarray. */
     if (searchsorted_cast_operands(op1, op2, 1, 0, NPY_ARRAY_ENSUREARRAY,
                                    NPY_ARRAY_ENSUREARRAY, &ap1, &ap2) < 0) {
         goto finish;
@@ -2532,9 +2528,9 @@ npy_searchsorted(PyArrayObject *op1, PyObject *op2,
 
     /*
      * Only a failure to dispatch may fall back to the generic
-     * implementation: dtypes with neither a loop nor a usable comparison,
-     * StringDType above all, fail with _UFuncNoLoopError.  Any other error
-     * (a bad `sorter`, a failing object comparison, ...) is a genuine one.
+     * implementation: dtypes without a loop, StringDType and those defined
+     * outside NumPy, fail with _UFuncNoLoopError.  Any other error (a bad `sorter`, a
+     * failing object comparison, ...) is a genuine one.
      */
     if (!PyErr_ExceptionMatches(
             _npy_module_state->static_pydata._UFuncNoLoopError)) {

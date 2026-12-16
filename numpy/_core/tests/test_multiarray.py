@@ -3849,26 +3849,13 @@ class TestMethods:
         assert_equal(_searchsorted_left(a, v), [1])
 
     def test_searchsorted_gufunc_sorter_dtype(self):
-        # a sorter of another integer dtype is cast rather than sent to the
-        # promoter as a dtype whose loop is missing
+        # a sorter of another integer dtype is cast to intp
         from numpy._core.umath import _searchsorted_left_sorter
         a = np.arange(10.)
         v = np.array([2.5])
         for dtype in (np.int32, np.uint8, np.int64):
             s = np.arange(10, dtype=dtype)
             assert_equal(_searchsorted_left_sorter(a, v, s), [3])
-
-    def test_searchsorted_runtime_registered_dtype(self):
-        # a dtype registered at run time cannot be given a loop up front, so
-        # one is installed on demand
-        rational = pytest.importorskip(
-            "numpy._core._rational_tests").rational
-        a = np.array([[1, 3, 5], [2, 4, 6]], dtype=rational)
-        v = np.array(4, dtype=rational)
-        expected = np.array([np.searchsorted(a[i], v) for i in range(2)])
-        assert_equal(np.searchsorted(a, v), expected)
-        s = np.argsort(a, axis=-1)
-        assert_equal(np.searchsorted(a, v, sorter=s), expected)
 
     def test_searchsorted_stringdtype(self):
         # StringDType has no loop of its own yet, so it keeps using the
@@ -3881,21 +3868,24 @@ class TestMethods:
         assert_equal(np.searchsorted(big, 'd' * 100), 2)
 
     def test_searchsorted_nd_dtype_without_loop(self):
-        # a dtype with no gufunc loop is limited to the one dimensional
-        # implementation, and the error has to say why rather than complain
-        # about the depth of `a` alone
-        s = np.dtypes.StringDType()
-        a = np.array([['a', 'c', 'e'], ['b', 'd', 'f']], dtype=s)
+        # a dtype defined outside NumPy has no gufunc loop and is limited to
+        # the one dimensional implementation, and the error has to say why
+        # rather than complain about the depth of `a` alone
+        rational = pytest.importorskip(
+            "numpy._core._rational_tests").rational
+        a = np.array([[1, 3, 5], [2, 4, 6]], dtype=rational)
+        v = np.array(4, dtype=rational)
         msg = "registers no searchsorted gufunc loop"
         for kwargs in ({}, {'sorter': np.argsort(a, axis=-1)}):
             with pytest.raises(ValueError, match=msg):
-                np.searchsorted(a, 'd', **kwargs)
+                np.searchsorted(a, v, **kwargs)
         # one dimension keeps working
-        assert_equal(np.searchsorted(a[0], 'd'), 2)
+        assert_equal(np.searchsorted(a[0], v), 2)
+        assert_equal(np.searchsorted(a[1], v, sorter=np.argsort(a[1])), 1)
 
     def test_searchsorted_nd_scalar_promotion(self):
         # searchsorted promotes by value, so an out-of-range key must not
-        # overflow the array's dtype (see gh-4224 discussion)
+        # overflow the array's dtype
         a = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.int8)
         assert_equal(np.searchsorted(a, 1000), [3, 3])
         assert_equal(np.searchsorted(a, -1000), [0, 0])
@@ -3904,9 +3894,7 @@ class TestMethods:
         assert_equal(np.searchsorted(u, -1), [0])
 
     def test_searchsorted_nd_datetime_units(self):
-        # gh-4224 review: pinning only the DType in the gufunc signature left
-        # datetime64 free to keep a different unit on each operand, and the
-        # kernels compare the stored integers.
+        # operands with different datetime units are compared in a common unit
         a = np.array(['2020', '2022', '2024'], dtype='M8[Y]')
         key = np.datetime64('2021-06-01', 'D')
         assert_equal(np.searchsorted(a, key), 1)

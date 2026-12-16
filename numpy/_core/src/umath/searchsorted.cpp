@@ -17,7 +17,6 @@
 #include "dispatching.h"
 #include "dtypemeta.h"
 #include "ufunc_object.h"
-#include <string.h>
 
 #include "npy_binsearch.h"
 #include "common.h"
@@ -62,9 +61,12 @@ searchsorted_restore_floatstatus(char *param, int saved)
 
 
 /*
- * The comparison callback only reads the descriptor off the array it is
- * handed, and both operands carry the same one, so one 0-d dummy is enough.
+ * How a loop compares: with the dedicated kernels from binsearch.cpp or with
+ * the legacy comparison function.
  */
+enum class searchsorted_cmp { typed, legacy };
+
+
 static int
 searchsorted_compare(const void *a, const void *b, PyArrayObject *arr_a,
                      PyArrayObject *NPY_UNUSED(arr_b))
@@ -75,48 +77,47 @@ searchsorted_compare(const void *a, const void *b, PyArrayObject *arr_a,
 }
 
 
-static PyArrayObject *
-searchsorted_descr_carrier(PyArray_Descr *descr)
+template <searchsorted_cmp cmp>
+static PyArray_BinSearchCompareFunc *
+searchsorted_compare_func()
 {
-    Py_INCREF(descr);
-    return (PyArrayObject *)PyArray_NewFromDescr(
-            &PyArray_Type, descr, 0, NULL, NULL, NULL, 0, NULL);
+    if constexpr (cmp == searchsorted_cmp::legacy) {
+        return &searchsorted_compare;
+    }
+    return NULL;
 }
 
 
 /*
- * `generic` selects the legacy comparison function, used by the dtypes
- * without a dedicated kernel.  It needs a descriptor carrier because the
- * comparison callback reads the descriptor off the array it is handed.
- * `side` picks the kernel at compile time, as PyArray_SearchSorted does.
+ * The comparison functions only read the descriptor off the array they are
+ * handed, so a stack array carrying just that is enough.
  */
-template <bool generic, NPY_SEARCHSIDE side>
+static inline PyArrayObject_fields
+searchsorted_dummy_array(PyArray_Descr *descr)
+{
+    PyArrayObject_fields arr = {};
+    arr.descr = descr;
+    return arr;
+}
+
+
+template <searchsorted_cmp cmp, NPY_SEARCHSIDE side>
 static int
 searchsorted_loop(PyArrayMethod_Context *context, char *const data[],
                   npy_intp const dimensions[], npy_intp const strides[],
                   NpyAuxData *NPY_UNUSED(auxdata))
 {
-    PyArray_Descr *descr = context->descriptors[0];
-    PyArray_BinSearchFunc *bs = get_binsearch_func(descr, side);
+    PyArray_Descr *const *descrs = context->descriptors;
+    PyArray_BinSearchFunc *bs = get_binsearch_func(descrs[0], side);
     if (bs == NULL) {
         /* Unreachable, but the typed loop may run without the GIL. */
         npy_gil_error(PyExc_TypeError, "compare not supported for type");
         return -1;
     }
-    PyArrayObject *carrier = NULL;
-    int needs_api = 0;
-    if constexpr (generic) {
-        /* Bytes and unicode search with the GIL released, so take it just
-         * to build the carrier. */
-        needs_api = PyDataType_FLAGCHK(descr, NPY_NEEDS_PYAPI);
-        NPY_ALLOW_C_API_DEF;
-        NPY_ALLOW_C_API;
-        carrier = searchsorted_descr_carrier(descr);
-        NPY_DISABLE_C_API;
-        if (carrier == NULL) {
-            return -1;
-        }
-    }
+    PyArrayObject_fields arr_a = searchsorted_dummy_array(descrs[0]);
+    PyArrayObject_fields arr_v = searchsorted_dummy_array(descrs[1]);
+    int needs_api = cmp == searchsorted_cmp::legacy
+                    && PyDataType_FLAGCHK(descrs[0], NPY_NEEDS_PYAPI);
 
     npy_intp n_outer = dimensions[0];
     npy_intp n = dimensions[1];
@@ -132,54 +133,38 @@ searchsorted_loop(PyArrayMethod_Context *context, char *const data[],
     int saved = searchsorted_save_floatstatus((char *)&n_outer);
     for (npy_intp k = 0; k < n_outer; k++,
                                       a_o += s_a, v_o += s_v, out_o += s_out) {
-        bs(a_o, v_o, out_o, n, m, a_str, v_str, out_str, carrier, carrier,
-           generic ? &searchsorted_compare : NULL);
-        /* A comparison may have raised; do not keep searching on top of a
-         * pending error.  Only the dtypes that need the Python API get here
-         * holding the GIL, and only those can raise. */
+        bs(a_o, v_o, out_o, n, m, a_str, v_str, out_str,
+           (PyArrayObject *)&arr_v, (PyArrayObject *)&arr_a,
+           searchsorted_compare_func<cmp>());
+        /* A comparison holding the GIL may have raised; do not keep
+         * searching on top of a pending error. */
         if (needs_api && PyErr_Occurred()) {
             ret = -1;
             break;
         }
     }
     searchsorted_restore_floatstatus((char *)&n_outer, saved);
-    if constexpr (generic) {
-        NPY_ALLOW_C_API_DEF;
-        NPY_ALLOW_C_API;
-        Py_DECREF(carrier);
-        NPY_DISABLE_C_API;
-    }
     return ret;
 }
 
 
-template <bool generic, NPY_SEARCHSIDE side>
+template <searchsorted_cmp cmp, NPY_SEARCHSIDE side>
 static int
 searchsorted_sorter_loop(PyArrayMethod_Context *context, char *const data[],
                          npy_intp const dimensions[], npy_intp const strides[],
                          NpyAuxData *NPY_UNUSED(auxdata))
 {
-    PyArray_Descr *descr = context->descriptors[0];
-    PyArray_ArgBinSearchFunc *bs = get_argbinsearch_func(descr, side);
+    PyArray_Descr *const *descrs = context->descriptors;
+    PyArray_ArgBinSearchFunc *bs = get_argbinsearch_func(descrs[0], side);
     if (bs == NULL) {
         /* Unreachable, but the typed loop may run without the GIL. */
         npy_gil_error(PyExc_TypeError, "compare not supported for type");
         return -1;
     }
-    PyArrayObject *carrier = NULL;
-    int needs_api = 0;
-    if constexpr (generic) {
-        /* Bytes and unicode search with the GIL released, so take it just
-         * to build the carrier. */
-        needs_api = PyDataType_FLAGCHK(descr, NPY_NEEDS_PYAPI);
-        NPY_ALLOW_C_API_DEF;
-        NPY_ALLOW_C_API;
-        carrier = searchsorted_descr_carrier(descr);
-        NPY_DISABLE_C_API;
-        if (carrier == NULL) {
-            return -1;
-        }
-    }
+    PyArrayObject_fields arr_a = searchsorted_dummy_array(descrs[0]);
+    PyArrayObject_fields arr_v = searchsorted_dummy_array(descrs[1]);
+    int needs_api = cmp == searchsorted_cmp::legacy
+                    && PyDataType_FLAGCHK(descrs[0], NPY_NEEDS_PYAPI);
 
     npy_intp n_outer = dimensions[0];
     npy_intp n = dimensions[1];
@@ -198,38 +183,32 @@ searchsorted_sorter_loop(PyArrayMethod_Context *context, char *const data[],
     for (npy_intp k = 0; k < n_outer; k++, a_o += s_a, v_o += s_v,
                                           sort_o += s_sort, out_o += s_out) {
         if (bs(a_o, v_o, sort_o, out_o, n, m, a_str, v_str, sort_str, out_str,
-               carrier, carrier,
-               generic ? &searchsorted_compare : NULL) < 0) {
+               (PyArrayObject *)&arr_v, (PyArrayObject *)&arr_a,
+               searchsorted_compare_func<cmp>()) < 0) {
             /* The kernel reports an out of bounds sorter entry but does not
              * set an error itself. */
             npy_gil_error(PyExc_ValueError, "Sorter index out of range.");
             ret = -1;
             break;
         }
-        /* A comparison may have raised; do not keep searching on top of a
-         * pending error.  Only the dtypes that need the Python API get here
-         * holding the GIL, and only those can raise. */
+        /* A comparison holding the GIL may have raised; do not keep
+         * searching on top of a pending error. */
         if (needs_api && PyErr_Occurred()) {
             ret = -1;
             break;
         }
     }
     searchsorted_restore_floatstatus((char *)&n_outer, saved);
-    if constexpr (generic) {
-        NPY_ALLOW_C_API_DEF;
-        NPY_ALLOW_C_API;
-        Py_DECREF(carrier);
-        NPY_DISABLE_C_API;
-    }
     return ret;
 }
 
 
 /*
- * Both searched operands are read through `descriptors[0]`, so they have to
- * end up on one canonical descriptor.  The loop only pins the DType, leaving
- * `a` and `v` free to arrive with different units, itemsizes or byte orders,
- * so promote them here and let the machinery cast.
+ * The legacy comparisons read both searched operands through
+ * `descriptors[0]`, so they have to end up on one canonical descriptor.  The
+ * loop only pins the DType, leaving `a` and `v` free to arrive with different
+ * units, itemsizes or byte orders, so promote them here and let the machinery
+ * cast.
  */
 static NPY_CASTING
 searchsorted_resolve_descriptors(
@@ -256,46 +235,43 @@ searchsorted_resolve_descriptors(
     for (int i = 2; i < method->nin + method->nout; i++) {
         loop_descrs[i] = PyArray_DescrFromType(NPY_INTP);
     }
-    return NPY_SAFE_CASTING;
+    return NPY_NO_CASTING;
 }
 
 
-template <bool generic, NPY_SEARCHSIDE side>
+template <searchsorted_cmp cmp>
 static void *
-searchsorted_loop_for(int with_sorter)
+searchsorted_loop_for(int with_sorter, NPY_SEARCHSIDE side)
 {
-    return (void *)(with_sorter
-            ? searchsorted_sorter_loop<generic, side>
-            : searchsorted_loop<generic, side>);
+    if (side == NPY_SEARCHLEFT) {
+        return with_sorter
+                ? (void *)searchsorted_sorter_loop<cmp, NPY_SEARCHLEFT>
+                : (void *)searchsorted_loop<cmp, NPY_SEARCHLEFT>;
+    }
+    return with_sorter
+            ? (void *)searchsorted_sorter_loop<cmp, NPY_SEARCHRIGHT>
+            : (void *)searchsorted_loop<cmp, NPY_SEARCHRIGHT>;
 }
 
 
-/*
- * `generic` picks the legacy comparison function over the dedicated kernels
- * from binsearch.cpp.
- */
 static int
 add_searchsorted_loop(PyObject *ufunc, PyArray_DTypeMeta *dt, int with_sorter,
-                      NPY_SEARCHSIDE side, int generic)
+                      NPY_SEARCHSIDE side, searchsorted_cmp cmp)
 {
-    PyArray_DTypeMeta *intp_dt = PyArray_DTypeFromTypeNum(NPY_INTP);
-    if (intp_dt == NULL) {
-        return -1;
-    }
-
     /* {a, v, out} or {a, v, sorter, out} */
-    PyArray_DTypeMeta *dtypes[4] = {dt, dt, intp_dt, intp_dt};
+    PyArray_DTypeMeta *dtypes[4] = {
+            dt, dt, &PyArray_IntpDType, &PyArray_IntpDType};
 
-    void *loop;
-    if (generic) {
-        loop = side == NPY_SEARCHLEFT
-                ? searchsorted_loop_for<true, NPY_SEARCHLEFT>(with_sorter)
-                : searchsorted_loop_for<true, NPY_SEARCHRIGHT>(with_sorter);
-    }
-    else {
-        loop = side == NPY_SEARCHLEFT
-                ? searchsorted_loop_for<false, NPY_SEARCHLEFT>(with_sorter)
-                : searchsorted_loop_for<false, NPY_SEARCHRIGHT>(with_sorter);
+    void *loop = NULL;
+    switch (cmp) {
+        case searchsorted_cmp::typed:
+            loop = searchsorted_loop_for<searchsorted_cmp::typed>(
+                    with_sorter, side);
+            break;
+        case searchsorted_cmp::legacy:
+            loop = searchsorted_loop_for<searchsorted_cmp::legacy>(
+                    with_sorter, side);
+            break;
     }
     PyType_Slot slots[] = {
         {NPY_METH_strided_loop, loop},
@@ -308,56 +284,43 @@ add_searchsorted_loop(PyObject *ufunc, PyArray_DTypeMeta *dt, int with_sorter,
     spec.name = with_sorter ? "searchsorted_sorter_loop" : "searchsorted_loop";
     spec.nin = with_sorter ? 3 : 2;
     spec.nout = 1;
-    /* What searchsorted_resolve_descriptors returns, promoting when needed. */
-    spec.casting = NPY_SAFE_CASTING;
+    spec.casting = NPY_NO_CASTING;
     /* Discarded by the gufunc machinery, see searchsorted_restore_floatstatus */
     spec.flags = NPY_METH_NO_FLOATINGPOINT_ERRORS;
     /*
      * Only the legacy comparisons that reach Python need the GIL: object
-     * always does, and VOID_compare does even without object fields.  Bytes
-     * and unicode compare their raw buffers, so they search with the GIL
-     * released as PyArray_SearchSorted does.
+     * always does, and VOID_compare does even without object fields.
      */
-    if (generic && dt->type_num != NPY_STRING
-            && dt->type_num != NPY_UNICODE) {
+    if (dt->type_num == NPY_OBJECT || dt->type_num == NPY_VOID) {
         spec.flags = (NPY_ARRAYMETHOD_FLAGS)(spec.flags
                                              | NPY_METH_REQUIRES_PYAPI);
     }
     spec.dtypes = dtypes;
     spec.slots = slots;
 
-    int ret = PyUFunc_AddLoopFromSpec_int(ufunc, &spec, 1);
-    Py_DECREF(intp_dt);
-    return ret;
+    return PyUFunc_AddLoopFromSpec_int(ufunc, &spec, 1);
 }
 
 
 static int
 add_searchsorted_loop_for_typenum(PyObject *ufunc, int typenum,
                                   int with_sorter, NPY_SEARCHSIDE side,
-                                  int generic)
+                                  searchsorted_cmp cmp)
 {
     PyArray_DTypeMeta *dt = PyArray_DTypeFromTypeNum(typenum);
     if (dt == NULL) {
         return -1;
     }
-    int ret = add_searchsorted_loop(ufunc, dt, with_sorter, side, generic);
+    int ret = add_searchsorted_loop(ufunc, dt, with_sorter, side, cmp);
     Py_DECREF(dt);
     return ret;
 }
 
 
-static NPY_SEARCHSIDE
-searchsorted_ufunc_side(PyUFuncObject *ufunc)
-{
-    const char *name = ufunc_get_name_cstr(ufunc);
-    return strstr(name, "right") != NULL ? NPY_SEARCHRIGHT : NPY_SEARCHLEFT;
-}
-
-
 /*
- * Dtypes registered at run time cannot be given a loop up front, so install
- * one, using the legacy comparison function, on first use.
+ * The sorter and the result are always intp, so correct them, for instance
+ * for a direct call with a sorter of another integer dtype.  The wrapper
+ * casts both searched operands to one descriptor.
  */
 static int
 searchsorted_promoter(PyObject *ufunc, PyArray_DTypeMeta *const op_dtypes[],
@@ -367,32 +330,13 @@ searchsorted_promoter(PyObject *ufunc, PyArray_DTypeMeta *const op_dtypes[],
     PyUFuncObject *ufunc_obj = (PyUFuncObject *)ufunc;
     PyArray_DTypeMeta *dt = op_dtypes[0];
 
-    /* The wrapper casts both searched operands to one descriptor. */
-    if (dt == NULL || op_dtypes[1] != dt || !NPY_DT_is_legacy(dt)
-            || NPY_DT_SLOTS(dt)->f.compare == NULL) {
+    if (dt == NULL || op_dtypes[1] != dt) {
         return -1;
     }
-    /*
-     * Every builtin dtype is given its loop up front, so one reaching here
-     * only needs the sorter or the output corrected below.  A run time dtype
-     * may already have been given one too, by an earlier call that differed
-     * only in the sorter, so a duplicate is not an error.  Dispatch reports
-     * it below if the loop really is missing.
-     */
-    if (dt->type_num >= NPY_USERDEF
-            && add_searchsorted_loop(ufunc, dt, ufunc_obj->nin == 3,
-                                     searchsorted_ufunc_side(ufunc_obj),
-                                     1) < 0) {
-        if (!PyErr_ExceptionMatches(PyExc_TypeError)) {
-            return -1;
-        }
-        PyErr_Clear();
-    }
-
-    new_op_dtypes[0] = (PyArray_DTypeMeta *)Py_NewRef(dt);
-    new_op_dtypes[1] = (PyArray_DTypeMeta *)Py_NewRef(dt);
+    new_op_dtypes[0] = NPY_DT_NewRef(dt);
+    new_op_dtypes[1] = NPY_DT_NewRef(dt);
     for (int i = 2; i < ufunc_obj->nargs; i++) {
-        new_op_dtypes[i] = PyArray_DTypeFromTypeNum(NPY_INTP);
+        new_op_dtypes[i] = NPY_DT_NewRef(&PyArray_IntpDType);
     }
     return 0;
 }
@@ -402,7 +346,7 @@ static int
 add_searchsorted_promoter(PyObject *ufunc)
 {
     PyUFuncObject *ufunc_obj = (PyUFuncObject *)ufunc;
-    PyObject *dtypes[NPY_MAXARGS];
+    PyObject *dtypes[4];
 
     for (int i = 0; i < ufunc_obj->nargs; i++) {
         dtypes[i] = (PyObject *)&PyArrayDescr_Type;
@@ -438,12 +382,8 @@ init_searchsorted_ufuncs(PyObject *umath)
         NPY_DATETIME, NPY_TIMEDELTA,
     };
 
-    /*
-     * Searched through the legacy comparison function, so that more than one
-     * dimension is not limited to the dtypes above.  StringDType still falls
-     * back, its comparison needs its allocators held.
-     */
-    static const int generic_typenums[] = {
+    /* Searched through the legacy comparison function. */
+    static const int legacy_typenums[] = {
         NPY_OBJECT, NPY_STRING, NPY_UNICODE, NPY_VOID,
     };
 
@@ -473,13 +413,13 @@ init_searchsorted_ufuncs(PyObject *umath)
                 res == 0 && i < ARRAY_SIZE(typed_typenums); i++) {
             res = add_searchsorted_loop_for_typenum(
                     ufunc, typed_typenums[i], ufuncs[u].with_sorter,
-                    ufuncs[u].side, 0);
+                    ufuncs[u].side, searchsorted_cmp::typed);
         }
         for (size_t i = 0;
-                res == 0 && i < ARRAY_SIZE(generic_typenums); i++) {
+                res == 0 && i < ARRAY_SIZE(legacy_typenums); i++) {
             res = add_searchsorted_loop_for_typenum(
-                    ufunc, generic_typenums[i], ufuncs[u].with_sorter,
-                    ufuncs[u].side, 1);
+                    ufunc, legacy_typenums[i], ufuncs[u].with_sorter,
+                    ufuncs[u].side, searchsorted_cmp::legacy);
         }
         if (res == 0) {
             res = add_searchsorted_promoter(ufunc);

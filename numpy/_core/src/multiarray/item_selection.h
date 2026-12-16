@@ -27,10 +27,6 @@ NPY_NO_EXPORT int
 PyArray_MultiIndexSetItem(PyArrayObject *self, const npy_intp *multi_index,
                                                 PyObject *obj);
 
-/*
- * Internal version of PyArray_SearchSorted that accepts an `op1` of any
- * dimensionality, searching each one dimensional slice along its last axis.
- */
 NPY_NO_EXPORT PyObject *
 npy_searchsorted(PyArrayObject *op1, PyObject *op2,
                  NPY_SEARCHSIDE side, PyObject *perm);
