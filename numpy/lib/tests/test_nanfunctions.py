@@ -1380,6 +1380,27 @@ class TestNanFunctions_Percentile:
 class TestNanFunctions_Quantile:
     # most of this is already tested by TestPercentile
 
+    @pytest.mark.parametrize("axis", [0, 1, -1])
+    def test_short_rows_with_missing_values(self, axis):
+        rng = np.random.default_rng(16575)
+        a = rng.normal(size=(1500, 24))
+        a[::2, 1::3] = np.nan
+        a[1::3, :-1] = np.nan
+        expected = [np.quantile(row[~np.isnan(row)], 0.95) for row in a]
+        if axis == 0:
+            a = a.T
+        out = np.empty(len(expected))
+        assert np.nanquantile(a, 0.95, axis=axis, out=out) is out
+        assert_array_equal(out, expected)
+
+    def test_short_rows_with_empty_slice(self):
+        a = np.ones((100, 12))
+        a[-1] = np.nan
+        with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+            result = np.nanquantile(a, 0.5, axis=1)
+        assert np.isnan(result[-1])
+        assert_array_equal(result[:-1], 1.)
+
     @pytest.mark.parametrize("weighted", [False, True])
     def test_regression(self, weighted):
         ar = np.arange(24).reshape(2, 3, 4).astype(float)

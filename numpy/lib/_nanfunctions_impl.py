@@ -1602,6 +1602,30 @@ def _nanquantile_unchecked(
                         weak_q=weak_q)
 
 
+def _nanquantile_short_rows(a, q):
+    """Interpolate a scalar quantile on batches of short float64 rows."""
+    result = np.empty(a.shape[0], dtype=a.dtype)
+    # Keep the temporary sorted copy bounded even for millions of rows.
+    batch = max(1, 32768 // a.shape[1])
+    for start in range(0, len(a), batch):
+        rows = a[start:start + batch]
+        # Sorting can reorder equal signed zeros. Keep the scalar path for
+        # those, infinities and empty slices, including their warnings.
+        if np.isinf(rows).any() or np.any((rows == 0) & np.signbit(rows)):
+            return None
+        count = rows.shape[1] - np.isnan(rows).sum(axis=1)
+        if not count.all():
+            return None
+        ordered = np.sort(rows, axis=1)
+        pos = (count - 1) * q
+        lo = pos.astype(np.intp)
+        hi = np.minimum(lo + 1, count - 1)
+        i = np.arange(len(rows))
+        result[start:start + len(rows)] = fnb._lerp(
+            ordered[i, lo], ordered[i, hi], pos - lo)
+    return result
+
+
 def _nanquantile_ureduce_func(
         a: np.ndarray,
         q: np.ndarray,
@@ -1624,6 +1648,22 @@ def _nanquantile_ureduce_func(
                                  weights=wgt, weak_q=weak_q)
     # Note that this code could try to fill in `out` right away
     elif weights is None:
+        if (type(a) is np.ndarray and a.ndim == 2 and axis in (0, 1)
+                and a.dtype == np.float64
+                and type(q) is np.ndarray and q.ndim == 0 and q.dtype == np.float64
+                and not overwrite_input and type(method) is str and method == 'linear'
+                and a.shape[axis] <= 128 and a.shape[1 - axis] >= 64):
+            rows = a if axis == 1 else a.T
+            with np.errstate(over='raise', invalid='raise', under='raise'):
+                try:
+                    result = _nanquantile_short_rows(rows, q)
+                except FloatingPointError:
+                    result = None
+            if result is not None:
+                if out is not None:
+                    out[...] = result
+                    return out
+                return result
         result = np.apply_along_axis(_nanquantile_1d, axis, a, q,
                                      overwrite_input, method, weights, weak_q)
         # apply_along_axis fills in collapsed axis with results.
