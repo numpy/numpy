@@ -151,6 +151,11 @@ with its input. "View" includes the cases where an operation returns the input
 array itself, because no data is copied either way. "View or copy" means the
 answer depends on the input or on an argument, and the note says how.
 
+The tables assume a base-class :class:`.ndarray` input and no ``out``
+argument; subclasses may behave differently. Where a note says the input
+itself is returned, this describes current behavior and should not be relied
+on unless the function's documentation guarantees it.
+
 Changing the shape
 ------------------
 
@@ -163,14 +168,16 @@ Changing the shape
      - Notes
    * - :func:`numpy.reshape`
      - View or copy
-     - A view when the elements, read in the requested order, lie at a
-       constant stride in memory; otherwise a copy. ``copy=True`` always
-       copies, and ``copy=False`` raises rather than copying.
+     - A view when only the shape and strides need to change, as for any
+       array contiguous in the requested order; otherwise a copy.
+       ``copy=True`` always copies; ``copy=False`` raises if a copy is
+       needed.
    * - :func:`numpy.ravel`
      - View or copy
-     - A view only when the array is contiguous in the requested order, so
-       stricter than ``reshape(a, -1)``. ``order='K'`` and ``order='A'``
-       accept Fortran-ordered input as well.
+     - A view only when the array is contiguous in the requested order.
+       ``order='A'`` selects Fortran order for Fortran-contiguous input
+       and C order otherwise. ``order='K'`` also returns a view if
+       permuting the axes makes the array contiguous.
    * - :meth:`numpy.ndarray.flatten`
      - Copy
      - Always, unlike :func:`numpy.ravel`.
@@ -232,8 +239,8 @@ Converting and changing dtype
      - Notes
    * - :func:`numpy.array`
      - View or copy
-     - By default it has ``copy=True``. ``copy=None`` and ``copy=False`` 
-       both return the input itself when no conversion is needed; when 
+     - By default it has ``copy=True``. ``copy=None`` and ``copy=False``
+       both return the input itself when no conversion is needed; when
        one is needed, ``copy=None`` copies and ``copy=False`` raises.
    * - :func:`numpy.asarray`, :func:`numpy.asanyarray`
      - View or copy
@@ -248,22 +255,22 @@ Converting and changing dtype
        0-d input gives a new one-element view.
    * - :func:`numpy.asfortranarray`
      - View or copy
-     - The input itself when it is already Fortran-contiguous, otherwise a copy. 
-       0-d input gives a new one-element view.
+     - The input itself when it is already Fortran-contiguous, otherwise a
+       copy. 0-d input gives a new one-element view.
    * - :func:`numpy.require`
      - View or copy
      - The input itself when it already meets every requirement, otherwise a
-       copy. ``requirements='O'`` copies any array that does not own its data, even a
-       contiguous one. 
-
+       copy. ``requirements='O'`` copies any array that does not own its
+       data, even a contiguous one.
    * - :func:`numpy.copy`, :meth:`numpy.ndarray.copy`
      - Copy
      -
    * - :meth:`numpy.ndarray.astype`
      - View or copy
-     - Copies by default, even when the dtype is unchanged. 
-       ``copy=False`` returns the input itself when nothing needs converting, 
-       and copies otherwise; unlike ``np.array(..., copy=False)`` it never raises.
+     - Copies by default, even when the dtype is unchanged. ``copy=False``
+       returns the input itself if the dtype, order, and ``subok``
+       requirements are satisfied. Unlike ``np.array(..., copy=False)``, it
+       copies rather than raising when a copy is needed.
    * - :meth:`numpy.ndarray.view`
      - View
      -
@@ -278,7 +285,7 @@ Converting and changing dtype
        :func:`numpy.conj` always copies.
 
 Real and imaginary parts
-------------------------------------
+------------------------
 
 .. list-table::
    :header-rows: 1
@@ -330,7 +337,9 @@ Rearranging elements
      - Notes
    * - :func:`numpy.flip`, :func:`numpy.fliplr`, :func:`numpy.flipud`
      - View
-     - Reversing an axis only negates a stride. 0-d input returns a scalar.
+     - Reversing an axis adjusts the strides and data pointer. For 0-d input,
+       :func:`numpy.flip` with the default axis returns the array element,
+       the other two raise ``ValueError``.
    * - :func:`numpy.rot90`
      - View
      -
