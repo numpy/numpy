@@ -8501,9 +8501,9 @@ def _convolve_or_correlate(f, a, v, mode, propagate_mask, lags=None):
     """
     Helper function for ma.correlate and ma.convolve
     """
-    # Only forward the arguments that were given and let ``f`` apply its
-    # own defaults, so that ``__array_function__`` overrides written for
-    # the ``(a, v, mode)`` signature keep working.
+    # Don't forward ``lags`` (or a ``mode`` of None) unless needed, so that
+    # ``__array_function__`` overrides written for the ``(a, v, mode)``
+    # signature keep working.
     kw = {}
     if mode is not None:
         kw["mode"] = mode
@@ -8586,6 +8586,8 @@ def correlate(a, v, mode=None, propagate_mask=True, *, lags=None):
            fill_value=999999)
 
     """
+    if mode is None and lags is None:
+        mode = 'valid'  # pass the historical default to overrides
     return _convolve_or_correlate(np.correlate, a, v, mode, propagate_mask,
                                   lags=lags)
 
@@ -8623,6 +8625,8 @@ def convolve(a, v, mode=None, propagate_mask=True, *, lags=None):
     numpy.ma.correlate : Cross-correlation of two 1-D sequences; see its
         examples for ``propagate_mask`` behaviour.
     """
+    if mode is None and lags is None:
+        mode = 'full'  # pass the historical default to overrides
     return _convolve_or_correlate(np.convolve, a, v, mode, propagate_mask,
                                   lags=lags)
 

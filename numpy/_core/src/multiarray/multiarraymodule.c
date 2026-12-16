@@ -1572,10 +1572,9 @@ clean_ap1:
  *   - It does NOT conjugate the second array for complex inputs.
  *   - When len(a1) < len(a2) it swaps the inputs without reversing the
  *     result, so for unequal lengths correlate(a1, a2) == correlate(a2, a1).
- *     For equal lengths nothing is swapped, so correlate(a2, a1) is
- *     correlate(a1, a2) reversed, as for a true correlation.  The
- *     argument-order behavior therefore depends on whether the lengths
- *     happen to differ.
+ *     For equal lengths nothing is swapped, so it behaves like
+ *     PyArray_Correlate2 apart from conjugation.  The argument-order
+ *     behavior therefore depends on whether the lengths happen to differ.
  *
  * np.convolve(a, v) uses this as correlate(a, v[::-1]): no conjugation is
  * right for convolution, and np.convolve puts the longer array first, so

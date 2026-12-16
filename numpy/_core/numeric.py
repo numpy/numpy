@@ -765,7 +765,10 @@ def correlate(a, v, mode=None, *, lags=None):
         which uses ``'full'``.
     lags : int, optional
         Lag window half-width.  An integer ``n`` requests the symmetric
-        inclusive window ``[-n, n]`` (``2*n+1`` lags total).
+        inclusive window ``[-n, n]`` (``2*n+1`` lags total).  Lag ``k`` is
+        element ``k + len(v) - 1`` of the ``'full'`` output when that index
+        is in bounds, and zero otherwise.  Unlike for `convolve`, this
+        index depends on the length of `v` rather than of the shorter input.
 
     Returns
     -------
@@ -897,7 +900,8 @@ def convolve(a, v, mode=None, *, lags=None):
     lags : int, optional
         Lag window half-width.  An integer ``n`` requests the symmetric
         inclusive window ``[-n, n]`` (``2*n+1`` lags total).  Lag ``k`` is
-        element ``k + min(M, N) - 1`` of the ``'full'`` output, so lag 0 is
+        element ``k + min(M, N) - 1`` of the ``'full'`` output when that
+        index is in bounds, and zero otherwise, so lag 0 is
         the first position where the shorter input fully overlaps the
         longer one (the first element of ``'valid'``).  Equivalently, with
         ``a`` the longer input, ``convolve(a, v, lags=n)`` equals
