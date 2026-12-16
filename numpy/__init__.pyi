@@ -109,6 +109,7 @@ from numpy._typing._char_codes import (
     _TD64Codes_timedelta,
 )
 from numpy._typing._dtype_like import _DTypeDict
+from numpy._typing._ufunc import _ToAtIndices
 
 from numpy._array_api_info import __array_namespace_info__
 
@@ -16236,7 +16237,7 @@ class ufunc:
 
     # Similarly `at` won't be defined for ufuncs that return multiple
     # outputs, so we can't type it very precisely.
-    def at(self, a: ndarray, indices: _ArrayLikeInt_co, b: ArrayLike | None = None, /) -> None: ...
+    def at(self, a: ndarray, indices: _ToAtIndices, b: ArrayLike | None = None, /) -> None: ...
 
     #
     def resolve_dtypes(

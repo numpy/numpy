@@ -436,6 +436,8 @@ assert_type(np.sin(_i16_2d, dtype="f4"), np.ndarray[tuple[int, int]])
 
 assert_type(np.sin(_py_i_2d, out=_c64_2d), npt.Array2D[np.complex64])
 
+assert_type(np.sin.at(_f32_1d, ...), None)
+
 # _ufunc_11_ifco
 # (conj[ugate], reciprocal, square)
 
@@ -4375,6 +4377,7 @@ assert_type(np.add.outer(_i16_1d, _i16_1d), npt.Array2D[np.int16])
 assert_type(np.add.at(_bool_1d, 1, _py_b_1d), None)
 assert_type(np.add.at(_i16_1d, 1, _py_i_1d), None)
 assert_type(np.add.at(_f32_1d, 1, _py_f_1d), None)
+assert_type(np.add.at(_f32_2d, (..., 0), _py_f_1d), None)
 assert_type(np.add.at(_c64_1d, 1, _py_c_1d), None)
 assert_type(np.add.at(_td_ns_1d, 1, _py_i_1d), None)
 assert_type(np.add.at(_dt_ns_1d, 1, _py_i_1d), None)
