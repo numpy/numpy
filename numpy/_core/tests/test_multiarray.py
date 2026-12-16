@@ -3801,7 +3801,7 @@ class TestMethods:
         v = a[0, 1]
         expected = np.array([np.searchsorted(a[i], v) for i in range(2)])
         assert_equal(np.searchsorted(a, v), expected)
-        # 1-D keeps working, and so does a sorter
+        # 1-D works too, and so does a sorter
         assert_equal(np.searchsorted(a[0], v), 1)
         s = np.argsort(a, axis=-1)
         assert_equal(np.searchsorted(a, v, sorter=s), expected)
@@ -3842,7 +3842,7 @@ class TestMethods:
         with pytest.raises(TypeError):
             _searchsorted_left(a, v)
 
-        # one descriptor shared by both operands still has to be made native,
+        # one descriptor shared by both operands has to be made native too,
         # the kernels compare the stored bytes
         a = np.arange(10.).astype('>f8')
         v = a[:1].copy().view(a.dtype)
@@ -3892,7 +3892,7 @@ class TestMethods:
                 np.searchsorted(a, v, **kwargs)
         with pytest.raises(ValueError, match=msg):
             np.searchsorted(np.zeros((2, 3), dtype=np.int64), v)
-        # one dimension keeps working
+        # one dimension works
         assert_equal(np.searchsorted(a[0], v), 2)
         assert_equal(np.searchsorted(a[1], v, sorter=np.argsort(a[1])), 1)
         assert_equal(np.searchsorted(np.arange(6), v), 4)

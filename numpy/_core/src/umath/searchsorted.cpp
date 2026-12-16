@@ -24,7 +24,6 @@
 #include "gil_utils.h"
 #include "stringdtype/dtype.h"
 
-
 #include "searchsorted.h"
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
@@ -161,8 +160,10 @@ searchsorted_loop(PyArrayMethod_Context *context, char *const data[],
         bs(a_o, v_o, out_o, n, m, a_str, v_str, out_str,
            (PyArrayObject *)&arr_v, (PyArrayObject *)&arr_a,
            searchsorted_compare_func<cmp>());
-        /* A comparison holding the GIL may have raised; do not keep
-         * searching on top of a pending error. */
+        /*
+         * A comparison holding the GIL may have raised; do not keep
+         * searching on top of a pending error.
+         */
         if (needs_api && PyErr_Occurred()) {
             ret = -1;
             break;
@@ -220,14 +221,18 @@ searchsorted_sorter_loop(PyArrayMethod_Context *context, char *const data[],
         if (bs(a_o, v_o, sort_o, out_o, n, m, a_str, v_str, sort_str, out_str,
                (PyArrayObject *)&arr_v, (PyArrayObject *)&arr_a,
                searchsorted_compare_func<cmp>()) < 0) {
-            /* The kernel reports an out of bounds sorter entry but does not
-             * set an error itself. */
+            /*
+             * The kernel reports an out of bounds sorter entry but does not
+             * set an error itself.
+             */
             npy_gil_error(PyExc_ValueError, "Sorter index out of range.");
             ret = -1;
             break;
         }
-        /* A comparison holding the GIL may have raised; do not keep
-         * searching on top of a pending error. */
+        /*
+         * A comparison holding the GIL may have raised; do not keep
+         * searching on top of a pending error.
+         */
         if (needs_api && PyErr_Occurred()) {
             ret = -1;
             break;
@@ -337,7 +342,7 @@ add_searchsorted_loop(PyObject *ufunc, PyArray_DTypeMeta *dt, int with_sorter,
     spec.nin = with_sorter ? 3 : 2;
     spec.nout = 1;
     spec.casting = NPY_NO_CASTING;
-    /* Discarded by the gufunc machinery, see searchsorted_restore_floatstatus */
+    /* Dropped by the gufunc machinery, see searchsorted_restore_floatstatus */
     spec.flags = NPY_METH_NO_FLOATINGPOINT_ERRORS;
     /*
      * Only the legacy comparisons that reach Python need the GIL: object
