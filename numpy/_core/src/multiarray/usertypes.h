@@ -3,7 +3,21 @@
 
 #include "array_method.h"
 
-extern NPY_NO_EXPORT _PyArray_LegacyDescr **userdescrs;
+#define NPY_MAX_USERTYPES (NPY_VSTRING - NPY_USERDEF)
+
+extern NPY_NO_EXPORT _PyArray_LegacyDescr *userdescrs[NPY_MAX_USERTYPES];
+
+NPY_NO_EXPORT int
+npy_num_usertypes(void);
+
+NPY_NO_EXPORT void
+npy_lock_usertypes(void);
+
+NPY_NO_EXPORT void
+npy_unlock_usertypes(void);
+
+NPY_NO_EXPORT void
+npy_publish_usertype(_PyArray_LegacyDescr *descr);
 
 NPY_NO_EXPORT _PyArray_LegacyDescr *
 _PyArray_LegacyDescrNewFromPrototype(
