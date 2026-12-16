@@ -10,6 +10,7 @@
   "ENH": "01 - Enhancement",
   "MAINT": "03 - Maintenance",
   "MNT": "03 - Maintenance",
+  "PERF": "42 - Performance",
   "NEP": "component: NEP",
   "REL": "14 - Release",
   "REV": "34 - Reversion",
