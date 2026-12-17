@@ -425,7 +425,7 @@ pyrational_new(PyTypeObject* type, PyObject* args, PyObject* kwds) {
             if (scan_rational(&s,&r)) {
                 const char* p;
                 for (p = s; *p; p++) {
-                    if (!Py_ISSPACE(*p)) {
+                    if (!isspace(*p)) {
                         goto bad;
                     }
                 }

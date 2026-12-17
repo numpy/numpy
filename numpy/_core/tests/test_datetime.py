@@ -2150,6 +2150,15 @@ class TestDateTime:
             assert_raises(ValueError, np.array, ['1980-02-03 01:01:00-25:00'],
                                                             np.dtype('M8[us]'))
 
+    def test_string_parser_non_ascii(self):
+        # These parsers see the raw UTF-8 bytes of the input, so a non-ASCII
+        # character reaches the character classification helpers with the
+        # high bit set.  Such input is simply invalid.
+        for s in ['\xe9020-01-01', '2020-\xe91-01', '2020-01-01T\xff:00']:
+            assert_raises(ValueError, np.datetime64, s)
+        assert_raises(ValueError, np.timedelta64, '\xe9a')
+        assert_raises(ValueError, np.busdaycalendar, weekmask='\xe9on Tue')
+
     def test_creation_overflow(self):
         date = '1980-03-23 20:00:00'
         timesteps = np.array([date], dtype='datetime64[s]')[0].astype(np.int64)
