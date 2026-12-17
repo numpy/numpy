@@ -1008,6 +1008,8 @@ type _ArrayAPIVersion = L["2021.12", "2022.12", "2023.12", "2024.12", "2025.12"]
 
 type _CastingKind = L["no", "equiv", "safe", "same_kind", "same_value", "unsafe"]
 
+type _UFuncMethod = L["__call__", "reduce", "reduceat", "accumulate", "outer", "at"]
+
 type _OrderKACF = L["K", "A", "C", "F"] | None
 type _OrderACF = L["A", "C", "F"] | None
 type _OrderCF = L["C", "F"] | None
@@ -1088,10 +1090,19 @@ class _SupportsGT(Protocol):
 class _SupportsGE(Protocol):
     def __ge__(self, other: Any, /) -> Any: ...
 
-# `__array_ufunc__` takes precedence over `__array__`, and `method: str` ensures `ndarray` isn't assignable
+# `__array_ufunc__` takes precedence over `__array__`, and the optional `out` ensures `ndarray` isn't assignable
 @type_check_only
 class _CanArrayUFuncR[T](Protocol):
-    def __array_ufunc__(self, ufunc: ufunc, method: str, x1: T, x2: Self, /) -> Any: ...
+    def __array_ufunc__(
+        self,
+        ufunc: ufunc,
+        method: L["__call__"],
+        x1: T,
+        x2: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> Any: ...
 
 @type_check_only
 class _CanArrayUFuncRAdd[T, R](_CanArrayUFuncR[T], Protocol):
@@ -2408,12 +2419,26 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
     @overload
     def __array__[DTypeT: _dtype](self, dtype: DTypeT, /, *, copy: py_bool | None = None) -> ndarray[_ShapeT_co, DTypeT]: ...
 
+    @overload  # out=<given>
     def __array_ufunc__(
         self,
         ufunc: ufunc,
-        method: L["__call__", "reduce", "reduceat", "accumulate", "outer", "at"],
+        method: _UFuncMethod | Any,
         /,
         *inputs: Any,
+        out: Any,
+        **kwargs: Any,
+    ) -> Any: ...
+    @overload  # out=<omitted>
+    def __array_ufunc__(
+        self,
+        ufunc: ufunc,
+        method: _UFuncMethod | Any,
+        /,
+        *inputs: Any,
+        # This `Never` makes `out` optional and also prevents `ndarray` from being
+        # assignable to our `__array_ufunc__` protocols (see e.g. `_core/umath.pyi`).
+        out: Never = ...,
         **kwargs: Any,
     ) -> Any: ...
 
