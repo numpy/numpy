@@ -607,7 +607,9 @@ def test_self_casts(dtype, dtype2, strings):
         arr.astype(dtype2, casting="safe")
     elif dtype2._has_na:
         assert newarr[-1] == ""
-        arr.astype(dtype2, casting="no")
+        arr.astype(dtype2, casting="safe")
+        with pytest.raises(TypeError, match="rule 'no'"):
+            arr.astype(dtype2, casting="no")
     else:
         arr.astype(dtype2, casting="safe")
 

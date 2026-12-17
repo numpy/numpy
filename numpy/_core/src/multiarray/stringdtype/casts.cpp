@@ -168,7 +168,7 @@ string_to_string_resolve_descriptors(PyObject *NPY_UNUSED(self),
             return (NPY_CASTING)-1;
         }
         /* Ordinary strings have the same representation in every StringDType. */
-        if (src->na_object != NULL && !same_na) {
+        if (!same_na) {
             casting = dst->na_object == NULL ? NPY_UNSAFE_CASTING : NPY_SAFE_CASTING;
         }
         Py_INCREF(given_descrs[1]);

@@ -1,8 +1,8 @@
 Stricter casting rules for ``StringDType``
 ------------------------------------------
 
-* Casts between ``StringDType`` instances with different missing value
-  sentinels now require ``casting="safe"`` or a less restrictive rule::
+* Adding or changing a missing value sentinel in ``StringDType`` now
+  requires ``casting="safe"`` or a less restrictive rule::
 
       >>> from numpy.dtypes import StringDType
       >>> a = np.array(["a", np.nan], dtype=StringDType(na_object=np.nan))

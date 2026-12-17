@@ -192,10 +192,10 @@ into ordinary strings:
   array(['hello', 'nan'], dtype=StringDType())
 
 The casting rule depends on the dtypes, even if the array contains no
-missing values. Adding a sentinel is allowed with ``casting="no"``.
+missing values.
 
 .. versionchanged:: 2.7
-   Changing one sentinel to another now requires ``"safe"`` casting or
+   Adding or changing a sentinel now requires ``"safe"`` casting or
    a less restrictive rule. String ufuncs also apply these rules when
    writing to ``out``.
 
