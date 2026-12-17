@@ -1,8 +1,0 @@
-N-D FFTs raise ``ValueError`` when there are no axes to transform
------------------------------------------------------------------
-`numpy.fft.fftn`, `numpy.fft.ifftn`, `numpy.fft.rfftn`, `numpy.fft.irfftn`
-and their 2-D counterparts now raise a ``ValueError`` when there is no axis
-to transform, i.e., for ``axes=()`` and, for the N-D functions, for an empty
-``s`` without ``axes`` or a 0-d input. Previously, all but `numpy.fft.irfftn`
-and `numpy.fft.irfft2` returned the input unchanged, ignoring ``out``, while
-those two raised an ``IndexError``.
