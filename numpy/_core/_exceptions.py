@@ -104,8 +104,8 @@ def _names(inputs):
 
 class _NoLoopMessage:
     """
-    The message of a `_UFuncCallError`, built from the arguments that C
-    passes to `_UFuncCallError._set_call_args`: the dtype of each input
+    The message of a `_UFuncNoLoopError`, built from the arguments that C
+    passes to `_UFuncNoLoopError._set_call_args`: the dtype of each input
     array, the type of each Python scalar input, and some call arguments.
     The values of the inputs are not available.
 
@@ -310,13 +310,17 @@ class _NoLoopMessage:
 
 
 @_display_as_base
-class _UFuncCallError(UFuncTypeError):
+class _UFuncNoLoopError(UFuncTypeError):
     """
-    Base class for the errors of a ufunc call with no matching loop.  C
+    Raised when a ufunc has no loop for the given dtypes.  C
     passes the arguments of `_NoLoopMessage` to `_set_call_args`, and
     `__str__` formats the message from them.
     """
     _call_args = None
+
+    def __init__(self, ufunc, dtypes):
+        super().__init__(ufunc)
+        self.dtypes = tuple(dtypes)
 
     def _set_call_args(self, *args):
         self._call_args = args
@@ -326,33 +330,10 @@ class _UFuncCallError(UFuncTypeError):
         if args is None:
             # Raised outside a ufunc call, e.g. by a type resolver called
             # through the C API.  List the dtypes without a hint.
-            dtypes = getattr(self, "dtypes", ())[:self.ufunc.nin]
+            dtypes = self.dtypes[:self.ufunc.nin]
             args = ("__call__", None, None, None, True,
                     *map(_default_instance, dtypes))
         return _NoLoopMessage(self.ufunc, *args).message()
-
-
-@_display_as_base
-class _UFuncNoLoopError(_UFuncCallError):
-    """ Thrown when a ufunc loop cannot be found """
-    def __init__(self, ufunc, dtypes):
-        super().__init__(ufunc)
-        self.dtypes = tuple(dtypes)
-
-
-@_display_as_base
-class _UFuncLegacyNoLoopError(_UFuncCallError):
-    """
-    Thrown when the legacy type resolver finds no loop that the inputs can
-    be cast to.
-
-    The class is not a `_UFuncNoLoopError`, because NumPy catches that error
-    to fall back to other behavior, e.g. ``==`` returns all False.  The
-    handlers do not check which call raised the error, so they would also
-    catch this one raised inside a loop, e.g. by ``__eq__`` of an element of
-    an object array.  Merging the classes requires the handlers to check
-    that the error comes from their own ufunc call.
-    """
 
 
 @_display_as_base

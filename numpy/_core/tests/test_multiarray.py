@@ -5770,6 +5770,33 @@ class TestFancyIndexing:
 
 
 class TestStringCompare:
+    @pytest.mark.parametrize("op, ufunc, expected", [
+        (operator.eq, np.equal, False),
+        (operator.ne, np.not_equal, True),
+    ])
+    def test_legacy_dtype_no_loop(self, op, ufunc, expected):
+        # Legacy user dtypes get the same comparison fallback as builtins.
+        a = np.array([1, 2], dtype=rational)
+        b = np.array(["1"])
+        assert_array_equal(op(a, b), [expected, expected])
+        with pytest.raises(_UFuncNoLoopError) as exc:
+            ufunc(a, b)
+        assert exc.value.ufunc is ufunc
+        assert exc.value.dtypes == (a.dtype, b.dtype, None)
+
+    @pytest.mark.parametrize("op", [operator.eq, operator.ne])
+    def test_no_loop_inside_comparison(self, op):
+        class Obj:
+            def __eq__(self, other):
+                return np.sqrt("a")
+
+            __ne__ = __eq__
+
+        a = np.array([Obj()])
+        with pytest.raises(_UFuncNoLoopError) as exc:
+            op(a, a)
+        assert exc.value.ufunc is np.sqrt
+
     def test_string(self):
         g1 = np.array(["This", "is", "example"])
         g2 = np.array(["This", "was", "example"])

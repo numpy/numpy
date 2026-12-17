@@ -2341,9 +2341,7 @@ set_call_args_on_no_loop_error(
         const char *method, PyObject *dtype, PyObject *signature,
         PyArrayObject *const *out, int nout, npy_bool has_other_args)
 {
-    npy_static_pydata_struct *pydata = &_npy_module_state->static_pydata;
-    if (!PyErr_ExceptionMatches(pydata->_UFuncNoLoopError)
-            && !PyErr_ExceptionMatches(pydata->_UFuncLegacyNoLoopError)) {
+    if (!PyErr_ExceptionMatches(_npy_module_state->static_pydata._UFuncNoLoopError)) {
         return;
     }
 

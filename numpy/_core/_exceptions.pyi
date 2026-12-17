@@ -10,14 +10,10 @@ class UFuncTypeError(TypeError):
     ufunc: Final[np.ufunc]
     def __init__(self, /, ufunc: np.ufunc) -> None: ...
 
-class _UFuncCallError(UFuncTypeError):
+class _UFuncNoLoopError(UFuncTypeError):
     _call_args: tuple[object, ...] | None
-
-class _UFuncNoLoopError(_UFuncCallError):
     dtypes: tuple[np.dtype, ...]
     def __init__(self, /, ufunc: np.ufunc, dtypes: Iterable[np.dtype]) -> None: ...
-
-class _UFuncLegacyNoLoopError(_UFuncCallError): ...
 
 class _UFuncNoReductionLoopError(_UFuncNoLoopError):
     method: Final[str]

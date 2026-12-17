@@ -17,3 +17,8 @@ Code that matches the message text may need an update. The old messages
 contained ``did not contain a loop with signature matching types``,
 ``not supported for the input types`` or ``cannot use operands with types``.
 The new messages all contain ``did not contain a loop``.
+
+When no comparison loop exists, ``==`` and ``!=`` now return elementwise
+``False`` and ``True``, respectively, for legacy user dtypes just as they do
+for built-in dtypes. Calling `numpy.equal` or `numpy.not_equal` directly
+still raises ``TypeError`` in these cases.

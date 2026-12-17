@@ -136,7 +136,6 @@ extern "C" {
     F(_ArrayMemoryError)                                                        \
     F(_UFuncBinaryResolutionError)                                              \
     F(_UFuncInputCastingError)                                                  \
-    F(_UFuncLegacyNoLoopError)                                                  \
     F(_UFuncNoLoopError)                                                        \
     F(_UFuncNoReductionLoopError)                                               \
     F(_UFuncOutputCastingError)                                                 \
