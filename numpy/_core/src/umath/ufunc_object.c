@@ -3753,10 +3753,32 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
     printf("\n");
 #endif
 
+    /* The iterator ignores extra `out` dimensions, they must have length one */
+    for (int i = 0; i < nout; i++) {
+        if (out[i] == NULL) {
+            continue;
+        }
+        int out_ndim = PyArray_NDIM(out[i]);
+        while (out_ndim > ndim && PyArray_DIM(out[i], out_ndim - 1) == 1) {
+            out_ndim--;
+        }
+        if (out_ndim != ndim) {
+            PyErr_Format(PyExc_ValueError,
+                    "output parameter for reduction operation %s has the wrong "
+                    "number of dimensions: Found %d but expected %d "
+                    "(extra trailing dimensions must have length one)",
+                    ufunc_name, PyArray_NDIM(out[i]), ndim);
+            goto fail;
+        }
+    }
+
+    /* The result shape, so that the iterator does not broadcast to `out` */
+    npy_intp itershape[NPY_MAXDIMS];
     /* Set up the op_axes for the outer loop */
     for (idim = 0; idim < ndim; ++idim) {
         /* Use the i-th iteration dimension to match up ind */
         if (idim == axis) {
+            itershape[idim] = ind_size;
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = axis;    /* out_i */
             }
@@ -3764,6 +3786,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
             op_axes_arrays[nout + 1][idim] = 0;    /* ind */
         }
         else {
+            itershape[idim] = PyArray_DIM(arr, idim);
             for (int i = 0; i < nout; i++) {
                 op_axes_arrays[i][idim] = idim;    /* out_i */
             }
@@ -3827,7 +3850,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
         iter = NpyIter_AdvancedNew(nout + 2, op, iter_flags,
                                    NPY_KEEPORDER, NPY_UNSAFE_CASTING,
                                    op_flags, op_dtypes,
-                                   ndim, op_axes, NULL, 0);
+                                   ndim, op_axes, itershape, 0);
         if (iter == NULL) {
             goto fail;
         }
@@ -6257,7 +6280,8 @@ prepare_input_arguments_for_outer(
     PyObject *tmp1 = ufunc_input[0];
     PyObject *tmp2 = ufunc_input[1];
 
-    int is_matrix = PyObject_IsInstance(tmp1, state->runtime_imports.numpy_matrix);
+    int is_matrix = PyObject_IsInstance(
+            tmp1, NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.numpy_matrix));
     if (is_matrix == -1) {
         return -1;
     }
@@ -6267,7 +6291,8 @@ prepare_input_arguments_for_outer(
         return -1;
     }
 
-    is_matrix = PyObject_IsInstance(tmp2, state->runtime_imports.numpy_matrix);
+    is_matrix = PyObject_IsInstance(
+            tmp2, NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.numpy_matrix));
     if (is_matrix == -1) {
         return -1;
     }
@@ -7483,7 +7508,7 @@ ufunc_get_doc(PyUFuncObject *ufunc, void *NPY_UNUSED(ignored))
      * of it the doc string shouldn't need the calling convention
      */
     doc = PyObject_CallFunctionObjArgs(
-            state->runtime_imports._ufunc_doc_signature_formatter,
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._ufunc_doc_signature_formatter),
             (PyObject *)ufunc, NULL);
     if (doc == NULL) {
         return NULL;
