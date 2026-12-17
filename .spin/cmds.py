@@ -319,14 +319,40 @@ def _commit_to_sha(commit):
     return p.stdout.decode('ascii').strip()
 
 
+def _is_head(commit):
+    # `^{commit}` also resolves annotated tags, whose id is that of the tag
+    # rather than of the commit they point to.
+    p = spin.util.run(['git', 'rev-parse', '--verify', f'{commit}^{{commit}}'],
+                      output=False, echo=False, sys_exit=False)
+
+    # `commit` may be accepted by `git rev-parse` without naming a commit
+    # (a tree, a blob, a file).  It is then given to ASV as it always was,
+    # and there is nothing to compare `HEAD` with.
+    if p.returncode != 0:
+        return False
+
+    return p.stdout.decode('ascii').strip() == _commit_to_sha('HEAD')
+
+
 def _dirty_git_working_dir():
-    # Changes to the working directory
-    p0 = spin.util.run(['git', 'diff-files', '--quiet'])
+    # Unlike `git diff-files`, `git status` compares the contents of files
+    # whose timestamp changed, so it does not report them as modified.
+    # Untracked files are ignored, and the exit status is 0 whether or not
+    # there are changes: the listing shows them.  stderr is captured apart
+    # from the listing, which `spin.util.run` merges it into otherwise:
+    # git writes to stderr even on success, e.g. trace output.
+    p = spin.util.run(['git', 'status', '--porcelain', '--untracked-files=no'],
+                      output=False, echo=False, sys_exit=False,
+                      stderr=subprocess.PIPE)
 
-    # Staged changes
-    p1 = spin.util.run(['git', 'diff-index', '--quiet', '--cached', 'HEAD'])
+    if p.returncode != 0:
+        # A failing `git` is not mistaken for uncommitted changes.
+        raise click.ClickException(
+            'Could not check for uncommitted changes:\n'
+            f'{p.stderr.decode("utf-8", errors="replace").strip()}'
+        )
 
-    return (p0.returncode != 0 or p1.returncode != 0)
+    return bool(p.stdout.strip())
 
 
 def _run_asv(cmd):
@@ -495,7 +521,9 @@ def bench(ctx, tests, compare, verbose, quick, factor, cpu_affinity,
         # Ensure that we don't have uncommitted changes
         commit_a, commit_b = [_commit_to_sha(c) for c in commits]
 
-        if commit_b == 'HEAD' and _dirty_git_working_dir():
+        # Uncommitted changes differ from what is benchmarked only if the
+        # second commit is the one checked out, however it was named.
+        if _is_head(commit_b) and _dirty_git_working_dir():
             click.secho(
                 "WARNING: you have uncommitted changes --- "
                 "these will NOT be benchmarked!",
