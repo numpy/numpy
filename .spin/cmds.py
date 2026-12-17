@@ -308,7 +308,8 @@ def _set_mem_rlimit(max_mem=None):
 
 
 def _commit_to_sha(commit):
-    p = spin.util.run(['git', 'rev-parse', commit], output=False, echo=False)
+    p = spin.util.run(['git', 'rev-parse', '--verify', f'{commit}^{{commit}}'],
+                      output=False, echo=False, sys_exit=False)
     if p.returncode != 0:
         raise (
             click.ClickException(
@@ -317,21 +318,6 @@ def _commit_to_sha(commit):
         )
 
     return p.stdout.decode('ascii').strip()
-
-
-def _is_head(commit):
-    # `^{commit}` also resolves annotated tags, whose id is that of the tag
-    # rather than of the commit they point to.
-    p = spin.util.run(['git', 'rev-parse', '--verify', f'{commit}^{{commit}}'],
-                      output=False, echo=False, sys_exit=False)
-
-    # `commit` may be accepted by `git rev-parse` without naming a commit
-    # (a tree, a blob, a file).  It is then given to ASV as it always was,
-    # and there is nothing to compare `HEAD` with.
-    if p.returncode != 0:
-        return False
-
-    return p.stdout.decode('ascii').strip() == _commit_to_sha('HEAD')
 
 
 def _dirty_git_working_dir():
@@ -523,7 +509,7 @@ def bench(ctx, tests, compare, verbose, quick, factor, cpu_affinity,
 
         # Uncommitted changes differ from what is benchmarked only if the
         # second commit is the one checked out, however it was named.
-        if _is_head(commit_b) and _dirty_git_working_dir():
+        if commit_b == _commit_to_sha('HEAD') and _dirty_git_working_dir():
             click.secho(
                 "WARNING: you have uncommitted changes --- "
                 "these will NOT be benchmarked!",
