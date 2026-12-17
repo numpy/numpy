@@ -1898,6 +1898,27 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
             tmp_arr = (PyArrayObject *)op;
         }
 
+        /*
+         * The mask is counted up front and then read again while self is
+         * written, and the values are read while self is written. Copy
+         * either one if it may share memory with self.
+         */
+        if (solve_may_share_memory(self, tmp_arr, 1) != 0) {
+            Py_SETREF(tmp_arr,
+                      (PyArrayObject *)PyArray_NewCopy(tmp_arr, NPY_ANYORDER));
+            if (tmp_arr == NULL) {
+                goto fail;
+            }
+        }
+        if (solve_may_share_memory(
+                    self, (PyArrayObject *)indices[0].object, 1) != 0) {
+            Py_SETREF(indices[0].object,
+                      PyArray_Copy((PyArrayObject *)indices[0].object));
+            if (indices[0].object == NULL) {
+                goto fail;
+            }
+        }
+
         if (array_assign_boolean_subscript(self,
                                            (PyArrayObject *)indices[0].object,
                                            tmp_arr, NPY_CORDER) < 0) {
