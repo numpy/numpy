@@ -57,5 +57,8 @@ class _ExpiredAttributesType(TypedDict):
     format_parser: str
     alltrue: str
     sometrue: str
+    product: str
+    cumproduct: str
+    msort: str
 
 __expired_attributes__: Final[_ExpiredAttributesType] = ...
