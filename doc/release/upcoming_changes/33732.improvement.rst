@@ -1,0 +1,7 @@
+Boolean mask assignment handles overlapping masks and values
+------------------------------------------------------------
+Assigning through a single Boolean mask now gives correct results when the
+mask or the assigned values share memory with the destination array. For
+example, with ``a = np.array([True, True, False, False])``,
+``a[1:][a[:-1]] = [True, True]`` now results in
+``[True, True, True, False]``, as it does when the mask is copied first.
