@@ -51,6 +51,7 @@ from numpy._typing import (
     _SupportsArray,
 )
 from numpy._typing._array_like import _DualArrayLike
+from numpy._typing._ufunc import _ToAtIndices
 
 from .multiarray import frompyfunc
 
@@ -305,47 +306,145 @@ class _JustFloat(Protocol):
 
 @type_check_only
 class _CanUfuncCall1[OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["__call__"], x: Self, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["__call__"],
+        x: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncAt1[IxT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["at"], a: Self, indices: IxT, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["at"],
+        a: Self,
+        indices: IxT,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncCall2L[OtherT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["__call__"], lhs: Self, rhs: OtherT, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["__call__"],
+        lhs: Self,
+        rhs: OtherT,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncCall2R[OtherT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["__call__"], lhs: OtherT, rhs: Self, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["__call__"],
+        lhs: OtherT,
+        rhs: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncOuterL[OtherT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["outer"], lhs: Self, rhs: OtherT, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["outer"],
+        lhs: Self,
+        rhs: OtherT,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncOuterR[OtherT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["outer"], lhs: OtherT, rhs: Self, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["outer"],
+        lhs: OtherT,
+        rhs: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncAt2L[OtherT, IxT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["at"], a: Self, indices: IxT, b: OtherT, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["at"],
+        a: Self,
+        indices: IxT,
+        b: OtherT,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncAt2R[OtherT, IxT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["at"], a: OtherT, indices: IxT, b: Self, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["at"],
+        a: OtherT,
+        indices: IxT,
+        b: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncAccumulate[OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["accumulate"], a: Self, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["accumulate"],
+        a: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncReduce[OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["reduce"], a: Self, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["reduce"],
+        a: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 @type_check_only
 class _CanUfuncReduceAt[IxT, OutT](Protocol):
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["reduceat"], a: Self, indices: IxT, /) -> OutT: ...
+    def __array_ufunc__(
+        self,
+        ufunc: np.ufunc,
+        method: Literal["reduceat"],
+        a: Self,
+        indices: IxT,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> OutT: ...
 
 ###
 # ufunc specializations
@@ -547,6 +646,16 @@ class _ufunc_22(np.ufunc):  # type: ignore[misc]
 @type_check_only
 class _ufunc_11_m_b(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -617,6 +726,18 @@ class _ufunc_11_m_b(_ufunc_11):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+
+    #
+    @override
+    @overload
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at(self, a: npt.NDArray[_time], indices: _ToAtIndices, /) -> None: ...
+
+# efdg => ?
+@type_check_only
+class _ufunc_11_f_b(_ufunc_11):  # type: ignore[misc]
+    @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
         self,
@@ -627,18 +748,6 @@ class _ufunc_11_m_b(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-
-    #
-    @override
-    @overload
-    def at(self, a: npt.NDArray[_time], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
-
-# efdg => ?
-@type_check_only
-class _ufunc_11_f_b(_ufunc_11):  # type: ignore[misc]
-    @override
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -709,6 +818,18 @@ class _ufunc_11_f_b(_ufunc_11):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+
+    #
+    @override
+    @overload
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at(self, a: npt.NDArray[np.floating], indices: _ToAtIndices, /) -> None: ...
+
+# ?bBhHiIlLqQefdgFDGmM => ?, and T => ? if `T` in domain
+@type_check_only
+class _ufunc_11_bifgcm_b(_ufunc_11[None], Generic[_T_contra]):  # type: ignore[misc]
+    @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
         self,
@@ -719,22 +840,20 @@ class _ufunc_11_f_b(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-
-    #
-    @override
-    @overload
-    def at(self, a: npt.NDArray[np.floating], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
-
-# ?bBhHiIlLqQefdgFDGmM => ?
-@type_check_only
-class _ufunc_11_bifgcm_b(_ufunc_11):  # type: ignore[misc]
-    @override
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
         x: _Array[ShapeT, _to_number | _time],
+        /,
+        *,
+        out: EllipsisType | None = None,
+        dtype: _DTypeLikeBool | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> _Array[ShapeT, np.bool]: ...
+    @overload  # Nd ~T, known shape  (if `T` in domain)
+    def __call__[ShapeT: _Shape](
+        self: _ufunc_11_bifgcm_b[str],
+        x: np.ndarray[ShapeT, np.dtypes.StringDType[Any]],
         /,
         *,
         out: EllipsisType | None = None,
@@ -801,6 +920,30 @@ class _ufunc_11_bifgcm_b(_ufunc_11):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+    @overload  # ~T, out=<given>  (if `T` in domain)
+    def __call__[OutT: np.ndarray](
+        self: _ufunc_11_bifgcm_b[str],
+        x: np.ndarray[Any, np.dtypes.StringDType[Any]],
+        /,
+        out: OutT,
+        *,
+        dtype: _DTypeLikeBool | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
+
+    #
+    @override
+    @overload
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at(self, a: npt.NDArray[_to_number], indices: _ToAtIndices, /) -> None: ...
+    @overload
+    def at(self: _ufunc_11_bifgcm_b[str], a: np.ndarray[Any, np.dtypes.StringDType[Any]], indices: _ToAtIndices, /) -> None: ...
+
+# ?bBhHiIlLqQefdgFDGO => ?O, where ?bBhHiIlLqQefdgFDG => ? and O => O (builtins.bool)
+@type_check_only
+class _ufunc_11_bifgco_bo(_ufunc_11):  # type: ignore[misc]
+    @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
         self,
@@ -811,18 +954,6 @@ class _ufunc_11_bifgcm_b(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-
-    #
-    @override
-    @overload
-    def at(self, a: npt.NDArray[_to_number], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
-
-# ?bBhHiIlLqQefdgFDGO => ?O, where ?bBhHiIlLqQefdgFDG => ? and O => O (builtins.bool)
-@type_check_only
-class _ufunc_11_bifgco_bo(_ufunc_11):  # type: ignore[misc]
-    @override
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -903,6 +1034,18 @@ class _ufunc_11_bifgco_bo(_ufunc_11):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+
+    #
+    @override
+    @overload
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ToAtIndices, /) -> None: ...
+
+# bBhHiIlLqQO => BO, where bBhHiIlLqQ => B and O => O
+@type_check_only
+class _ufunc_11_io(_ufunc_11):  # type: ignore[misc]
+    @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
         self,
@@ -913,18 +1056,6 @@ class _ufunc_11_bifgco_bo(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-
-    #
-    @override
-    @overload
-    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
-
-# bBhHiIlLqQO => BO, where bBhHiIlLqQ => B and O => O
-@type_check_only
-class _ufunc_11_io(_ufunc_11):  # type: ignore[misc]
-    @override
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -1005,28 +1136,28 @@ class _ufunc_11_io(_ufunc_11):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # x.__array_ufunc__(...) -> OutT
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
 
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_integer], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[_to_integer], indices: _ToAtIndices, /) -> None: ...
 
 # efdg => efdg
 @type_check_only
 class _ufunc_11_f(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: np.floating | npt.NDArray[np.floating]](
         self,
@@ -1177,16 +1308,6 @@ class _ufunc_11_f(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: np.floating](
         self,
@@ -1211,14 +1332,24 @@ class _ufunc_11_f(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.bool | np.number], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[np.bool | np.number], indices: _ToAtIndices, /) -> None: ...
 
 # efdgO => efdgO
 @type_check_only
 class _ufunc_11_fo(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: np.floating | npt.NDArray[np.floating | np.object_]](
         self,
@@ -1369,16 +1500,6 @@ class _ufunc_11_fo(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: np.floating | np.object_](
         self,
@@ -1403,14 +1524,24 @@ class _ufunc_11_fo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.floating | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[np.floating | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # efdgFDGO => efdgFDGO
 @type_check_only
 class _ufunc_11_fco(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: np.inexact | npt.NDArray[np.inexact | np.object_]](
         self,
@@ -1591,16 +1722,6 @@ class _ufunc_11_fco(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: np.inexact | np.object_](
         self,
@@ -1625,14 +1746,24 @@ class _ufunc_11_fco(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.inexact | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[np.inexact | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # bBhHiIlLqQefdgFDGO => bBhHiIlLqQefdgFDGO
 @type_check_only
 class _ufunc_11_ifco(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: np.number | npt.NDArray[np.number | np.object_]](
         self,
@@ -1833,16 +1964,6 @@ class _ufunc_11_ifco(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # x.__array_ufunc__(...) -> OutT
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: np.number | np.object_](
         self,
@@ -1867,14 +1988,24 @@ class _ufunc_11_ifco(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # bBhHiIlLqQefdgmFDGO => bBhHiIlLqQefdgFDGO, where m => d
 @type_check_only
 class _ufunc_11_ifcmo_ifco(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: np.number | npt.NDArray[np.number | np.object_]](
         self,
@@ -2055,16 +2186,6 @@ class _ufunc_11_ifcmo_ifco(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # x.__array_ufunc__(...) -> OutT
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: np.number | np.object_](
         self,
@@ -2089,14 +2210,24 @@ class _ufunc_11_ifcmo_ifco(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[np.number | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # [?]bBhHiIlLqQefdgmFDGO => [?]bBhHiIlLqQefdgmFDGO
 @type_check_only
 class _ufunc_11_ifcmo(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: _numeric | np.bool | npt.NDArray[_numeric | np.bool | np.object_]](
         self,
@@ -2257,16 +2388,6 @@ class _ufunc_11_ifcmo(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # x.__array_ufunc__(...) -> OutT
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: _numeric | np.object_](
         self,
@@ -2291,14 +2412,24 @@ class _ufunc_11_ifcmo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_numeric | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[_numeric | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # ?bBhHiIlLqQO => ?bBhHiIlLqQO
 @type_check_only
 class _ufunc_11_bio(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: _to_integer | npt.NDArray[_to_integer | np.object_]](
         self,
@@ -2449,16 +2580,6 @@ class _ufunc_11_bio(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: _to_integer | np.object_](
         self,
@@ -2483,14 +2604,24 @@ class _ufunc_11_bio(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_integer | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[_to_integer | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # ?bBhHiIlLqQefdgO => ?bBhHiIlLqQefdgO
 @type_check_only
 class _ufunc_11_bifo(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: _to_floating | npt.NDArray[_to_floating | np.object_]](
         self,
@@ -2671,16 +2802,6 @@ class _ufunc_11_bifo(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: _to_floating | np.object_](
         self,
@@ -2705,14 +2826,24 @@ class _ufunc_11_bifo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[_to_floating | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # ?bBhHiIlLqQefdgmFDGO => ?bBhHiIlLqQefdgmO, where F => f, D => d, G => g
 @type_check_only
 class _ufunc_11_bifcmo(_ufunc_11):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: _to_floating | np.timedelta64 | npt.NDArray[_to_floating | np.timedelta64 | np.object_]](
         self,
@@ -2953,16 +3084,6 @@ class _ufunc_11_bifcmo(_ufunc_11):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: _to_floating | np.object_](
         self,
@@ -2987,14 +3108,24 @@ class _ufunc_11_bifcmo(_ufunc_11):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating | np.timedelta64 | np.object_], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: npt.NDArray[_to_floating | np.timedelta64 | np.object_], indices: _ToAtIndices, /) -> None: ...
 
 # UT => ?;  identity=False
 @type_check_only
 class _ufunc_11_ut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs11],
+    ) -> OutT: ...
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -3065,6 +3196,18 @@ class _ufunc_11_ut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+
+    #
+    @override
+    @overload
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at(self, a: np.ndarray[_Shape, _DTypeString], indices: _ToAtIndices, /) -> None: ...
+
+# SUT => ?;  identity=False
+@type_check_only
+class _ufunc_11_sut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
+    @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
         self,
@@ -3075,18 +3218,6 @@ class _ufunc_11_ut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-
-    #
-    @override
-    @overload
-    def at(self, a: np.ndarray[_Shape, _DTypeString], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
-
-# SUT => ?;  identity=False
-@type_check_only
-class _ufunc_11_sut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
-    @override
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -3157,6 +3288,18 @@ class _ufunc_11_sut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
+
+    #
+    @override
+    @overload
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ToAtIndices, /) -> None: ...
+
+# SUT => n;  identity=0
+@type_check_only
+class _ufunc_11_sut_i(_ufunc_11[Literal[0]]):  # type: ignore[misc]
+    @override
     @overload  # x.__array_ufunc__(...) -> OutT
     def __call__[OutT](
         self,
@@ -3167,18 +3310,6 @@ class _ufunc_11_sut_b(_ufunc_11[Literal[False]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-
-    #
-    @override
-    @overload
-    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
-
-# SUT => n;  identity=0
-@type_check_only
-class _ufunc_11_sut_i(_ufunc_11[Literal[0]]):  # type: ignore[misc]
-    @override
     @overload  # Nd, known shape
     def __call__[ShapeT: _Shape](
         self,
@@ -3249,30 +3380,20 @@ class _ufunc_11_sut_i(_ufunc_11[Literal[0]]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs11],
     ) -> OutT: ...
-    @overload  # x.__array_ufunc__(...) -> OutT
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs11],
-    ) -> OutT: ...
 
     #
     @override
     @overload
-    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ArrayLikeInt, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
-    def at[IxT, OutT](self, a: _CanUfuncAt1[IxT, OutT], indices: IxT, /) -> OutT: ...
+    def at(self, a: np.ndarray[_Shape, np.dtype[np.character] | np.dtypes.StringDType], indices: _ToAtIndices, /) -> None: ...
 
 isnat: Final[_ufunc_11_m_b] = ...
 signbit: Final[_ufunc_11_f_b] = ...
 
-isfinite: Final[_ufunc_11_bifgcm_b] = ...
-isinf: Final[_ufunc_11_bifgcm_b] = ...
-isnan: Final[_ufunc_11_bifgcm_b] = ...  # TODO: StringDType[?] support
+isfinite: Final[_ufunc_11_bifgcm_b[Never]] = ...
+isinf: Final[_ufunc_11_bifgcm_b[Never]] = ...
+isnan: Final[_ufunc_11_bifgcm_b[str]] = ...
 
 logical_not: Final[_ufunc_11_bifgco_bo] = ...
 
@@ -3344,6 +3465,16 @@ str_len: Final[_ufunc_11_sut_i] = ...
 @type_check_only
 class _ufunc_12_frexp(_ufunc_12):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs12],
+    ) -> OutT: ...
     @overload  # Nd, known dtype
     def __call__[ShapeT: _Shape, DTypeT: np.dtype[np.floating]](
         self,
@@ -3454,16 +3585,6 @@ class _ufunc_12_frexp(_ufunc_12):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs12],
     ) -> tuple[OutT1, OutT2]: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs12],
-    ) -> OutT: ...
     @overload  # ?d, unknown dtype
     def __call__(
         self,
@@ -3479,6 +3600,16 @@ class _ufunc_12_frexp(_ufunc_12):  # type: ignore[misc]
 @type_check_only
 class _ufunc_12_modf(_ufunc_12):  # type: ignore[misc]
     @override
+    @overload  # x.__array_ufunc__(...) -> OutT
+    def __call__[OutT](
+        self,
+        x: _CanUfuncCall1[OutT],
+        /,
+        out: object | None = None,
+        *,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs12],
+    ) -> OutT: ...
     @overload  # known shape, known scalar/array
     def __call__[T: np.floating | npt.NDArray[np.floating]](
         self,
@@ -3629,16 +3760,6 @@ class _ufunc_12_modf(_ufunc_12):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs12],
     ) -> tuple[OutT1, OutT2]: ...
-    @overload  # out=<given>
-    def __call__[OutT](
-        self,
-        x: _CanUfuncCall1[OutT],
-        /,
-        out: object | None = None,
-        *,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs12],
-    ) -> OutT: ...
     @overload  # ?d, dtype=<known>
     def __call__[ScalarT: np.floating](
         self,
@@ -3667,6 +3788,28 @@ modf: Final[_ufunc_12_modf] = ...
 @type_check_only
 class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d, 0d
     def __call__(
         self,
@@ -3799,28 +3942,6 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
         dtype: _DTypeLikeBool | _DTypeLikeObject | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # +object, +object (overlaps with, well, everything...)
     def __call__(
         self,
@@ -3835,6 +3956,28 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
 
     #
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d, 0d
     def outer(
         self,
@@ -3956,28 +4099,6 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[np.bool] | Any: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # >=0d, >=0d  (fallback)
     def outer(
         self,
@@ -4004,16 +4125,29 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray, indices: _ArrayLikeInt, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: np.ndarray, indices: _ToAtIndices, b: npt.ArrayLike, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _IntLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d  (workaround)
-    def reduce(  # pyrefly:ignore[bad-override]
+    def reduce(
         self,
         array: np.ndarray[_JustND, _DTypeNonObject],
         /,
@@ -4181,24 +4315,22 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
         initial: _IntLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _IntLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # known shape
-    def reduceat[ShapeT: _Shape](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape](
         self,
         array: np.ndarray[ShapeT, _DTypeNonObject],
         /,
@@ -4241,22 +4373,21 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # known shape
-    def accumulate[ShapeT: _Shape](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape](
         self,
         array: np.ndarray[ShapeT, _DTypeNonObject],
         /,
@@ -4295,16 +4426,6 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # ?bBhHiIlLqQefdgFDGMmOSUT => ?O
 # NOTE: These theoretically also supports O => O but that's an unlikely usecase because
@@ -4312,16 +4433,39 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
 # respective "rich" comparison dunder methods of the underlying python objects.
 # So for the sake of simplicity we assume that all `np.generic` are accepted and that
 # the output dtype is always `np.bool`.
+# `_T_contra` is `None` for `equal` and `not_equal`, which also accept `None` as scalar operand.
 @type_check_only
-class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
+class _ufunc_21_cmp(_ufunc_21[None], Generic[_T_contra]):  # type: ignore[misc]
     # TODO(@jorenham): shape-typing
 
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d, 0d
     def __call__(
         self,
-        x1: _ScalarLike_co,
-        x2: _ScalarLike_co,
+        x1: _ScalarLike_co | _T_contra,
+        x2: _ScalarLike_co | _T_contra,
         /,
         *,
         out: None = None,
@@ -4331,7 +4475,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     @overload  # 0d, Nd
     def __call__[ShapeT: _Shape](
         self,
-        x1: _ScalarLike_co,
+        x1: _ScalarLike_co | _T_contra,
         x2: np.ndarray[ShapeT],
         /,
         *,
@@ -4343,7 +4487,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     def __call__[ShapeT: _Shape](
         self,
         x1: np.ndarray[ShapeT],
-        x2: _ScalarLike_co,
+        x2: _ScalarLike_co | _T_contra,
         /,
         *,
         out: EllipsisType | None = None,
@@ -4376,7 +4520,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     def __call__(
         self,
         x1: np.ndarray | _NestedSequence[_ScalarLike_co],
-        x2: _NativeArrayLike_co,
+        x2: _NativeArrayLike_co | _T_contra,
         /,
         *,
         out: EllipsisType | None = None,
@@ -4386,7 +4530,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     @overload  # >=0d, >0d
     def __call__(
         self,
-        x1: _NativeArrayLike_co,
+        x1: _NativeArrayLike_co | _T_contra,
         x2: np.ndarray | _NestedSequence[_ScalarLike_co],
         /,
         *,
@@ -4416,10 +4560,13 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
+
+    #
+    @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
         self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
+        x1: _CanUfuncOuterL[OtherT, OutT],
         x2: OtherT,
         /,
         *,
@@ -4427,20 +4574,17 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
         self,
         x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
+        x2: _CanUfuncOuterR[OtherT, OutT],
         /,
         *,
         out: object | None = None,
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # 0d, 0d
     def outer(
         self,
@@ -4529,28 +4673,6 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: _DTypeLikeBool | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[np.bool] | Any: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # >=0d, >=0d  (fallback)
     def outer(
         self,
@@ -4566,16 +4688,29 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray, indices: _ArrayLikeInt, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: np.ndarray, indices: _ToAtIndices, b: npt.ArrayLike, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _IntLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d  (workaround)
-    def reduce(  # pyrefly:ignore[bad-override]
+    def reduce(
         self,
         array: _Array[_JustND, np.bool],
         /,
@@ -4691,24 +4826,22 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
         initial: _IntLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _IntLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # known shape
-    def reduceat[ShapeT: _Shape](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape](
         self,
         array: _Array[ShapeT, np.bool],
         /,
@@ -4740,22 +4873,21 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # known shape
-    def accumulate[ShapeT: _Shape](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape](
         self,
         array: _Array[ShapeT, np.bool],
         /,
@@ -4784,21 +4916,33 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # efdg, il => efdg
 @type_check_only
 class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d T@floating, 0d
     def __call__[ScalarT: np.floating](
         self,
@@ -5052,10 +5196,13 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
+
+    #
+    @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
         self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
+        x1: _CanUfuncOuterL[OtherT, OutT],
         x2: OtherT,
         /,
         *,
@@ -5063,22 +5210,19 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
         self,
         x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
+        x2: _CanUfuncOuterR[OtherT, OutT],
         /,
         *,
         out: object | None = None,
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # 0d T@floating, 0d
-    def outer[ScalarT: np.floating](  # pyrefly:ignore[bad-override]
+    def outer[ScalarT: np.floating](
         self,
         x1: ScalarT,
         x2: _IntLike_co,
@@ -5297,42 +5441,33 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
         dtype: None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> OutT: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
 
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating], indices: _ArrayLikeInt, b: _ArrayLikeInt_co, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: npt.NDArray[_to_floating], indices: _ToAtIndices, b: _ArrayLikeInt_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _IntLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # unknown shape, +f64
-    def reduce(  # pyrefly:ignore[bad-override]
+    def reduce(
         self,
         array: _DualArrayLike[np.dtype[_as_f64], float],
         /,
@@ -5500,19 +5635,6 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
         initial: _IntLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _IntLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     @override
     def reduceat(self, array: Never, /, indices: Never) -> Never: ...  # pyrefly:ignore[bad-override]
@@ -5523,6 +5645,28 @@ class _ufunc_21_ldexp(_ufunc_21[None]):  # type: ignore[misc]
 @type_check_only
 class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +f64, 0d +f64
     def __call__(
         self,
@@ -5842,28 +5986,6 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
         dtype: type[complex] | str | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -5878,8 +6000,30 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
 
     # keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +f64, 0d +f64
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: float | _to_f64,
         x2: float | _to_f64,
@@ -6208,28 +6352,6 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
         dtype: type[complex] | str | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -6245,16 +6367,29 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[np.inexact], indices: _ArrayLikeInt, b: _ArrayLikeNumber_co, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: npt.NDArray[np.inexact], indices: _ToAtIndices, b: _ArrayLikeNumber_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _NumberLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: _from_f64](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: _from_f64](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -6461,24 +6596,22 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
         initial: _NumberLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _NumberLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: _from_f64](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: _from_f64](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -6576,22 +6709,21 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: _from_f64](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: _from_f64](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -6680,16 +6812,6 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # efdg => efdg
 #
@@ -6712,6 +6834,28 @@ class _ufunc_21_float_power(_ufunc_21[None]):  # type: ignore[misc]
 @type_check_only
 class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +float, 0d +float
     def __call__(
         self,
@@ -7031,28 +7175,6 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         dtype: _DTypeLikeFloat | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[np.floating]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -7067,8 +7189,30 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
 
     #
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +float, 0d +float
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: float,
         x2: float,
@@ -7375,28 +7519,6 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         dtype: _DTypeLikeFloat | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[np.floating]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -7412,16 +7534,29 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_floating], indices: _ArrayLikeInt, b: _ArrayLikeFloat_co, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: npt.NDArray[_to_floating], indices: _ToAtIndices, b: _ArrayLikeFloat_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _FloatLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[FloatT: np.floating](  # pyrefly:ignore[bad-override]
+    def reduce[FloatT: np.floating](
         self,
         array: _ArrayJustND[FloatT],
         /,
@@ -7719,24 +7854,22 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         initial: _FloatLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _FloatLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, FloatT: np.floating](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, FloatT: np.floating](
         self,
         array: _Array[ShapeT, FloatT],
         /,
@@ -7867,22 +8000,21 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, FloatT: np.floating](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, FloatT: np.floating](
         self,
         array: _Array[ShapeT, FloatT],
         /,
@@ -8001,16 +8133,6 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # efdgFDGmO * efdgFDGqmO => efdgFDGmO
 #
@@ -8020,6 +8142,28 @@ class _ufunc_21_f[IdT](_ufunc_21[IdT]):  # type: ignore[misc]
 @type_check_only
 class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +float | +integer, 0d +float | +integer
     def __call__(
         self,
@@ -8504,28 +8648,6 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -8540,8 +8662,30 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
 
     # keep in sync with __call__
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +float | +integer, 0d +float | +integer
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: float | _to_integer,
         x2: float | _to_integer,
@@ -9024,28 +9168,6 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -9061,16 +9183,29 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeNumericObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ToAtIndices, b: _ArrayLikeNumericObj_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: object = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: np.inexact](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: np.inexact](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -9329,24 +9464,22 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         initial: _NumberLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: object = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: np.inexact | np.object_](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: np.inexact | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -9444,22 +9577,21 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: np.inexact | np.object_](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: np.inexact | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -9548,16 +9680,6 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # [?]bBhHiIlLqQO, [?]bBhHiIlLqQO => [?]bBhHiIlLqQO
 #
@@ -9578,6 +9700,28 @@ class _ufunc_21_divide(_ufunc_21[None]):  # type: ignore[misc]
 @type_check_only
 class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool  (only if `bool` in domain)
     def __call__(
         self: _ufunc_21_bio[Any, np.bool],
@@ -9974,28 +10118,6 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -10010,8 +10132,30 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
 
     # keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool  (only if `bool` in domain)
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self: _ufunc_21_bio[Any, np.bool],
         x1: bool | np.bool,
         x2: bool | np.bool,
@@ -10373,28 +10517,6 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -10410,24 +10532,37 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
     #
     @override
     @overload
-    def at(  # pyrefly:ignore[bad-override]
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(
         self: _ufunc_21_bio[Any, np.bool],
         a: npt.NDArray[np.bool],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLikeIntObj_co,
         /,
     ) -> None: ...
     @overload
-    def at(self, a: npt.NDArray[np.integer | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeIntObj_co, /) -> None: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    def at(self, a: npt.NDArray[np.integer | np.object_], indices: _ToAtIndices, b: _ArrayLikeIntObj_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _IntLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: np.integer](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: np.integer](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -10660,24 +10795,22 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         initial: _IntLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _IntLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: np.integer | np.object_](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: np.integer | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -10764,22 +10897,20 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
-        /,
-        indices: IxT,
+        array: _CanUfuncAccumulate[OutT],
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: np.integer | np.object_](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: np.integer | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -10858,15 +10989,6 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # bBhHiIlLqQefdg[mO], bBhHiIlLqQefdg[mO] => bBhHiIlLqQefdg[mO]
 #
@@ -10880,8 +11002,30 @@ class _ufunc_21_bio(_ufunc_21[_IdT_co], Generic[_IdT_co, _ScalarT_contra]):  # t
 #
 # Only the i64/i32/i8/u8 int promotion rules are implemented, building upon `_ufunc_21_bio`.
 @type_check_only
-class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +i8, 0d +i8
     def __call__(
         self,
@@ -11520,28 +11664,6 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -11556,8 +11678,30 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
 
     # keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +i8, 0d +i8
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: bool | _to_i8,
         x2: bool | _to_i8,
@@ -12139,28 +12283,6 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -12175,10 +12297,14 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
 
     #
     @overload
-    def at(  # pyrefly:ignore[bad-override]
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(
         self: _ufunc_21_mod[np.timedelta64, Any],
         a: npt.NDArray[np.timedelta64],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLike[np.timedelta64],
         /,
     ) -> None: ...
@@ -12186,21 +12312,30 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
     def at(
         self: _ufunc_21_mod[np.object_, Any],
         a: npt.NDArray[np.object_],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLikeFloatObj_co,
         /,
     ) -> None: ...
     @overload
-    def at(self, a: npt.NDArray[_to_floating], indices: _ArrayLikeInt, b: _ArrayLikeFloat_co, /) -> None: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    def at(self, a: npt.NDArray[_to_floating], indices: _ToAtIndices, b: _ArrayLikeFloat_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _FloatLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: np.floating | np.integer](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: np.floating | np.integer](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -12524,24 +12659,22 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         initial: _FloatLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _FloatLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: np.floating | np.integer](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: np.floating | np.integer](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -12661,22 +12794,20 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
-        /,
-        indices: IxT,
+        array: _CanUfuncAccumulate[OutT],
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: np.floating | np.integer](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: np.floating | np.integer](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -12775,23 +12906,36 @@ class _ufunc_21_mod(_ufunc_21[None], Generic[_ScalarT_contra, _ScalarT_co]):  # 
         *,
         out: None = None,
     ) -> npt.NDArray[Any]: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # bBhHiIlLqQefdgFDGO[Mm], bBhHiIlLqQefdgFDGO[Mm] => bBhHiIlLqQefdgFDGO[Mm]
 #
 # This builds upon `_ufunc_21_mod`, and only covers the i64/i32/i8/u8 int promotions,
 # the closed f32/f64 float promotions, and the closed c64/c128 complex promotions.
 @type_check_only
-class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +i8, 0d +i8
     def __call__(
         self,
@@ -13606,28 +13750,6 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -13642,8 +13764,30 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
 
     # NOTE: keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d +i8, 0d +i8
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: bool | _to_i8,
         x2: bool | _to_i8,
@@ -14401,28 +14545,6 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -14438,24 +14560,37 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeNumberObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: npt.NDArray[_to_number | np.object_], indices: _ToAtIndices, b: _ArrayLikeNumberObj_co, /) -> None: ...
     @overload
     def at(
         self: _ufunc_21_pow_sub[np.timedelta64 | np.datetime64],
         a: npt.NDArray[np.timedelta64 | np.datetime64 | _to_integer],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _DualArrayLike[np.dtype[np.timedelta64 | _to_integer], int],
         /,
     ) -> None: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _NumberLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: np.number](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: np.number](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -14818,24 +14953,22 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         initial: _NumberLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _NumberLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: np.number](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: np.number](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -14966,22 +15099,20 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
-        /,
-        indices: IxT,
+        array: _CanUfuncAccumulate[OutT],
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: np.number](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: np.number](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -15100,15 +15231,6 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # ?bBhHiIlLqQefdgFDGmOT, ?bBhHiIlLqQefdgFDGmOT => ?bBhHiIlLqQefdgFDGmOT
 #
@@ -15120,6 +15242,28 @@ class _ufunc_21_pow_sub(_ufunc_21[None], Generic[_ScalarT_contra]):  # type: ign
 @type_check_only
 class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool
     def __call__(
         self,
@@ -15912,28 +16056,6 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -15948,8 +16070,30 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
 
     # NOTE: keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: bool | np.bool,
         x2: bool | np.bool,
@@ -16663,28 +16807,6 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -16700,16 +16822,29 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ArrayLikeInt, b: _ArrayLikeNumericObj_co, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: npt.NDArray[_to_numeric | np.object_], indices: _ToAtIndices, b: _ArrayLikeNumericObj_co, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _NumericLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: np.inexact](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: np.inexact](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -17007,24 +17142,22 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         initial: _NumericLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _NumericLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: np.inexact | np.object_](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: np.inexact | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -17144,22 +17277,20 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
-        /,
-        indices: IxT,
+        array: _CanUfuncAccumulate[OutT],
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: np.inexact | np.object_](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: np.inexact | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -17268,15 +17399,6 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # ?bBhHiIlLqQefdgFDGmMO[T], ?bBhHiIlLqQefdgFDGmMO[T] => ?bBhHiIlLqQefdgFDGmMO[T]
 #
@@ -17284,8 +17406,30 @@ class _ufunc_21_multiply(_ufunc_21[Literal[1]]):  # type: ignore[misc]
 # also supports `datetime64 * datetime64`, does not support `object_ * complex`, and for
 # `T` (`StringDType`) it only supports `T * T`.
 @type_check_only
-class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type: ignore[misc]  # noqa: UP046
+class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool
     def __call__(
         self,
@@ -18089,28 +18233,6 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -18125,8 +18247,30 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
 
     # NOTE: keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: bool | np.bool,
         x2: bool | np.bool,
@@ -18873,28 +19017,6 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -18910,10 +19032,14 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
     #
     @override
     @overload
-    def at(  # pyrefly:ignore[bad-override]
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
+    @overload
+    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(
         self,
         a: npt.NDArray[_to_numeric | np.datetime64 | np.object_],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _ArrayLikeNumTimeObj_co,
         /,
     ) -> None: ...
@@ -18921,19 +19047,28 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
     def at(
         self: _ufunc_21_extremum[str],
         a: np.ndarray[Any, np.dtypes.StringDType],
-        indices: _ArrayLikeInt,
+        indices: _ToAtIndices,
         b: _DualArrayLike[np.dtypes.StringDType, str],
         /,
     ) -> None: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
-    @overload
-    def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _NumericLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: _to_numeric | np.datetime64](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: _to_numeric | np.datetime64](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -19270,24 +19405,22 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         initial: _NumTimeLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _NumericLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: _to_numeric | np.datetime64 | np.object_](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: _to_numeric | np.datetime64 | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -19385,22 +19518,21 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: _to_numeric | np.datetime64 | np.object_](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: _to_numeric | np.datetime64 | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -19499,16 +19631,6 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 # ?bBhHiIlLqQefdgFDGMmOSUT, ?bBhHiIlLqQefdgFDGmMOSUT => ?bBhHiIlLqQefdgFDGMmOSUT
 #
@@ -19520,6 +19642,28 @@ class _ufunc_21_extremum(_ufunc_21[Literal[None]], Generic[_T_contra]):  # type:
 @type_check_only
 class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool
     def __call__(
         self,
@@ -20356,28 +20500,6 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -20392,8 +20514,30 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
 
     # NOTE: keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21],
+    ) -> OutT: ...
     @overload  # 0d bool, 0d bool
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: bool | np.bool,
         x2: bool | np.bool,
@@ -21173,28 +21317,6 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -21210,16 +21332,29 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
     #
     @override
     @overload
-    def at(self, a: np.ndarray, indices: _ArrayLikeInt, b: npt.ArrayLike, /) -> None: ...  # pyrefly:ignore[bad-override]
-    @overload
-    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...
+    def at[OtherT, IxT, OutT](self, a: _CanUfuncAt2L[OtherT, IxT, OutT], indices: IxT, b: OtherT, /) -> OutT: ...  # pyrefly:ignore[bad-override]
     @overload
     def at[OtherT, IxT, OutT](self, a: OtherT, indices: IxT, b: _CanUfuncAt2R[OtherT, IxT, OutT], /) -> OutT: ...
+    @overload
+    def at(self, a: np.ndarray, indices: _ToAtIndices, b: npt.ArrayLike, /) -> None: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
+    def reduce[OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduce[OutT],
+        /,
+        axis: int | tuple[int, ...] | None = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | EllipsisType | None = None,
+        keepdims: bool = False,
+        initial: _NumericLike_co = ...,
+        where: _ArrayLikeBool_co = True,
+    ) -> OutT: ...
     @overload  # ?d T  (workaround)
-    def reduce[ScalarT: np.inexact | np.timedelta64](  # pyrefly:ignore[bad-override]
+    def reduce[ScalarT: np.inexact | np.timedelta64](
         self,
         array: _ArrayJustND[ScalarT],
         /,
@@ -21595,24 +21730,22 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         initial: _ScalarLike_co = ...,
         where: _ArrayLikeBool_co = True,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduce", array, ...)
-    def reduce[OutT](
-        self,
-        array: _CanUfuncReduce[OutT],
-        /,
-        axis: int | tuple[int, ...] | None = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | EllipsisType | None = None,
-        keepdims: bool = False,
-        initial: _NumericLike_co = ...,
-        where: _ArrayLikeBool_co = True,
-    ) -> OutT: ...
 
     #
     @override
+    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
+    def reduceat[IxT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        array: _CanUfuncReduceAt[IxT, OutT],
+        /,
+        indices: IxT,
+        axis: int = 0,
+        dtype: npt.DTypeLike | None = None,
+        *,
+        out: np.ndarray | None = None,
+    ) -> OutT: ...
     @overload  # Nd
-    def reduceat[ShapeT: _Shape, ScalarT: np.inexact | np.timedelta64 | np.object_](  # pyrefly:ignore[bad-override]
+    def reduceat[ShapeT: _Shape, ScalarT: np.inexact | np.timedelta64 | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -21732,22 +21865,21 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "reduceat", array, indices, ...)
-    def reduceat[IxT, OutT](
+
+    #
+    @override
+    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
+    def accumulate[OutT](  # pyrefly:ignore[bad-override]
         self,
-        array: _CanUfuncReduceAt[IxT, OutT],
+        array: _CanUfuncAccumulate[OutT],
         /,
-        indices: IxT,
         axis: int = 0,
         dtype: npt.DTypeLike | None = None,
         *,
         out: np.ndarray | None = None,
     ) -> OutT: ...
-
-    #
-    @override
     @overload  # Nd
-    def accumulate[ShapeT: _Shape, ScalarT: np.inexact | np.timedelta64 | np.object_](  # pyrefly:ignore[bad-override]
+    def accumulate[ShapeT: _Shape, ScalarT: np.inexact | np.timedelta64 | np.object_](
         self,
         array: _Array[ShapeT, ScalarT],
         /,
@@ -21866,27 +21998,17 @@ class _ufunc_21_add(_ufunc_21[Literal[0]]):  # type: ignore[misc]
         *,
         out: OutT,
     ) -> OutT: ...
-    @overload  # array.__array_ufunc__(self, "accumulate", array, ...)
-    def accumulate[OutT](
-        self,
-        array: _CanUfuncAccumulate[OutT],
-        /,
-        axis: int = 0,
-        dtype: npt.DTypeLike | None = None,
-        *,
-        out: np.ndarray | None = None,
-    ) -> OutT: ...
 
 logical_and: Final[_ufunc_21_logical[Literal[True]]] = ...
 logical_or: Final[_ufunc_21_logical[Literal[False]]] = ...
 logical_xor: Final[_ufunc_21_logical[Literal[False]]] = ...
 
-equal: Final[_ufunc_21_cmp] = ...
-greater: Final[_ufunc_21_cmp] = ...
-greater_equal: Final[_ufunc_21_cmp] = ...
-less: Final[_ufunc_21_cmp] = ...
-less_equal: Final[_ufunc_21_cmp] = ...
-not_equal: Final[_ufunc_21_cmp] = ...
+equal: Final[_ufunc_21_cmp[None]] = ...
+greater: Final[_ufunc_21_cmp[Never]] = ...
+greater_equal: Final[_ufunc_21_cmp[Never]] = ...
+less: Final[_ufunc_21_cmp[Never]] = ...
+less_equal: Final[_ufunc_21_cmp[Never]] = ...
+not_equal: Final[_ufunc_21_cmp[None]] = ...
 
 ldexp: Final[_ufunc_21_ldexp] = ...
 
@@ -21939,6 +22061,28 @@ add: Final[_ufunc_21_add] = ...
 @type_check_only
 class _ufunc_22_divmod(_ufunc_22):  # type: ignore[misc]
     @override
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs22],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs22],
+    ) -> OutT: ...
     @overload  # 0d +i8, 0d +i8
     def __call__(
         self,
@@ -22544,28 +22688,6 @@ class _ufunc_22_divmod(_ufunc_22):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs22],
     ) -> _tuple2[npt.NDArray[Any]]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs22],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs22],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -22580,8 +22702,30 @@ class _ufunc_22_divmod(_ufunc_22):  # type: ignore[misc]
 
     # keep in sync with `__call__`
     @override
+    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](  # pyrefly:ignore[bad-override]
+        self,
+        x1: _CanUfuncOuterL[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs22],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
+    def outer[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncOuterR[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs22],
+    ) -> OutT: ...
     @overload  # 0d +i8, 0d +i8
-    def outer(  # pyrefly:ignore[bad-override]
+    def outer(
         self,
         x1: bool | _to_i8,
         x2: bool | _to_i8,
@@ -23130,28 +23274,6 @@ class _ufunc_22_divmod(_ufunc_22):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs22],
     ) -> _tuple2[npt.NDArray[Any]]: ...
-    @overload  # x1.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: _CanUfuncOuterL[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs22],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "outer", x1, x2, ...)
-    def outer[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncOuterR[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs22],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def outer(
         self,
@@ -23172,6 +23294,28 @@ divmod: Final[_ufunc_22_divmod] = ...
 # Only the i64/i32/i8/u8 int promotion rules are implemented
 @type_check_only
 class _gufunc_21_matvec_vecmat(_gufunc_21):  # type: ignore[misc]
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21G],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        **kwargs: Unpack[_Kwargs21G],
+    ) -> OutT: ...
     @overload  # ?d ~bool, ?d ~bool
     def __call__(
         self,
@@ -23502,28 +23646,6 @@ class _gufunc_21_matvec_vecmat(_gufunc_21):  # type: ignore[misc]
         dtype: npt.DTypeLike | None = None,
         **kwargs: Unpack[_Kwargs21G],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21G],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        **kwargs: Unpack[_Kwargs21G],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,
@@ -23543,7 +23665,33 @@ class _gufunc_21_matvec_vecmat(_gufunc_21):  # type: ignore[misc]
 #
 # The `_ShapeT_co` param is the output shape for 2d x 2d.
 @type_check_only
-class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore[misc]  # noqa: UP046
+class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore[misc]
+    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: _CanUfuncCall2L[OtherT, OutT],
+        x2: OtherT,
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        keepdims: bool = False,
+        axis: int = ...,
+        **kwargs: Unpack[_Kwargs21G],
+    ) -> OutT: ...
+    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
+    def __call__[OtherT, OutT](
+        self,
+        x1: OtherT,
+        x2: _CanUfuncCall2R[OtherT, OutT],
+        /,
+        *,
+        out: object | None = None,
+        dtype: npt.DTypeLike | None = None,
+        keepdims: bool = False,
+        axis: int = ...,
+        **kwargs: Unpack[_Kwargs21G],
+    ) -> OutT: ...
     @overload  # ?d ?, ?d|1d ?  (workaround)
     def __call__(
         self,
@@ -24402,32 +24550,6 @@ class _gufunc_21_matmul_vecdot(_gufunc_21, Generic[_ShapeT_co]):  # type: ignore
         axis: int = ...,
         **kwargs: Unpack[_Kwargs21G],
     ) -> npt.NDArray[Any]: ...
-    @overload  # x1.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: _CanUfuncCall2L[OtherT, OutT],
-        x2: OtherT,
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        keepdims: bool = False,
-        axis: int = ...,
-        **kwargs: Unpack[_Kwargs21G],
-    ) -> OutT: ...
-    @overload  # x2.__array_ufunc__(self, "__call__", x1, x2, ...)
-    def __call__[OtherT, OutT](
-        self,
-        x1: OtherT,
-        x2: _CanUfuncCall2R[OtherT, OutT],
-        /,
-        *,
-        out: object | None = None,
-        dtype: npt.DTypeLike | None = None,
-        keepdims: bool = False,
-        axis: int = ...,
-        **kwargs: Unpack[_Kwargs21G],
-    ) -> OutT: ...
     @overload  # ?d ?, ?d ?  (fallback)
     def __call__(
         self,

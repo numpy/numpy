@@ -35,7 +35,7 @@ type _AnyOther = ABCPolyBase | _CoefLike_co | _SeriesLikeCoef_co
 
 ###
 
-class ABCPolyBase(Generic[_NameT_co], abc.ABC):  # noqa: UP046
+class ABCPolyBase(Generic[_NameT_co], abc.ABC):
     __hash__: ClassVar[None] = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleMethodOverride]
     __array_ufunc__: ClassVar[None] = None
     maxpower: ClassVar[Literal[100]] = 100
