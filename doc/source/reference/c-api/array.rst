@@ -2029,11 +2029,9 @@ described below.
    buffer, *size* is the 1D size of the array buffer, *stride* is the stride,
    and *auxdata* is optional extra data for the loop.
 
-   The *traverse_context* is passed in because we may need to pass in
-   Interpreter state or similar in the future, but we don't want to pass in a
-   full context (with pointers to dtypes, method, caller which all make no sense
-   for a traverse function). We assume for now that this context can be just
-   passed through in the future (for structured dtypes).
+   The *traverse_context* may be ``NULL`` or point to data that is private to
+   NumPy. A future version of NumPy may use it to pass optional additional
+   information to the loop.
 
 .. c:type:: int (PyArrayMethod_GetTraverseLoop)( \
                 void *traverse_context, const PyArray_Descr *descr, \

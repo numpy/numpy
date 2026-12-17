@@ -68,6 +68,11 @@ NpyString_cmp(const npy_static_string *s1, const npy_static_string *s2);
 NPY_NO_EXPORT size_t
 NpyString_size(const npy_packed_static_string *packed_string);
 
+// Release only live heap allocations when discarding a contiguous owner.
+// The caller holds the allocator lock. The slots are invalid afterwards.
+NPY_NO_EXPORT void
+NpyString_free_heap_strings(npy_string_allocator *allocator, char *data, npy_intp n);
+
 #ifdef __cplusplus
 }
 #endif

@@ -137,6 +137,7 @@ struct npy_string_allocator {
     npy_string_free_func free;
     npy_string_realloc_func realloc;
     npy_string_arena arena;
+    size_t heap_count;  // Live strings allocated separately from the arena.
 #if PY_VERSION_HEX < 0x30d00b3
     PyThread_type_lock *allocator_lock;
 #else
@@ -311,6 +312,7 @@ NpyString_new_allocator(npy_string_malloc_func m, npy_string_free_func f,
     allocator->realloc = r;
     // arena buffer gets allocated in arena_malloc
     allocator->arena = NEW_ARENA;
+    allocator->heap_count = 0;
 
     return allocator;
 }
@@ -573,9 +575,14 @@ heap_or_arena_allocate(npy_string_allocator *allocator,
     }
     // Heap allocate
     *on_heap = 1;
+    // Counting after the allocation instead is measurably slower with GCC on Linux.
+    allocator->heap_count++;
     char *buf = allocator->malloc(sizeof(char) * size);
     if (buf != NULL) {
         *flags = NPY_STRING_INITIALIZED | NPY_STRING_OUTSIDE_ARENA | NPY_STRING_LONG;
+    }
+    else {
+        allocator->heap_count--;
     }
     return buf;
 }
@@ -590,6 +597,7 @@ heap_or_arena_deallocate(npy_string_allocator *allocator,
         // It's a heap string (not in the arena buffer) so it needs to be
         // deallocated with free(). For heap strings the offset is a raw
         // address so this cast is safe.
+        allocator->heap_count--;
         allocator->free((char *)str_u->vstring.offset);
         str_u->vstring.offset = 0;
     }
@@ -708,6 +716,7 @@ NpyString_replace(const char *init, size_t size,
         return -1;
     }
     if (old_buffer != NULL) {
+        allocator->heap_count--;
         allocator->free(old_buffer);
     }
     return 0;
@@ -861,4 +870,26 @@ NpyString_pack(npy_string_allocator *allocator,
                size_t size)
 {
     return NpyString_replace(buf, size, packed_string, allocator);
+}
+
+#define STRING_BATCH 64
+
+NPY_NO_EXPORT void
+NpyString_free_heap_strings(npy_string_allocator *allocator, char *data, npy_intp n)
+{
+    _npy_static_string_u *strings = (_npy_static_string_u *)data;
+    for (npy_intp start = 0; start < n && allocator->heap_count != 0; start += STRING_BATCH) {
+        npy_intp count = n - start < STRING_BATCH ? n - start : STRING_BATCH;
+        unsigned char heap[STRING_BATCH];
+        size_t nheap = 0;
+        for (npy_intp j = 0; j < count; j++) {
+            heap[nheap] = (unsigned char)j;
+            nheap += has_heap_allocation((npy_packed_static_string *)&strings[start + j]);
+        }
+        for (size_t k = 0; k < nheap; k++) {
+            _npy_static_string_u *s = &strings[start + heap[k]];
+            allocator->free((char *)s->vstring.offset);
+        }
+        allocator->heap_count -= nheap;
+    }
 }
