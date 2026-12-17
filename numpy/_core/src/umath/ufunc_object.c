@@ -2376,9 +2376,23 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
         return NULL;
     }
 
+    /*
+     * For each accumulator with the input's DType, infer its descriptor
+     * from the inputs as in the single-output case.  Keep the original
+     * operands for validate_casting().
+     */
+    PyArrayObject *resolve_ops[NPY_MAXARGS];
+    memcpy(resolve_ops, ops, fwd_nargs * sizeof(*ops));
+    for (int i = nin; i < fwd_nargs; i++) {
+        if (fwd_signature[i] == stream_DType) {
+            resolve_ops[i] = NULL;
+        }
+    }
+
     PyArray_Descr *fwd_descrs[NPY_MAXARGS];
     int res = resolve_descriptors(fwd_nargs, ufunc, ufuncimpl,
-            ops, fwd_descrs, fwd_signature, operation_DTypes, NULL, casting);
+            resolve_ops, fwd_descrs, fwd_signature, operation_DTypes,
+            NULL, casting);
     if (res < 0) {
         return NULL;
     }

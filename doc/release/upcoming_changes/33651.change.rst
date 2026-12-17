@@ -4,8 +4,8 @@
   (`gh-32595 <https://github.com/numpy/numpy/pull/32595>`__). If the dtype of
   the calculation cannot be cast safely to the dtype of ``out``, the
   calculation now uses a temporary array and the result is cast to ``out``
-  once at the end. The ``initial`` value is no longer cast to the dtype of
-  ``out`` first::
+  once at the end. This also applies to reductions in `numpy.einsum`.
+  The ``initial`` value is no longer cast to the dtype of ``out`` first::
 
       >>> out = np.zeros((), dtype=np.int64)
       >>> np.prod(np.array([2., 2.]), initial=0.5, out=out)  # previously 0
