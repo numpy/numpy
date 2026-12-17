@@ -489,6 +489,8 @@ class recarray(ndarray):
 
     def __getitem__(self, indx):
         obj = super().__getitem__(indx)
+        if self.dtype.names is None:
+            return obj
 
         # copy behavior of getattr, except that here
         # we might also be returning a single element

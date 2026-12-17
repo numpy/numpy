@@ -285,6 +285,16 @@ class TestFromrecords:
             assert_equal(arr2.dtype.type, arr.dtype.type)
             assert_equal(type(arr2), type(arr))
 
+    @pytest.mark.parametrize("index", [None, slice(None)])
+    def test_unstructured_recarray_indexing(self, index):
+        a = np.arange(3)
+        r = a.view(np.recarray)
+        result = r[index]
+        assert_equal(type(result), np.recarray)
+        assert_array_equal(result, a[index])
+        assert_equal(result.dtype, a.dtype)
+        assert_(np.shares_memory(result, r))
+
     def test_recarray_from_names(self):
         ra = np.rec.array([
             (1, 'abc', 3.7000002861022949, 0),
