@@ -1,0 +1,9 @@
+Object fields in records preserve stored objects
+------------------------------------------------
+Attribute access on `numpy.record` now returns values stored in object fields
+unchanged, without inspecting their ``dtype`` attribute. This fixes
+``AttributeError`` for objects with non-NumPy dtypes.
+
+Structured NumPy arrays and scalars stored in object fields are no longer
+converted to record views during attribute access. Fields declared with a
+structured dtype retain their record behavior.

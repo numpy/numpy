@@ -223,14 +223,9 @@ class record(nt.void):
         res = fielddict.get(attr, None)
         if res:
             obj = self.getfield(*res[:2])
-            # if it has fields return a record,
-            # otherwise return the object
-            try:
-                dt = obj.dtype
-            except AttributeError:
-                # happens if field is Object type
-                return obj
-            if dt.names is not None:
+            # Object fields must return their stored values without inspecting
+            # attributes that need not follow NumPy's dtype API.
+            if res[0].kind != 'O' and obj.dtype.names is not None:
                 return obj.view((self.__class__, obj.dtype))
             return obj
         else:

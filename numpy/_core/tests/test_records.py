@@ -510,6 +510,31 @@ class TestRecord:
         )
         ra[['x', 'y']]  # TypeError?
 
+    @pytest.mark.parametrize('dtype', [
+        None, 'float32', np.dtype('i4'), np.dtype([('field', 'i4')]),
+    ])
+    def test_object_field_with_foreign_dtype(self, dtype):
+        # gh-26621: an object's dtype need not follow NumPy's dtype API.
+        class ForeignArray:
+            pass
+
+        value = ForeignArray()
+        value.dtype = dtype
+        data = np.empty(1, dtype=[('value', object)]).view(np.recarray)
+        data['value'][0] = value
+
+        assert data[0].value is value
+
+    @pytest.mark.parametrize('scalar', [False, True])
+    def test_object_field_preserves_structured_object(self, scalar):
+        value = np.zeros(2, dtype=[('field', 'i4')])
+        if scalar:
+            value = value[0]
+        data = np.empty(1, dtype=[('value', object)]).view(np.recarray)
+        data['value'][0] = value
+
+        assert data[0].value is value
+
     def test_record_scalar_setitem(self):
         # https://github.com/numpy/numpy/issues/3561
         rec = np.recarray(1, dtype=[('x', float, 5)])
@@ -555,6 +580,14 @@ class TestRecord:
         data0 = data[0]
         assert isinstance(data0, np.record)
         assert isinstance(data0['inner'], np.record)
+        assert isinstance(data0.inner, np.record)
+
+    def test_nested_structured_subarray_attribute(self):
+        dtype = np.dtype([('inner', [('value', 'i4')], (2,))])
+        data = np.zeros(1, dtype=dtype).view(np.recarray)
+
+        assert isinstance(data[0].inner[0], np.record)
+        assert_equal(data[0].inner[0].value, 0)
 
     def test_nested_dtype_padding(self):
         """ test that trailing padding is preserved """
