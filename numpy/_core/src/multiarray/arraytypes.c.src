@@ -3349,6 +3349,9 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
                  */
                 nip1 = PyDataMem_UserNEW(new->elsize, mem_handler);
                 if (nip1 == NULL) {
+                    npy_gil_error(PyExc_MemoryError,
+                            "failed to allocate a temporary buffer for "
+                            "structured dtype comparison");
                     goto finish;
                 }
                 memcpy(nip1, ip1 + offset, new->elsize);
@@ -3366,6 +3369,9 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
                         /* destroy temporary buffer */
                         PyDataMem_UserFREE(nip1, new->elsize, mem_handler);
                     }
+                    npy_gil_error(PyExc_MemoryError,
+                            "failed to allocate a temporary buffer for "
+                            "structured dtype comparison");
                     goto finish;
                 }
                 memcpy(nip2, ip2 + offset, new->elsize);
