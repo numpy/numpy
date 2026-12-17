@@ -4411,8 +4411,9 @@ class _ufunc_21_logical[IdT: bool](_ufunc_21[IdT]):  # type: ignore[misc]
 # respective "rich" comparison dunder methods of the underlying python objects.
 # So for the sake of simplicity we assume that all `np.generic` are accepted and that
 # the output dtype is always `np.bool`.
+# `_T_contra` is `None` for `equal` and `not_equal`, which also accept `None` as scalar operand.
 @type_check_only
-class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
+class _ufunc_21_cmp(_ufunc_21[None], Generic[_T_contra]):  # type: ignore[misc]
     # TODO(@jorenham): shape-typing
 
     @override
@@ -4441,8 +4442,8 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     @overload  # 0d, 0d
     def __call__(
         self,
-        x1: _ScalarLike_co,
-        x2: _ScalarLike_co,
+        x1: _ScalarLike_co | _T_contra,
+        x2: _ScalarLike_co | _T_contra,
         /,
         *,
         out: None = None,
@@ -4452,7 +4453,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     @overload  # 0d, Nd
     def __call__[ShapeT: _Shape](
         self,
-        x1: _ScalarLike_co,
+        x1: _ScalarLike_co | _T_contra,
         x2: np.ndarray[ShapeT],
         /,
         *,
@@ -4464,7 +4465,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     def __call__[ShapeT: _Shape](
         self,
         x1: np.ndarray[ShapeT],
-        x2: _ScalarLike_co,
+        x2: _ScalarLike_co | _T_contra,
         /,
         *,
         out: EllipsisType | None = None,
@@ -4497,7 +4498,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     def __call__(
         self,
         x1: np.ndarray | _NestedSequence[_ScalarLike_co],
-        x2: _NativeArrayLike_co,
+        x2: _NativeArrayLike_co | _T_contra,
         /,
         *,
         out: EllipsisType | None = None,
@@ -4507,7 +4508,7 @@ class _ufunc_21_cmp(_ufunc_21[None]):  # type: ignore[misc]
     @overload  # >=0d, >0d
     def __call__(
         self,
-        x1: _NativeArrayLike_co,
+        x1: _NativeArrayLike_co | _T_contra,
         x2: np.ndarray | _NestedSequence[_ScalarLike_co],
         /,
         *,
@@ -22002,12 +22003,12 @@ logical_and: Final[_ufunc_21_logical[Literal[True]]] = ...
 logical_or: Final[_ufunc_21_logical[Literal[False]]] = ...
 logical_xor: Final[_ufunc_21_logical[Literal[False]]] = ...
 
-equal: Final[_ufunc_21_cmp] = ...
-greater: Final[_ufunc_21_cmp] = ...
-greater_equal: Final[_ufunc_21_cmp] = ...
-less: Final[_ufunc_21_cmp] = ...
-less_equal: Final[_ufunc_21_cmp] = ...
-not_equal: Final[_ufunc_21_cmp] = ...
+equal: Final[_ufunc_21_cmp[None]] = ...
+greater: Final[_ufunc_21_cmp[Never]] = ...
+greater_equal: Final[_ufunc_21_cmp[Never]] = ...
+less: Final[_ufunc_21_cmp[Never]] = ...
+less_equal: Final[_ufunc_21_cmp[Never]] = ...
+not_equal: Final[_ufunc_21_cmp[None]] = ...
 
 ldexp: Final[_ufunc_21_ldexp] = ...
 
