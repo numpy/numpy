@@ -521,6 +521,33 @@ class TestFFT1D:
         assert result is out
         assert_array_equal(result, expected)
 
+    @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn, np.fft.rfftn,
+                                     np.fft.irfftn, np.fft.fft2, np.fft.ifft2,
+                                     np.fft.rfft2, np.fft.irfft2])
+    def test_fftn_empty_axes(self, fft):
+        x = random((2, 3))
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=())
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, s=(), axes=())
+        dtype = np.float64 if fft in (np.fft.irfftn, np.fft.irfft2) else complex
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=(), out=np.zeros(x.shape, dtype))
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=np.array([], dtype=int))
+        # Non-empty axes given as an array still work.
+        assert_array_equal(fft(x, axes=np.array([0, 1])), fft(x, axes=(0, 1)))
+
+    @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn,
+                                     np.fft.rfftn, np.fft.irfftn])
+    def test_fftn_no_axes_from_s_or_0d(self, fft):
+        # With axes=None, an empty s or a 0-d input also give no axes.
+        with pytest.warns(DeprecationWarning, match="`axes` should not be"):
+            with pytest.raises(ValueError, match="at least one axis"):
+                fft(random((2, 3)), s=())
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(np.array(3.))
+
 
 @pytest.mark.parametrize(
         "dtype",

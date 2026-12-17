@@ -700,6 +700,8 @@ def _cook_nd_args(a, s=None, axes=None, invreal=0):
         axes = list(range(-len(s), 0))
     if len(s) != len(axes):
         raise ValueError("Shape and axes have different lengths.")
+    if len(axes) == 0:
+        raise ValueError("N-D transforms need at least one axis to transform.")
     if invreal and shapeless:
         s[-1] = (a.shape[axes[-1]] - 1) * 2
     if None in s:
