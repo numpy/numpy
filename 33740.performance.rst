@@ -1,0 +1,6 @@
+Faster deallocation of ``StringDType`` arrays
+---------------------------------------------
+Deallocating a `numpy.dtypes.StringDType` array no longer clears every string
+before the memory is released, unless something else still holds a reference
+to the array's dtype instance. This speeds up many common StringDType
+operations.
