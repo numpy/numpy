@@ -1701,6 +1701,21 @@ class TestDateTime:
             # M8 + M8
             assert_raises(TypeError, np.add, dta, dtb)
 
+    def test_datetime_object_add_timedelta64(self):
+        # gh-15479
+        dates = np.array([datetime.datetime(2024, 1, 1)], dtype=object)
+        delta = np.timedelta64(2, "D")
+        expected = np.array([datetime.datetime(2024, 1, 3)], dtype=object)
+        assert_array_equal(dates + delta, expected, strict=True)
+        assert_array_equal(delta + dates, expected, strict=True)
+
+    def test_timedelta_object_add_datetime64(self):
+        deltas = np.array([datetime.timedelta(days=2)], dtype=object)
+        date = np.datetime64("2024-01-01", "D")
+        expected = np.array([datetime.date(2024, 1, 3)], dtype=object)
+        assert_array_equal(deltas + date, expected, strict=True)
+        assert_array_equal(date + deltas, expected, strict=True)
+
     def test_datetime_subtract(self):
         for dta, dtb, dtc, dtd, dte, dtnat, tda, tdb, tdc in \
                     [

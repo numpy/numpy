@@ -851,6 +851,11 @@ PyUFunc_AdditionTypeResolver(PyUFuncObject *ufunc,
                     operands, type_tup, out_dtypes);
     }
 
+    if (PyTypeNum_ISOBJECT(type_num1) || PyTypeNum_ISOBJECT(type_num2)) {
+        return PyUFunc_DefaultTypeResolver(ufunc, casting, operands,
+                    type_tup, out_dtypes);
+    }
+
     if ((type_num1 == NPY_STRING && type_num2 == NPY_STRING)
             || (type_num1 == NPY_UNICODE && type_num2 == NPY_UNICODE)) {
         // This is wrong, but only the DType matters here (String or Unicode) and
