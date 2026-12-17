@@ -259,6 +259,31 @@ class TestHistogram:
             assert_(x >= left)
             assert_(x < right)
 
+    def test_float16_bin_indices(self):
+        bounds = (np.float16(-1), np.float16(1))
+        edges = np.linspace(*bounds, 1601)
+        # Place one sample just below each upper edge.
+        samples = np.nextafter(edges[1:], edges[:-1])
+        counts, actual_edges = histogram(samples, bins=1600, range=bounds)
+        assert_array_equal(actual_edges, edges)
+        assert_array_equal(counts, 1)
+
+    def test_float16_range(self):
+        # The range can have lower precision than the returned edges.
+        bounds = (np.float16(-3), np.float16(2))
+        samples = np.linspace(*bounds, 1230, dtype=np.float32)
+        counts, edges = histogram(samples, bins=1229, range=bounds)
+        assert_array_equal(edges, samples)
+        assert_array_equal(counts[:-1], 1)
+        assert_equal(counts[-1], 2)
+
+    @pytest.mark.parametrize("dtype", [np.float16, np.float32, np.float64])
+    def test_subnormal_bin_width(self, dtype):
+        samples = np.arange(8, dtype=dtype) * np.finfo(dtype).smallest_subnormal
+        counts, edges = histogram(samples, bins=5)
+        expected, _ = histogram(samples, bins=edges)
+        assert_array_equal(counts, expected)
+
     def test_last_bin_inclusive_range(self):
         arr = np.array([0.,  0.,  0.,  1.,  2.,  3.,  3.,  4.,  5.])
         hist, edges = np.histogram(arr, bins=30, range=(-0.5, 5))
