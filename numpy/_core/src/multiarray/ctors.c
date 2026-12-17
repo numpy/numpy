@@ -1893,14 +1893,9 @@ PyArray_FromArray(PyArrayObject *arr, PyArray_Descr *newtype, int flags)
     }
 
     /* Raise an error if the casting rule isn't followed */
-    int can_cast = npy_can_cast_array_to(arr, newtype, casting);
-    if (can_cast < 0) {
-        goto fail;
-    }
-    if (can_cast == 0) {
-        npy_set_invalid_cast_error(
-                PyArray_DESCR(arr), newtype, casting, PyArray_NDIM(arr) == 0);
-        goto fail;
+    if (npy_raise_if_invalid_cast(arr, newtype, casting) < 0) {
+        Py_DECREF(newtype);
+        return NULL;
     }
 
     arrflags = PyArray_FLAGS(arr);
@@ -2010,10 +2005,6 @@ PyArray_FromArray(PyArrayObject *arr, PyArray_Descr *newtype, int flags)
     }
 
     return (PyObject *)ret;
-
-fail:
-    Py_DECREF(newtype);
-    return NULL;
 }
 
 /*NUMPY_API */

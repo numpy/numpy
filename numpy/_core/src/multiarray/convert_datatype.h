@@ -49,15 +49,15 @@ NPY_NO_EXPORT int
 dtype_kind_to_ordering(char kind);
 
 /*
- * Like PyArray_CanCastTypeTo and PyArray_CanCastArrayTo, but preserve
- * resolver exceptions and return -1 with an exception set on error.
+ * Return 0 if the cast is allowed, otherwise -1 with an exception set.
+ * Use the scalar variant for a raw scalar with no array object.
  */
 NPY_NO_EXPORT int
-npy_can_cast_type_to(PyArray_Descr *from, PyArray_Descr *to,
+npy_raise_if_invalid_cast(PyArrayObject *arr, PyArray_Descr *to,
         NPY_CASTING casting);
 
 NPY_NO_EXPORT int
-npy_can_cast_array_to(PyArrayObject *arr, PyArray_Descr *to,
+npy_raise_if_invalid_scalar_cast(PyArray_Descr *from, PyArray_Descr *to,
         NPY_CASTING casting);
 
 NPY_NO_EXPORT int
@@ -73,11 +73,6 @@ should_use_min_scalar_weak_literals(int narrs, PyArrayObject **arr);
 
 NPY_NO_EXPORT const char *
 npy_casting_to_string(NPY_CASTING casting);
-
-NPY_NO_EXPORT void
-npy_set_invalid_cast_error(
-        PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
-        NPY_CASTING casting, npy_bool scalar);
 
 NPY_NO_EXPORT PyArray_Descr *
 PyArray_CastDescrToDType(PyArray_Descr *descr, PyArray_DTypeMeta *given_DType);

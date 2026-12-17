@@ -794,6 +794,19 @@ dtype_kind_to_ordering(char kind)
 }
 
 
+/*
+ * Like PyArray_CanCastTypeTo and PyArray_CanCastArrayTo, but preserve
+ * resolver exceptions and return -1 with an exception set on error.
+ */
+static int
+npy_can_cast_type_to(PyArray_Descr *from, PyArray_Descr *to,
+        NPY_CASTING casting);
+
+static int
+npy_can_cast_array_to(PyArrayObject *arr, PyArray_Descr *to,
+        NPY_CASTING casting);
+
+
 /*NUMPY_API
  * Returns true if data of type 'from' may be cast to data of type
  * 'to' according to the rule 'casting'.
@@ -812,7 +825,7 @@ PyArray_CanCastTypeTo(PyArray_Descr *from, PyArray_Descr *to,
 }
 
 
-NPY_NO_EXPORT int
+static int
 npy_can_cast_type_to(PyArray_Descr *from, PyArray_Descr *to,
         NPY_CASTING casting)
 {
@@ -925,7 +938,7 @@ PyArray_CanCastArrayTo(PyArrayObject *arr, PyArray_Descr *to,
 }
 
 
-NPY_NO_EXPORT int
+static int
 npy_can_cast_array_to(PyArrayObject *arr, PyArray_Descr *to,
         NPY_CASTING casting)
 {
@@ -990,7 +1003,7 @@ npy_casting_to_string(NPY_CASTING casting)
  * @param casting The casting rule that was violated
  * @param scalar Boolean flag indicating if this was a "scalar" cast.
  */
-NPY_NO_EXPORT void
+static void
 npy_set_invalid_cast_error(
         PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
         NPY_CASTING casting, npy_bool scalar)
@@ -1005,6 +1018,31 @@ npy_set_invalid_cast_error(
     }
     PyErr_Format(PyExc_TypeError,
             msg, src_dtype, dst_dtype, npy_casting_to_string(casting));
+}
+
+
+NPY_NO_EXPORT int
+npy_raise_if_invalid_cast(PyArrayObject *arr, PyArray_Descr *to,
+        NPY_CASTING casting)
+{
+    int is_valid = npy_can_cast_array_to(arr, to, casting);
+    if (is_valid == 0) {
+        npy_set_invalid_cast_error(
+                PyArray_DESCR(arr), to, casting, PyArray_NDIM(arr) == 0);
+    }
+    return is_valid > 0 ? 0 : -1;
+}
+
+
+NPY_NO_EXPORT int
+npy_raise_if_invalid_scalar_cast(PyArray_Descr *from, PyArray_Descr *to,
+        NPY_CASTING casting)
+{
+    int is_valid = npy_can_cast_type_to(from, to, casting);
+    if (is_valid == 0) {
+        npy_set_invalid_cast_error(from, to, casting, NPY_TRUE);
+    }
+    return is_valid > 0 ? 0 : -1;
 }
 
 
