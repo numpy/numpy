@@ -386,9 +386,10 @@ class TestNewScalarIndexing:
         assert_array_equal(x[[2, 1, 0], :], x[::-1, :])
 
     def test_too_many_dimensions(self):
+        a = matrix([[1, 2], [3, 4]])
         for index in [(None,), (..., None), (slice(None), slice(None), None)]:
             assert_raises_regex(ValueError, 'shape too large to be a matrix',
-                                self.a.__getitem__, index)
+                                a.__getitem__, index)
 
 
 class TestPower:
