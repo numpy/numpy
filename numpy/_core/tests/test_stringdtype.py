@@ -1626,17 +1626,12 @@ def test_place(dtype):
     expected = np.array(["x", "world", "y" * 100, "z"], dtype=dtype)
     assert_array_equal(arr, expected)
 
-    # values aliasing the destination array must be handled safely; the
-    # string_to_string cast relies on NpyString_share_memory recognizing
-    # that a packed string shares memory with itself
+    # The values may alias the destination.
     np.place(arr, [True, True, True, True], arr)
     assert_array_equal(arr, expected)
 
 
 def test_flat_set_aliased(dtype):
-    # flat assignment copies element by element through the same cast
-    # fallback as np.place and, when the value aliases the destination,
-    # also relies on NpyString_share_memory recognizing identical strings
     arr = np.array(["hello", "world", "b" * 100], dtype=dtype)
     expected = arr.copy()
     arr.flat = arr

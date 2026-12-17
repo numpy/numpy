@@ -68,10 +68,6 @@ NpyString_cmp(const npy_static_string *s1, const npy_static_string *s2);
 NPY_NO_EXPORT size_t
 NpyString_size(const npy_packed_static_string *packed_string);
 
-NPY_NO_EXPORT int
-NpyString_share_memory(const npy_packed_static_string *s1, npy_string_allocator *a1,
-                       const npy_packed_static_string *s2, npy_string_allocator *a2);
-
 #ifdef __cplusplus
 }
 #endif
