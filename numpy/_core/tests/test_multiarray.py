@@ -5797,6 +5797,19 @@ class TestStringCompare:
             op(a, a)
         assert exc.value.ufunc is np.sqrt
 
+    @pytest.mark.parametrize("op, expected", [
+        (operator.eq, False),
+        (operator.ne, True),
+    ])
+    def test_no_loop_python_array_ufunc(self, op, expected):
+        class Sub(np.ndarray):
+            def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+                inputs = [np.asarray(x) for x in inputs]
+                return getattr(ufunc, method)(*inputs, **kwargs)
+
+        a = np.array([1, 2]).view(Sub)
+        assert_array_equal(op(a, np.array(["a", "b"])), [expected, expected])
+
     def test_string(self):
         g1 = np.array(["This", "is", "example"])
         g2 = np.array(["This", "was", "example"])
@@ -6313,6 +6326,26 @@ class TestArgmin:
         assert_equal(np.argmin(a), 1)
         a = a.repeat(129)
         assert_equal(np.argmin(a), 129)
+
+
+@pytest.mark.parametrize("reduction", [np.sum, np.minmax])
+@pytest.mark.parametrize("container", [np.array, list])
+def test_no_loop_inside_reduction(reduction, container):
+    calls = 0
+
+    class Obj:
+        def __add__(self, other):
+            nonlocal calls
+            calls += 1
+            return np.sqrt("a")
+
+        __le__ = __ge__ = __add__
+
+    with pytest.raises(_UFuncNoLoopError) as exc:
+        reduction(container([Obj(), Obj()]))
+    assert exc.value.ufunc is np.sqrt
+    assert calls == 1
+
 
 class TestMinMax:
 

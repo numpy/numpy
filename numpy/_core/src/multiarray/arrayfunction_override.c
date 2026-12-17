@@ -517,9 +517,7 @@ try_reduction(PyArray_ArrayFunctionDispatcherObject *self,
          * implementation, which may provide a fallback (e.g. `minmax` reducing
          * via `min`/`max`).  Any other error propagates.
          */
-        if (PyErr_ExceptionMatches(
-                _npy_module_state->static_pydata._UFuncNoLoopError)) {
-            PyErr_Clear();
+        if (npy_clear_no_loop_error(PyCFunction_GET_SELF(self->reduction))) {
             return 0;
         }
         return -1;
@@ -845,7 +843,7 @@ dispatcher_new(PyTypeObject *cls, PyObject *args, PyObject *kwargs)
         }
         if (!PyTuple_Check(reduction) ||
                 !PyArg_ParseTuple(reduction, "Oi:reduction", &callable, &kind) ||
-                !PyCallable_Check(callable)) {
+                !PyCFunction_Check(callable)) {
             PyErr_SetString(
                     PyExc_TypeError,
                     "reduction must be a (callable, kind) tuple");

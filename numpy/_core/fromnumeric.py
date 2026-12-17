@@ -3560,7 +3560,9 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     try:
         return _wrapreduction(a, um.minimummaximum, 'minmax', axis, None, out,
                               keepdims, initial, where)
-    except np._core._exceptions._UFuncNoLoopError:
+    except np._core._exceptions._UFuncNoLoopError as exc:
+        if exc.ufunc is not um.minimummaximum:
+            raise
         return _minmax_separate(a, axis, out, keepdims, initial, where)
 
 

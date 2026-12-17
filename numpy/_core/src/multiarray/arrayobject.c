@@ -948,6 +948,12 @@ array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op)
      * makes sense (following Python behavior for `==` and `!=`).
      * Effectively: Both *dtypes* told us that they cannot be compared.
      *
+     * In theory, the error could be raised from within an object loop, the
+     * solution to that could be pushing this into the ufunc (where we can
+     * distinguish the two easily).  In practice, it seems like it should not
+     * but a huge problem:  The ufunc loop will itself call `==` which should
+     * probably never raise a UFuncNoLoopError.
+     *
      * TODO: If/once we correctly push structured comparisons into the ufunc
      *       we could consider pushing this path into the ufunc itself as a
      *       fallback loop (which ignores the input arrays).
@@ -956,22 +962,8 @@ array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op)
      */
     if (result == NULL
             && (cmp_op == Py_EQ || cmp_op == Py_NE)
-            && PyErr_ExceptionMatches(
-                    state->static_pydata._UFuncNoLoopError)) {
-        /*
-         * A missing loop in the comparison itself has no Python traceback
-         * yet. Propagate errors from Python code called by the loop, e.g.
-         * an object's __eq__ calling another ufunc.
-         */
-        PyObject *exc = PyErr_GetRaisedException();
-        PyObject *tb = PyException_GetTraceback(exc);
-        if (tb != NULL) {
-            Py_DECREF(tb);
-            PyErr_SetRaisedException(exc);
-            return NULL;
-        }
-        Py_DECREF(exc);
-
+            && npy_clear_no_loop_error(
+                    cmp_op == Py_EQ ? state->n_ops.equal : state->n_ops.not_equal)) {
         PyArrayObject *array_other = (PyArrayObject *)PyArray_FROM_O(other);
         if (array_other == NULL) {
             return NULL;
