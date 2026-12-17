@@ -143,18 +143,6 @@ class IndexingStructured0D(Benchmark):
         self.b['a'] = self.a['a']
 
 
-class StructuredScalarAssignment(Benchmark):
-    params = ["i8", "O", "8i8"]
-    param_names = ["field_dtype"]
-
-    def setup(self, field_dtype):
-        self.records = np.zeros(100, dtype=[("field", field_dtype)])
-
-    def time_assign_field(self, field_dtype):
-        for record in self.records:
-            record["field"] = 1
-
-
 class FlatIterIndexing(Benchmark):
     def setup(self):
         self.a = np.ones((200, 50000))
