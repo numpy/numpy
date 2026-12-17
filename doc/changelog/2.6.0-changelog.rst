@@ -2,200 +2,193 @@
 Contributors
 ============
 
-A total of 186 people contributed to this release.  People with a "+" by their
+A total of 179 people contributed to this release.  People with a "+" by their
 names contributed a patch for the first time.
 
-* !DWesl
-* !GalaxySnail
-* !ageorgou +
-* !dhrub chatterjee +
-* !dukotheduckie +
-* !fjokiv +
-* !h-vetinari
-* !ndthr +
-* !rahulkotargasthi +
-* Abhinay Reddy Keesara +
-* Abhijeetsingh Meena +
-* Adhyan Gupta +
-* Adnan Sami +
-* Adrian +
-* Adrián Muñoz Perera +
-* Agriya Khetarpal
-* Albert T. Wong +
-* Alejandro Garcia de Paredes
-* Alfred E. Heggestad +
-* Anastasis Georgoulas +
-* Andrew Nelson
-* Andy +
-* Aniket Singh Yadav
-* Anirudh +
-* Ankit Ahlawat
-* Anshika Gupta +
-* Antareep Sarkar
-* Anush Vishwakarma +
-* Ari Kahan +
-* Arthur Lacote
-* Aryan Gorde +
-* Ashutosh Devpura +
-* Atharva Kulkarni +
-* Badri Vishal Pandey +
-* Bharath Pranav +
-* Bhuvansh Kataria +
-* Brad Smith
-* Calvin Zeng +
-* Charalampos Stratakis
-* Charles Harris
-* Chirag Dhamange +
-* Chris Ninham +
-* Christof Kaufmann +
-* Corencas +
-* DV-AG +
-* Daniele Parmeggiani +
-* Dante +
-* David King +
-* David Woods
-* Devam0311 +
-* Dimitri Papadopoulos Orfanos
-* Dragos-Georgian Ion +
-* Eero Vaher
-* Eugenio "Jay" Zuccarelli +
-* Faris Basha TM +
-* Francesca Rizzo +
-* Fun-Projects-Learn +
-* Ganesh Kathiresan
-* Geonho +
-* Gleb Popov +
-* Gopu Yeshwanth Reddy +
-* Greg Wong +
-* Grzegorz Bokota
-* Gustav Lantz +
-* Hariom +
-* Harsh K. Singh +
-* Harshil Kain +
-* HughStanway +
-* Iason Krommydas
-* Ijtihed Kilani
-* Inessa Pawson
-* Isha Zhang +
-* James Davies +
-* Jelle Zijlstra +
-* Johnny Kao +
-* Joren Hammudoglu
-* Jost Migenda +
-* Jules Vanaret +
-* Julia Poo
-* Kadir Barut +
-* Kevin Sheppard
-* Kevin Turcios +
-* Kumar Aditya
-* Lakshay Garg
-* Lance Li +
-* Lawson Darrow +
-* Lazizbek Ergashev +
-* LeeMEow23 +
-* Likhitha J +
-* Lim Jooyoung +
-* Luca Citi +
-* Lucas Colley
-* Ludovic Henry +
-* Maanas Arora
-* Malcolm Smith
-* Manuel Jacob +
-* Marco Edward Gorelli
-* Maria Korotkina +
-* Markus Großer +
-* Marten van Kerkwijk
-* Matt Haberland
-* Matthew Digman +
-* Matthias Bussonnier
-* Matti Picus
-* Mayank Devnani +
-* Michael Cogan +
-* Michael Newman +
-* Michael Niklas +
-* Michael Prokop +
-* Michael Zhan +
-* Mike Boyle
-* Mohammad Altamash +
-* Mohd Maaz Khan +
-* Muhammad Hafiz Azhari +
-* MyUserNameWasTakenLinux +
-* NGUYỄN QUỐC TUẤN +
-* Naseweisssss +
-* Nathan Goldbaum
-* Nikhil Tamvada +
-* Nikita Berezyuk +
-* Nishidh +
-* Paul Caprioli
-* Peter Hawkins
-* Philipp A. +
-* Pieter Eendebak
-* Pragyaan Gaur +
-* Prahi +
-* Prashik Humane +
-* Pratham Hole +
-* Raghuveer Devulapalli
-* Ralf Gommers
-* Rayson Yeap +
-* Ria Khatoniar +
-* Riaz1729 +
-* Riku Sakamoto
-* Rito Takeuchi +
-* Rohan Santhosh Kumar +
-* Rohit Goswami
-* Rudransh Shekhar +
-* Rupesh Sharma
-* Russell Keith-Magee
-* Saad +
-* Saba Siddique
-* Sacha Jungerman +
-* Sahil Faizal +
-* Sarvesh Vetrivel +
-* Sayed Awad
-* Scott Shambaugh
-* Seaic Mac Murchadha +
-* Sebastian Berg
-* Sharat Krishnan +
-* Shikhar Goel +
-* Shiv +
-* Shoumik Chakravarty +
-* Shubham Bansal +
-* Stanisław Wasiutyński +
-* Steve Stagg
-* Sukey Zhou +
-* Swayam Singh
-* Syed Labeeq Sajid Bukhari +
-* Thomas Gu +
-* Ties Jan Hefting +
-* Tongde Sun +
-* Travis Fortney +
-* Tyler Pacheco +
-* Tyler Reddy
-* VectorPeak +
-* Vineet Kumar
-* Vishal Kerlekar +
-* Vishal Rajesh Kushwaha +
-* Wang Yang (杨旺)
-* Wanja Schulze +
-* Warren Weckesser
-* William Andrea
-* Wizzerinus +
-* Yasmina Balalina +
-* Yeonho Kim +
-* Yuka Sadaoka +
-* Yuta Nakamura +
-* Zenub Naqvi +
-* artem dmitriev +
-* ernie +
-* farisbasha +
-* layeh +
-* linzch3 +
-* ssmore +
+!Adrian
+!Andy
+!Anirudh
+!Corencas
+!DV-AG
+!DWesl
+!Dante
+!Devam0311
+!Fun-Projects-Learn
+!GalaxySnail
+!Hariom
+!HulusiOzy
+!LeeMEow23
+!Prahi
+!Riaz1729
+!Saad
+!Shiv
+!ageorgou
+!dhrub chatterjee
+!dukotheduckie
+!ernie
+!h-vetinari
+!layeh
+!linzch3
+!ndthr
+!rahulkotargasthi
+!ssmore
+Abhijeetsingh Meena
+Abhinay Reddy Keesara
+Adhyan Gupta
+Adnan Sami
+Adrián Muñoz Perera
+Agriya Khetarpal
+Albert T. Wong
+Alejandro Garcia de Paredes
+Alfred E. Heggestad
+Anastasis Georgoulas
+Andrew Nelson
+Aniket Singh Yadav
+Ankit Ahlawat
+Antareep Sarkar
+Anush Vishwakarma
+Artem Dmitriev
+Arthur Lacote
+Aryan Gorde
+Ashutosh Devpura
+Atharva Kulkarni
+Badri Vishal Pandey
+Bharath Pranav
+Bhuvansh Kataria
+Brad Smith
+Calvin Zeng
+Charalampos Stratakis
+Charles Harris
+Chirag Dhamange
+Chris Ninham
+Christof Kaufmann
+David King
+David Woods
+Dimitri Papadopoulos Orfanos
+Dragos-Georgian Ion
+Eero Vaher
+Eugenio "Jay" Zuccarelli
+Faris Basha TM
+Francesca Rizzo
+Ganesh Kathiresan
+Geonho Moon
+Gleb Popov
+Gopu Yeshwanth Reddy
+Greg Wong
+Grzegorz Bokota
+Gustav Lantz
+Harsh K. Singh
+Harshil Kain
+Hugh Stanway
+Iason Krommydas
+Ijtihed Kilani
+Inessa Pawson
+Isha Zhang
+James Davies
+Jelle Zijlstra
+Johnny Kao
+Joren Hammudoglu
+Jost Migenda
+Jules Vanaret
+Kadir Barut
+Kevin Sheppard
+Kevin Turcios
+Kumar Aditya
+Lakshay Garg
+Lance Li
+Lawson Darrow
+Lazizbek Ergashev
+Likhitha J
+Lim Jooyoung
+Luca Citi
+Lucas Colley
+Ludovic Henry
+Maanas Arora
+Malcolm Smith
+Manuel Jacob
+Maria Korotkina
+Markus Großer
+Marten van Kerkwijk
+Matt Haberland
+Matthew Digman
+Matthias Bussonnier
+Matti Picus
+Mayank Devnani
+Michael Cogan
+Michael Loeffler
+Michael Newman
+Michael Niklas
+Michael Prokop
+Michael Zhan
+Mike Kruskal
+Mohammad Altamash
+Mohd Maaz Khan
+Muhammad Hafiz Azhari
+MyUserNameWasTakenLinux
+NGUYỄN QUỐC TUẤN
+Nathan Goldbaum
+Nikhil Tamvada
+Nikita Berezyuk
+Nishidh
+Paul Caprioli
+Peter Hawkins
+Philipp A.
+Pieter Eendebak
+Pragyaan Gaur
+Prashik Humane
+Pratham Hole
+Raghuveer Devulapalli
+Ralf Gommers
+Rayson Yeap
+Ria Khatoniar
+Riku Sakamoto
+Rito Takeuchi
+Rohan Santhosh Kumar
+Rohit Goswami
+Rudransh Shekhar
+Russell Keith-Magee
+Ryan Lin
+Sacha Jungerman
+Sahil Faizal
+Sarvesh Vetrivel
+Sayed Awad
+Scott Shambaugh
+Seaic Mac Murchadha
+Sebastian Berg
+Sharat Krishnan
+Shikhar Goel
+Shoumik Chakravarty
+Shubham Bansal
+Stanisław Wasiutyński
+Steve Stagg
+Sukey Zhou
+Swayam Singh
+Syed Labeeq Sajid Bukhari
+Thomas Gu
+Ties Jan Hefting
+Tongde Sun
+Travis Fortney
+Tyler Pacheco
+Tyler Reddy
+Veit Heller
+Vineet Kumar
+Vishal Kerlekar
+Vishal Rajesh Kushwaha
+Wang Yang (杨旺)
+Wanja Schulze
+Warren Weckesser
+William Andrea
+Xingyue Zhu
+Yeonho Kim
+Yiming Dai
+Yuka Sadaoka
+Yuta Nakamura
+Zenub Naqvi
 
 Pull requests merged
 ====================
 
-A total of 1107 pull requests were merged for this release.
+A total of 1141 pull requests were merged for this release.
 
 * `#26214 <https://github.com/numpy/numpy/pull/26214>`__: ENH: Improve performance of np.broadcast_arrays and expire deprecation...
 * `#26255 <https://github.com/numpy/numpy/pull/26255>`__: ENH: Added display modes for ``show_runtime``
@@ -231,6 +224,7 @@ A total of 1107 pull requests were merged for this release.
 * `#31431 <https://github.com/numpy/numpy/pull/31431>`__: ENH: New-style object sorting with descending support and NaN...
 * `#31457 <https://github.com/numpy/numpy/pull/31457>`__: CI: add ``zizmor`` security scanning for GitHub Actions workflows
 * `#31482 <https://github.com/numpy/numpy/pull/31482>`__: TYP: Fix ``ma.[as[any]]array`` fallback overloads
+* `#31492 <https://github.com/numpy/numpy/pull/31492>`__: BEG: Begin NumPy 2.6.0 development
 * `#31503 <https://github.com/numpy/numpy/pull/31503>`__: ENH: use PyMem_RawMalloc instead of system allocator for better...
 * `#31507 <https://github.com/numpy/numpy/pull/31507>`__: MAINT: Bump github/codeql-action from 4.35.4 to 4.35.5
 * `#31508 <https://github.com/numpy/numpy/pull/31508>`__: MAINT: Bump int128/hide-comment-action from 1.58.0 to 1.59.0
@@ -1299,9 +1293,41 @@ A total of 1107 pull requests were merged for this release.
 * `#33547 <https://github.com/numpy/numpy/pull/33547>`__: BUG: fix dot test casting uninitialized memory to datetime64...
 * `#33550 <https://github.com/numpy/numpy/pull/33550>`__: TST/BUG: mark ``test_legacy_user_dtype_unchanged`` as thread-unsafe...
 * `#33563 <https://github.com/numpy/numpy/pull/33563>`__: TST/BUG: fix lost-update race in test_arg_locking that can hang...
+* `#33575 <https://github.com/numpy/numpy/pull/33575>`__: TST: make threaded tests fail instead of hanging when a worker...
 * `#33580 <https://github.com/numpy/numpy/pull/33580>`__: DOC: Add browsable API reference for numpy.random (#33132)
 * `#33581 <https://github.com/numpy/numpy/pull/33581>`__: TYP: Improved binary ufunc shape-typing for array/scalar input...
 * `#33593 <https://github.com/numpy/numpy/pull/33593>`__: MAINT: indicate limited memory availability for TSan CI (#33589)
-* `#33575 <https://github.com/numpy/numpy/pull/33575>`__: TST: make threaded tests fail instead of hanging when a worker...
+* `#33598 <https://github.com/numpy/numpy/pull/33598>`__: REL: Prepare for the NumPy 2.6.0rc1 release
 * `#33606 <https://github.com/numpy/numpy/pull/33606>`__: TST: move packages between dependency groups (#33553)
-
+* `#33615 <https://github.com/numpy/numpy/pull/33615>`__: CI: use CC and CXX instead of update-alternatives to select gcc-10...
+* `#33642 <https://github.com/numpy/numpy/pull/33642>`__: BUG: fix logic error in copyto alignment check
+* `#33643 <https://github.com/numpy/numpy/pull/33643>`__: BUG: fix reference leak in matmul with object out array (#33597)
+* `#33644 <https://github.com/numpy/numpy/pull/33644>`__: BUG: Fix comparisons of void subarrays (#33604)
+* `#33645 <https://github.com/numpy/numpy/pull/33645>`__: DOC: remove stale ptp docs (#33631)
+* `#33646 <https://github.com/numpy/numpy/pull/33646>`__: TST: simplify and slim down deadlock test helper (#33635)
+* `#33648 <https://github.com/numpy/numpy/pull/33648>`__: MAINT: Update cibuildwheel to v4.4.0 (#33641)
+* `#33650 <https://github.com/numpy/numpy/pull/33650>`__: MAINT: skip ccache on MacOS Intel CI
+* `#33661 <https://github.com/numpy/numpy/pull/33661>`__: CI: Build and test for Pyodide 315 (2026_5 ABI)
+* `#33662 <https://github.com/numpy/numpy/pull/33662>`__: BUG: fix lifetime issues in object dtype operations (#33596)
+* `#33691 <https://github.com/numpy/numpy/pull/33691>`__: MAINT: disable armhf CI
+* `#33694 <https://github.com/numpy/numpy/pull/33694>`__: BUG: Mark two tests that require fork/subprocesses (#33537)
+* `#33695 <https://github.com/numpy/numpy/pull/33695>`__: MAINT: avoid ppc64le gcc ICE (#33667)
+* `#33696 <https://github.com/numpy/numpy/pull/33696>`__: BUG: Match vectorcallfunc signature in dispatcher_vectorcall...
+* `#33736 <https://github.com/numpy/numpy/pull/33736>`__: DOC: document NPY_ENABLE_CPU_FEATURES and NPY_DISABLE_CPU_FEATURES...
+* `#33737 <https://github.com/numpy/numpy/pull/33737>`__: BUG: Match indexed ufunc loop definitions to declarations (#33715)
+* `#33738 <https://github.com/numpy/numpy/pull/33738>`__: TYP: Typing backports
+* `#33756 <https://github.com/numpy/numpy/pull/33756>`__: BUG: raise MemoryError when VOID_compare fails to allocate a...
+* `#33757 <https://github.com/numpy/numpy/pull/33757>`__: BUG: fix lexsort of byte-swapped unicode arrays (#33748)
+* `#33758 <https://github.com/numpy/numpy/pull/33758>`__: BUG: Fix small regressions in current NumPy 2.6 rc (#33749)
+* `#33773 <https://github.com/numpy/numpy/pull/33773>`__: MAINT: Revert conversion of built-in DTypes to heap types (#33763)
+* `#33791 <https://github.com/numpy/numpy/pull/33791>`__: DOC: Adjust note on heap type support for user DTypes
+* `#33809 <https://github.com/numpy/numpy/pull/33809>`__: BUG: raise MemoryError when iterator allocation fails (#33790)
+* `#33810 <https://github.com/numpy/numpy/pull/33810>`__: BUG: avoid freeing uninitialized pointer when tokenizer init...
+* `#33812 <https://github.com/numpy/numpy/pull/33812>`__: TYP: ``void``\ : preserve the ``dtype`` scalar type in constructor...
+* `#33822 <https://github.com/numpy/numpy/pull/33822>`__: MAINT: bump openblas version
+* `#33831 <https://github.com/numpy/numpy/pull/33831>`__: BUG: make SeedSequence.spawn thread safe using critical section...
+* `#33832 <https://github.com/numpy/numpy/pull/33832>`__: BUG: Do not release the base of a non-writeback view in setflags...
+* `#33833 <https://github.com/numpy/numpy/pull/33833>`__: BUG: Fix missing implied feature definitions with cpu-baseline=none...
+* `#33834 <https://github.com/numpy/numpy/pull/33834>`__: ENH: Enable Highway baseline fallback for quicksort (#33807)
+* `#33840 <https://github.com/numpy/numpy/pull/33840>`__: BUG: fft: return a copy and honor out for empty axes (#33654)
+* `#33841 <https://github.com/numpy/numpy/pull/33841>`__: BUG: Warn when the deprecated ``typing.NBitBase`` is accessed...
