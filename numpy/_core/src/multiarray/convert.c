@@ -13,7 +13,6 @@
 #include "numpy/arrayscalars.h"
 
 
-#include "alloc.h"
 #include "common.h"
 #include "arrayobject.h"
 #include "ctors.h"
@@ -24,8 +23,6 @@
 #include "array_assign.h"
 
 #include "convert.h"
-#include "array_coercion.h"
-#include "refcount.h"
 #include "getset.h"
 #include "npy_static_data.h"
 #include "module_state.h"
@@ -428,52 +425,6 @@ PyArray_ToString(PyArrayObject *self, NPY_ORDER order)
     ret = PyBytes_FromStringAndSize(PyArray_DATA(contig), numbytes);
     Py_DECREF(contig);
     return ret;
-}
-
-/*NUMPY_API*/
-NPY_NO_EXPORT int
-PyArray_FillWithScalar(PyArrayObject *arr, PyObject *obj)
-{
-
-    if (PyArray_FailUnlessWriteable(arr, "assignment destination") < 0) {
-        return -1;
-    }
-
-    PyArray_Descr *descr = PyArray_DESCR(arr);
-
-    /*
-     * If we knew that the output array has at least one element, we would
-     * not actually need a helping buffer, we always null it, just in case.
-     * Use `long double` to ensure that the heap allocation is aligned.
-     */
-    size_t n_max_align_t = (descr->elsize + sizeof(long double) - 1) / sizeof(long double);
-    NPY_ALLOC_WORKSPACE(value, long double, 2, n_max_align_t);
-    if (value == NULL) {
-        return -1;
-    }
-    if (PyDataType_FLAGCHK(descr, NPY_NEEDS_INIT)) {
-        memset(value, 0, descr->elsize);
-    }
-
-    if (PyArray_Pack(descr, value, obj) < 0) {
-        npy_free_workspace(value);
-        return -1;
-    }
-
-    /*
-     * There is no cast anymore, the above already coerced using scalar
-     * coercion rules
-     */
-    int retcode = raw_array_assign_scalar(
-            PyArray_NDIM(arr), PyArray_DIMS(arr), descr,
-            PyArray_BYTES(arr), PyArray_STRIDES(arr),
-            descr, (void *)value, NPY_UNSAFE_CASTING);
-
-    if (PyDataType_REFCHK(descr)) {
-        PyArray_ClearBuffer(descr, (void *)value, 0, 1, 1);
-    }
-    npy_free_workspace(value);
-    return retcode;
 }
 
 /*
