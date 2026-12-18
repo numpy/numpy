@@ -1291,10 +1291,10 @@ User-defined data types
 
     The number of user DTypes known to numpy is stored in
     ``NPY_NUMUSERTYPES``, a static global variable that is public in the
-    C API.  Accessing this symbol is inherently *not* thread-safe. If
-    for some reason you need to use this API in a multithreaded context,
-    you will need to add your own locking, NumPy does not ensure new
-    data types can be added in a thread-safe manner.
+    C API.  :c:func:`PyArray_RegisterDataType` is thread-safe, but reading
+    this symbol directly while another thread registers a data type is not;
+    use :c:func:`PyArray_DescrFromType` to look up a type number instead.
+    Registering casts for a data type is not thread-safe.
 
 .. c:function:: int PyArray_RegisterCastFunc( \
         PyArray_Descr* descr, int totype, PyArray_VectorUnaryFunc* castfunc)
