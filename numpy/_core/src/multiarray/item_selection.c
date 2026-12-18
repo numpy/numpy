@@ -2133,7 +2133,6 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
                 _unaligned_strided_byte_copy(valbuffer, (npy_intp) elsize,
                                              its[j]->dataptr, astride, N, elsize);
                 if (swaps[j]) {
-                    /* unicode and complex items are not swapped as a whole */
                     PyDataType_GetArrFuncs(PyArray_DESCR(mps[j]))->copyswapn(
                             valbuffer, (npy_intp) elsize, NULL, 0, N, 1, mps[j]);
                 }
