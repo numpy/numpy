@@ -3006,7 +3006,7 @@ nonzero_idxs_1D_bool(npy_intp count, npy_intp nonzero_count, char *data,
     * the fast bool count is followed by this sparse path is faster
     * than combining the two loops, even for larger arrays
     */
-   npy_intp * multi_index_end = multi_index + nonzero_count;
+    npy_intp *multi_index_end = multi_index + nonzero_count;
 
     if (((double)nonzero_count / count) <= 0.1) {
         npy_intp subsize;
@@ -3026,7 +3026,6 @@ nonzero_idxs_1D_bool(npy_intp count, npy_intp nonzero_count, char *data,
         * stalls that are very expensive on most modern processors.
         */
     else {
-        npy_intp *multi_index_end = multi_index + nonzero_count;
         npy_intp j = 0;
 
         /* Manually unroll for GCC and maybe other compilers */
@@ -3109,31 +3108,35 @@ PyArray_Nonzero(PyArrayObject *self)
         goto finish;
     }
 
-    int bytes_not_swapped = PyArray_ISNOTSWAPPED(self);
-    int optimized_count = PyArray_TRIVIALLY_ITERABLE(self) && bytes_not_swapped && PyArray_ISALIGNED(self);
-    if (optimized_count ) {
-        npy_intp * multi_index = (npy_intp *)PyArray_DATA(ret);
-        char * data = PyArray_BYTES(self);
-        const npy_intp* M_strides = PyArray_STRIDES(self);
-        npy_intp count_first_dim = PyArray_DIM(self, 0);
+    /*
+     * Fast paths for 1-D and 2-D arrays of (aligned, native byte order)
+     * boolean, integer and floating point types. The loops use the array
+     * strides, so the array does not have to be contiguous.
+     */
+    if (ndim <= 2 && PyArray_ISNOTSWAPPED(self) && PyArray_ISALIGNED(self)) {
+        npy_intp *multi_index = (npy_intp *)PyArray_DATA(ret);
+        char *data = PyArray_BYTES(self);
+        const npy_intp *strides = PyArray_STRIDES(self);
+        npy_intp fast_count;
 
         NPY_BEGIN_THREADS_DEF;
         if (!needs_api) {
-            NPY_BEGIN_THREADS_THRESHOLDED(count_first_dim);
+            NPY_BEGIN_THREADS_THRESHOLDED(PyArray_SIZE(self));
         }
-        npy_bool executed = NPY_FALSE;
         /* avoid function call for bool */
-        if ( (ndim ==  1) && is_bool) {
-            nonzero_idxs_1D_bool(count_first_dim, nonzero_count, data, M_strides[0], multi_index);
-            executed = NPY_TRUE;
+        if (ndim == 1 && is_bool) {
+            nonzero_idxs_1D_bool(PyArray_DIM(self, 0), nonzero_count, data,
+                                 strides[0], multi_index);
+            fast_count = nonzero_count;
         }
         else {
-            executed = nonzero_idxs_dispatcher((void*)data, multi_index, PyArray_NDIM(self),
-                                PyArray_SHAPE(self), M_strides, dtype->type_num, nonzero_count);
+            fast_count = nonzero_idxs_dispatcher(
+                    data, multi_index, ndim, PyArray_SHAPE(self), strides,
+                    dtype->type_num, nonzero_count);
         }
         NPY_END_THREADS;
-        if (executed) {
-            added_count = nonzero_count;
+        if (fast_count >= 0) {
+            added_count = fast_count;
             goto finish;
         }
     }
@@ -3154,7 +3157,6 @@ PyArray_Nonzero(PyArrayObject *self)
         for (npy_intp j = 0; j < count; ++j) {
             if (nonzero(data, self)) {
                 if (++added_count > nonzero_count) {
-
                     break;
                 }
                 *multi_index++ = j;

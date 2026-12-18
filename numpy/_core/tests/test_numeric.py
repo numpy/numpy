@@ -2090,6 +2090,24 @@ class TestNonzero:
         expected = np.arange(1, b.size, 2)
         assert_equal(np.nonzero(b)[0], expected)
 
+    @pytest.mark.parametrize("dtype", [
+        bool, np.int8, np.uint16, np.int32, np.uint64, np.float32, np.float64,
+        np.complex128])
+    def test_nonzero_memory_layout(self, dtype):
+        # The result (always in C order) must not depend on the memory layout
+        rng = np.random.default_rng(1234)
+        c = (rng.random((7, 5)) < 0.5).astype(dtype)
+        f = np.asfortranarray(c)
+        arrays = [c, f, c.T, f.T, c[::-1], c[:, ::-1], c[::2, ::2],
+                  f[1:, ::2], c[3], c[:, 2], c[::-2, 1]]
+        for arr in arrays:
+            # object arrays do not use any of the fast paths
+            expected = np.nonzero(arr.astype(object))
+            result = np.nonzero(arr)
+            assert len(result) == arr.ndim
+            for res, exp in zip(result, expected):
+                assert_array_equal(res, exp)
+
     def test_count_nonzero_non_aligned_array(self):
         # gh-27523
         b = np.zeros(64 + 1, dtype=np.int8)[1:]
