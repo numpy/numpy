@@ -76,15 +76,13 @@ def test_overlapping_assignments():
         _check_assignment(srcidx, dstidx)
 
 
-@pytest.mark.parametrize("use_copyto", [False, True], ids=["setitem", "copyto"])
-def test_overlapping_strided_assignment(use_copyto):
+def test_overlapping_strided_assignment():
+    _check_assignment(np.index_exp[0, :5], np.index_exp[0, ::2])
+
     x = np.arange(5)
     expected = x.copy()
     expected[::2] = expected[:3].copy()
-    if use_copyto:
-        np.copyto(x[::2], x[:3])
-    else:
-        x[::2] = x[:3]
+    np.copyto(x[::2], x[:3])
     assert_array_equal(x, expected)
 
 
@@ -110,11 +108,12 @@ def test_empty_flat_slice_does_not_copy_source():
 
 
 def test_copyto_overlapping_where_mask():
-    a = np.array([True, False, False, True, False])
-    s = a[::2]
+    a = np.array([True, False, True, False, True, False, True])
+    s = a[:4]
+    mask = a[5:1:-1]
     expected = a.copy()
-    np.copyto(expected[2:], s.copy(), where=s.copy())
-    np.copyto(a[2:], s, where=s)
+    np.copyto(expected[::2], s.copy(), where=mask.copy())
+    np.copyto(a[::2], s, where=mask)
     assert_array_equal(a, expected)
 
 

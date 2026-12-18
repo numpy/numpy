@@ -382,7 +382,18 @@ PyArray_AssignArray(PyArrayObject *dst, PyArrayObject *src,
         npy_uintp dst_first = (npy_uintp)PyArray_DATA(dst);
         npy_uintp src_last = src_first + last * PyArray_STRIDE(src, src_axis);
         npy_uintp dst_last = dst_first + last * PyArray_STRIDE(dst, 0);
-        src_crosses_dst = (src_first >= dst_first) != (src_last >= dst_last);
+        /*
+         * The inner loop starts at the low end of dst and reverses if
+         * src is below dst there.
+         */
+        if (PyArray_STRIDE(dst, 0) < 0) {
+            src_crosses_dst = src_last < dst_last ?
+                    src_first > dst_first : src_first < dst_first;
+        }
+        else {
+            src_crosses_dst = src_first < dst_first ?
+                    src_last > dst_last : src_last < dst_last;
+        }
     }
 
     /*
