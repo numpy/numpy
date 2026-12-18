@@ -1,7 +1,1 @@
-`numpy.lexsort` handles byte-swapped unicode and complex keys
--------------------------------------------------------------
-`numpy.lexsort` now sorts keys with a non-native byte order and a unicode or
-complex dtype correctly. Before, each element of such a key was byte-swapped
-as a whole instead of per character or per real and imaginary part, so for
-example ``np.lexsort((np.array(["pear", "apple", "fig"], dtype=">U5"),))``
-returned ``[2, 0, 1]`` on little-endian machines instead of ``[1, 2, 0]``.
+* `numpy.lexsort` now sorts byte-swapped unicode and complex keys correctly.
