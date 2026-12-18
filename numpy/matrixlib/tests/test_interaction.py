@@ -154,6 +154,9 @@ def test_stack():
     m = np.matrix([[1, 2], [3, 4]])
     assert_raises_regex(ValueError, 'shape too large to be a matrix',
                         np.stack, [m, m])
+    m = np.matrix([[1, 2]])
+    assert_raises_regex(ValueError, 'shape too large to be a matrix',
+                        np.stack, [m, m], axis=-1)
 
 
 def test_object_scalar_multiply():

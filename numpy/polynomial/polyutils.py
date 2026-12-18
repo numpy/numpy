@@ -232,11 +232,11 @@ def getdomain(x):
     """
     [x] = as_series([x], trim=False)
     if x.dtype.char in np.typecodes['Complex']:
-        rmin, rmax = x.real.min(), x.real.max()
-        imin, imax = x.imag.min(), x.imag.max()
+        rmin, rmax = np.minmax(x.real)
+        imin, imax = np.minmax(x.imag)
         return np.array((complex(rmin, imin), complex(rmax, imax)))
     else:
-        return np.array((x.min(), x.max()))
+        return np.array(np.minmax(x))
 
 def mapparms(old, new):
     """
@@ -533,7 +533,7 @@ def _div(mul_f, c1, c2):
     # c1, c2 are trimmed copies
     [c1, c2] = as_series([c1, c2])
     if c2[-1] == 0:
-        raise ZeroDivisionError  # FIXME: add message with details to exception
+        raise ZeroDivisionError("division by the zero polynomial")
 
     lc1 = len(c1)
     lc2 = len(c2)

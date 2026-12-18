@@ -4302,7 +4302,8 @@ cdef class RandomState:
         Parameters
         ----------
         n : int
-            Number of experiments.
+            Number of experiments. Floats are also accepted, but they will be
+            truncated to integers before validation.
         pvals : sequence of floats, length p
             Probabilities of each of the ``p`` different outcomes.  These
             must sum to 1 (however, the last element is always assumed to
@@ -4325,6 +4326,16 @@ cdef class RandomState:
         See Also
         --------
         random.Generator.multinomial: which should be used for new code.
+
+        Notes
+        -----
+        .. versionchanged:: 2.5.0
+            The stream of variates for a given seed once again matches
+            NumPy 1.16 and earlier. NumPy 1.17.0 inadvertently changed the
+            internal binomial sampler used by this method; the fix for
+            `binomial` in 1.17.3 did not cover `multinomial`, so seeded
+            outputs from NumPy 1.17.0 through 2.4.x differ from those of
+            both earlier and later versions.
 
         Examples
         --------

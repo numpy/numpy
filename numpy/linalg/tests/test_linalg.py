@@ -976,6 +976,29 @@ def test_pinv_rtol_arg():
         np.linalg.pinv(a, rcond=0.5, rtol=0.5)
 
 
+@pytest.mark.parametrize("dtype", [np.int16, np.int64, np.uint8, np.bool_])
+def test_pinv_rtol_none_non_inexact(dtype):
+    # gh-30917: the default tolerance must come from the dtype pinv
+    # computes in, not from the input dtype (finfo rejects integers).
+    a = np.array([[1, 2, 3], [4, 1, 1], [2, 3, 1]]).astype(dtype)
+    expected = np.linalg.pinv(a.astype(np.float64), rtol=None)
+    res = np.linalg.pinv(a, rtol=None)
+    assert res.dtype == expected.dtype
+    assert_almost_equal(res, expected)
+
+
+@pytest.mark.parametrize("shape", [(0, 3), (3, 0), (0, 0), (2, 0, 3)])
+@pytest.mark.parametrize("dtype", [np.int64, np.float32, np.complex64])
+def test_pinv_empty_dtype(shape, dtype):
+    # gh-18527: the empty shortcut must return the same dtype as the
+    # svd path does for a non-empty input.
+    res = np.linalg.pinv(np.empty(shape, dtype=dtype))
+    ref = np.linalg.pinv(np.ones((1, 1), dtype=dtype))
+    assert res.shape == shape[:-2] + shape[-2:][::-1]
+    assert res.dtype == ref.dtype
+    assert np.linalg.pinv(np.empty(shape, dtype=dtype), rtol=None).dtype == ref.dtype
+
+
 class DetCases(LinalgSquareTestCase, LinalgGeneralizedSquareTestCase):
 
     def do(self, a, b, tags):
@@ -1397,12 +1420,9 @@ class _TestNormGeneral(_TestNormBase):
             self.check_dtype(at, an)
             assert_almost_equal(an, 0.0)
 
-            with warnings.catch_warnings():
-                warnings.filterwarnings(
-                    'ignore', "divide by zero encountered", RuntimeWarning)
-                an = norm(at, -1)
-                self.check_dtype(at, an)
-                assert_almost_equal(an, 0.0)
+            an = norm(at, -1)
+            self.check_dtype(at, an)
+            assert_almost_equal(an, 0.0)
 
             an = norm(at, 0)
             self.check_dtype(at, an)
@@ -1453,6 +1473,32 @@ class _TestNormGeneral(_TestNormBase):
         for v in (array(a, dtype=self.dt), array(b, dtype=self.dt),
                   array(c, dtype=self.dt)):
             _test(v)
+
+    @pytest.mark.parametrize("order", [-0.5, -1, -2, -3, -np.inf])
+    def test_vector_negative_ord_with_zero(self, order):
+        # gh-5422: a zero entry makes any negative-order vector norm 0,
+        # and this should not emit a divide-by-zero RuntimeWarning.
+        v = array([0, 1, 2], dtype=self.dt)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert_equal(norm(v, order), 0.0)
+            # along an axis, only the rows/columns containing a zero vanish
+            A = array([[0, 1, 2], [3, 4, 5]], dtype=self.dt)
+            res = norm(A, order, axis=1)
+            assert_equal(res[0], 0.0)
+            np.testing.assert_almost_equal(res[1], norm(A[1], order),
+                                           decimal=self.dec)
+            res = norm(A, order, axis=0)
+            assert_equal(res[0], 0.0)
+            assert_(np.all(res[1:] > 0))
+        # vectors without zeros are unchanged
+        w = array([1, 2, 4], dtype=self.dt)
+        if order == -np.inf:
+            expected = 1.0
+        else:
+            expected = (1 + 2.0**order + 4.0**order) ** (1 / order)
+        np.testing.assert_almost_equal(norm(w, order), expected,
+                                       decimal=self.dec)
 
     def test_axis(self):
         # Vector norms.
@@ -2056,6 +2102,7 @@ def test_generalized_raise_multiloop():
 @pytest.mark.skipif(
     NOGIL_BUILD,
     reason="Cannot safely use fork in tests on the free-threaded build")
+@pytest.mark.skipif(not HAS_SUBPROCESSES, reason="platform cannot call fork")
 def test_xerbla_override():
     # Check that our xerbla has been successfully linked in. If it is not,
     # the default xerbla routine is called, which prints a message to stdout
@@ -2327,6 +2374,12 @@ class TestTensorsolve:
         b = np.ones(a.shape[:2])
         x = np.linalg.tensorsolve(a, b)
         assert_allclose(np.tensordot(a, x, axes=len(x.shape)), b)
+
+    def test_negative_axes(self):
+        # gh-33488
+        a = np.eye(4).reshape(2, 2, 2, 2)
+        b = np.arange(4.).reshape(2, 2)
+        assert_allclose(linalg.tensorsolve(a, b, axes=(-1, -2)), b.T)
 
 
 def test_unsupported_commontype():

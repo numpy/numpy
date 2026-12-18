@@ -11,11 +11,13 @@
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <ctype.h>
 
 #include "numpy/arrayobject.h"
 #include "numpyos.h"
 
 #include "npy_config.h"
+#include "npy_float_to_int.h"
 #include "npy_pycompat.h"  // PyObject_GetOptionalAttr
 #include "npy_static_data.h"
 #include "module_state.h"
@@ -699,7 +701,7 @@ parse_datetime_extended_unit_from_string(char const *str, Py_ssize_t len,
         // check for 32-bit integer overflow
         char *endptr = NULL;
         true_meta_val = NumPyOS_strtoll(substr, &endptr, 10);
-        if (true_meta_val > INT_MAX || true_meta_val < 0) {
+        if (true_meta_val > INT_MAX || true_meta_val <= 0) {
             goto bad_input;
         }
     }
@@ -727,6 +729,12 @@ parse_datetime_extended_unit_from_string(char const *str, Py_ssize_t len,
         den = (int)strtol_const(substr, &substrend, 10);
         /* If the '/' exists, there must be a number followed by ']' */
         if (substr == substrend || *substrend != ']') {
+            goto bad_input;
+        }
+        // check for 32-bit integer overflow
+        char *endptr = NULL;
+        true_meta_val = NumPyOS_strtoll(substr, &endptr, 10);
+        if (true_meta_val > INT_MAX || true_meta_val <= 0) {
             goto bad_input;
         }
         substr = substrend + 1;
@@ -2267,8 +2275,9 @@ validate_and_return:
                 }
 
             /* The utcoffset function should return a timedelta */
-            PyObject *offset = PyObject_CallMethodOneArg(
-                    tzinfo, state->interned_str.utcoffset, obj);
+            PyObject *args[2] = {tzinfo, obj};
+            PyObject *offset = PyObject_VectorcallMethod(
+                    state->interned_str.utcoffset, args, 2, NULL);
             Py_DECREF(tzinfo);
             if (offset == NULL) {
                 return -1;
@@ -2278,8 +2287,8 @@ validate_and_return:
              * The timedelta should have a function "total_seconds"
              * which contains the value we want.
              */
-            PyObject *total_seconds = PyObject_CallMethodNoArgs(
-                    offset, state->interned_str.total_seconds);
+            PyObject *total_seconds = PyObject_VectorcallMethod(
+                    state->interned_str.total_seconds, &offset, 1, NULL);
             Py_DECREF(offset);
             if (total_seconds == NULL) {
                 return -1;
@@ -2287,9 +2296,13 @@ validate_and_return:
             /* Rounding here is no worse than the integer division below.
              * Only whole minute offsets are supported by numpy anyway.
              */
-            seconds_offset = (int)PyFloat_AsDouble(total_seconds);
+            double seconds = PyFloat_AsDouble(total_seconds);
             Py_DECREF(total_seconds);
-            if (error_converting(seconds_offset)) {
+            if (error_converting(seconds)) {
+                return -1;
+            }
+            if (npy_double_to_int(seconds, &seconds_offset) < 0) {
+                PyErr_SetString(PyExc_ValueError, "timezone offset is out of range");
                 return -1;
             }
 
@@ -2343,8 +2356,9 @@ get_tzoffset_from_pytzinfo(PyObject *timezone_obj, npy_datetimestruct *dts)
     }
 
     /* Convert the datetime from UTC to local time */
-    loc_dt = PyObject_CallMethodOneArg(
-            dt, _npy_module_state->interned_str.astimezone, timezone_obj);
+    PyObject *args[2] = {dt, timezone_obj};
+    loc_dt = PyObject_VectorcallMethod(
+            _npy_module_state->interned_str.astimezone, args, 2, NULL);
     Py_DECREF(dt);
     if (loc_dt == NULL) {
         return -1;
@@ -2620,6 +2634,8 @@ NPY_NO_EXPORT int
 convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
                                 NPY_CASTING casting, npy_timedelta *out)
 {
+    multiarray_umath_state *state = _npy_module_state;
+
     if (PyBytes_Check(obj) || PyUnicode_Check(obj)) {
         PyObject *utf8 = NULL;
         int succeeded = 0;
@@ -2771,50 +2787,37 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
         }
     }
     /* Convert from a Python timedelta object */
-    else if (PyObject_HasAttrString(obj, "days") &&
-                PyObject_HasAttrString(obj, "seconds") &&
-                PyObject_HasAttrString(obj, "microseconds")) {
-        PyObject *tmp;
+    else {
         PyArray_DatetimeMetaData us_meta;
         npy_timedelta td;
         npy_int64 days;
-        int seconds = 0, useconds = 0;
+        long seconds = 0, useconds = 0;
 
-        /* Get the days */
-        tmp = PyObject_GetAttrString(obj, "days");
-        if (tmp == NULL) {
-            return -1;
+        if (PyDelta_CheckExact(obj)) {
+            /* Reads from the C struct. */
+            days = PyDateTime_DELTA_GET_DAYS(obj);
+            seconds = PyDateTime_DELTA_GET_SECONDS(obj);
+            useconds = PyDateTime_DELTA_GET_MICROSECONDS(obj);
         }
-        days = PyLong_AsLongLong(tmp);
-        if (error_converting(days)) {
-            Py_DECREF(tmp);
-            return -1;
+        else {
+            long vals[3];
+            PyObject *const names[3] = {
+                state->interned_str.days, state->interned_str.seconds,
+                state->interned_str.microseconds,
+            };
+            for (int i = 0; i < 3; i++) {
+                int found = pydatetime_attr_to_long(obj, names[i], &vals[i]);
+                if (found < 0) {
+                    return -1;
+                }
+                if (found == 0) {
+                    goto not_a_timedelta;
+                }
+            }
+            days = vals[0];
+            seconds = vals[1];
+            useconds = vals[2];
         }
-        Py_DECREF(tmp);
-
-        /* Get the seconds */
-        tmp = PyObject_GetAttrString(obj, "seconds");
-        if (tmp == NULL) {
-            return -1;
-        }
-        seconds = PyLong_AsLong(tmp);
-        if (error_converting(seconds)) {
-            Py_DECREF(tmp);
-            return -1;
-        }
-        Py_DECREF(tmp);
-
-        /* Get the microseconds */
-        tmp = PyObject_GetAttrString(obj, "microseconds");
-        if (tmp == NULL) {
-            return -1;
-        }
-        useconds = PyLong_AsLong(tmp);
-        if (error_converting(useconds)) {
-            Py_DECREF(tmp);
-            return -1;
-        }
-        Py_DECREF(tmp);
 
         td = days*(24*60*60*1000000LL) + seconds*1000000LL + useconds;
 
@@ -2870,6 +2873,7 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
         }
     }
 
+not_a_timedelta:
     /*
      * With unsafe casting, convert unrecognized objects into NaT
      * and with same_kind casting, convert None into NaT
@@ -3974,6 +3978,37 @@ find_object_datetime_type(PyObject *obj, int type_num)
 
 
 /*
+ * Returns true if both metadata describe the same time unit, either
+ * identically or through metric prefixes of seconds (e.g. 1000 ps and 1 ns).
+ * The result does not depend on the argument order.
+ */
+static npy_bool
+time_units_are_equivalent(PyArray_DatetimeMetaData *meta1,
+                          PyArray_DatetimeMetaData *meta2)
+{
+    if (meta1->base == meta2->base) {
+        return meta1->num == meta2->num;
+    }
+    PyArray_DatetimeMetaData *coarse = meta1, *fine = meta2;
+    if (meta1->base > meta2->base) {
+        coarse = meta2;
+        fine = meta1;
+    }
+    if (coarse->base < NPY_FR_s || fine->base == NPY_FR_GENERIC) {
+        return NPY_FALSE;
+    }
+    npy_int64 num = coarse->num;
+    for (int base = coarse->base; base < fine->base; base++) {
+        num *= 1000;
+        if (num > fine->num) {
+            return NPY_FALSE;
+        }
+    }
+    return num == fine->num;
+}
+
+
+/*
  * Describes casting within datetimes or timedelta
  */
 static NPY_CASTING
@@ -4012,17 +4047,7 @@ time_to_time_resolve_descriptors(
     meta2 = get_datetime_metadata_from_dtype(loop_descrs[1]);
     assert(meta2 != NULL);
 
-    if ((meta1->base == meta2->base && meta1->num == meta2->num) ||
-            // handle some common metric prefix conversions
-            // 1000 fold conversions
-            ((meta2->base >= 7) && (meta1->base - meta2->base == 1)
-              && ((meta1->num / meta2->num) == 1000)) ||
-            // 10^6 fold conversions
-            ((meta2->base >= 7) && (meta1->base - meta2->base == 2)
-              && ((meta1->num / meta2->num) == 1000000)) ||
-            // 10^9 fold conversions
-            ((meta2->base >= 7) && (meta1->base - meta2->base == 3)
-              && ((meta1->num / meta2->num) == 1000000000))) {
+    if (time_units_are_equivalent(meta1, meta2)) {
         if (byteorder_may_allow_view) {
             *view_offset = 0;
             return NPY_NO_CASTING;

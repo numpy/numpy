@@ -75,4 +75,7 @@ __expired_attributes__ = {
     "format_parser": "It's still available as `np.rec.format_parser`.",
     "alltrue": "Use `np.all` instead.",
     "sometrue": "Use `np.any` instead.",
+    "product": "Use `np.prod` instead.",
+    "cumproduct": "Use `np.cumprod` instead.",
+    "msort": "Use `np.sort(a, axis=0)` instead.",
 }

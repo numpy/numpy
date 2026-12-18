@@ -1,7 +1,7 @@
 # Hash below were defined from numpy_api_order.txt and ufunc_api_order.txt
 # When adding a new version here for a new minor release, also add the same
 # version as NPY_x_y_API_VERSION in numpyconfig.h and C_API_VERSION in
-# numpy/core/meson.build
+# numpy/_core/meson.build
 
 0x00000001 = 603580d224763e58c5e7147f804dc0f5
 0x00000002 = 8ecb29306758515ae69749c803a75da1
@@ -75,16 +75,30 @@
 
 # Version 18 (NumPy 2.0.0)
 0x00000012 = 2b8f1f4da822491ff030b2b37dff07e3
+
 # Version 19 (NumPy 2.1.0) Only header additions
 # Version 19 (NumPy 2.2.0) No change
 0x00000013 = 2b8f1f4da822491ff030b2b37dff07e3
+
 # Version 20 (NumPy 2.3.0)
 0x00000014 = e56b74d32a934d085e7c3414cb9999b8,
+
 # Version 21 (NumPy 2.4.0)
 # Add 'same_value' casting, header additions.
 # General loop registration for ufuncs, sort, and argsort
 0x00000015 = fbd24fc5b2ba4f7cd3606ec6128de7a5
+
 # Version 22 (NumPy 2.5.0) Opaque PyObject ABI support and
-# NPY_DT_legacy_descriptor_proto support.
-# Version 22 (NumPy 2.6.0) No change
-0x00000016 = 83149cba850edb61bf48e1dd180f17a6
+# NPY_DT_legacy_descriptor_proto support. Commented out as
+# the hash changed in NumPy 2.6.0 because of an update
+# to the hash implementation
+#0x00000016 = 83149cba850edb61bf48e1dd180f17a6
+
+# Version 22 (NumPy 2.6.0) No API change; include DType
+# exports in the checksum.
+0x00000016 = 8c561f67177611bc05bfa4670966870a
+
+# Version 23 (NumPy 2.6.0) New abstract DTypes
+# Version 23 (NumPy 2.7.0) No change.
+0x00000017 = de1ab894bb2da2c14f51f382edb438ea
+

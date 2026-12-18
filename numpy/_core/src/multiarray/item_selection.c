@@ -300,16 +300,7 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
             goto fail;
         }
 
-        if (arrays_overlap(out, self)) {
-            flags |= NPY_ARRAY_ENSURECOPY;
-        }
-
-        if (clipmode == NPY_RAISE) {
-            /*
-             * we need to make sure and get a copy
-             * so the input array is not changed
-             * before the error is called
-             */
+        if (arrays_overlap(out, self) || arrays_overlap(out, indices)) {
             flags |= NPY_ARRAY_ENSURECOPY;
         }
         dtype = PyArray_DESCR(self);
@@ -349,6 +340,11 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
         PyErr_SetString(PyExc_IndexError,
                     "cannot do a non-empty take from an empty axes.");
         goto fail;
+    }
+
+    /* Empty results cannot wrap an index around a zero-length axis. */
+    if (max_item == 0 && clipmode == NPY_WRAP) {
+        n = 0;
     }
 
     if (npy_fasttake(
@@ -409,8 +405,11 @@ PyArray_PutTo(PyArrayObject *self, PyObject* values0, PyObject *indices0,
         return NULL;
     }
 
-    indices = (PyArrayObject *)PyArray_ContiguousFromAny(indices0,
-                                                         NPY_INTP, 0, 0);
+    indices = (PyArrayObject *)PyArray_FromAny(indices0,
+            PyArray_DescrFromType(NPY_INTP),
+            0, 0,
+            NPY_ARRAY_SAME_KIND_CASTING | NPY_ARRAY_DEFAULT,
+            NULL);
     if (indices == NULL) {
         goto fail;
     }
@@ -905,8 +904,14 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
     char *new_data, *old_data;
     NPY_cast_info cast_info;
     NPY_ARRAYMETHOD_FLAGS flags;
+    NPY_BEGIN_THREADS_DEF;
 
-    repeats = (PyArrayObject *)PyArray_ContiguousFromAny(op, NPY_INTP, 0, 1);
+    repeats = (PyArrayObject *)PyArray_FromAny(op,
+            PyArray_DescrFromType(NPY_INTP),
+            0, 1,
+            NPY_ARRAY_SAME_KIND_CASTING | NPY_ARRAY_DEFAULT,
+            NULL);
+
     if (repeats == NULL) {
         return NULL;
     }
@@ -937,6 +942,16 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         goto fail;
     }
     if (broadcast) {
+        if (counts[0] < 0) {
+            PyErr_SetString(PyExc_ValueError,
+                            "repeats may not contain negative values");
+            goto fail;
+        }
+        if (counts[0] > 0 && n > NPY_MAX_INTP / counts[0]) {
+            PyErr_SetString(PyExc_ValueError,
+                            "total number of repeats is too large");
+            goto fail;
+        }
         total = counts[0] * n;
     }
     else {
@@ -944,6 +959,11 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
             if (counts[j] < 0) {
                 PyErr_SetString(PyExc_ValueError,
                                 "repeats may not contain negative values.");
+                goto fail;
+            }
+            if (total > NPY_MAX_INTP - counts[j]) {
+                PyErr_SetString(PyExc_ValueError,
+                                "total number of repeats is too large");
                 goto fail;
             }
             total += counts[j];
@@ -995,8 +1015,14 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         }
     }
 
-    if (npy_fastrepeat(n_outer, n, nel, chunk, broadcast, counts, new_data,
-                       old_data, elsize, &cast_info, needs_custom_copy) < 0) {
+    if (!needs_custom_copy || !(flags & NPY_METH_REQUIRES_PYAPI)) {
+        NPY_BEGIN_THREADS_THRESHOLDED(PyArray_SIZE(ret));
+    }
+    int status = npy_fastrepeat(
+        n_outer, n, nel, chunk, broadcast, counts, new_data,
+        old_data, elsize, &cast_info, needs_custom_copy);
+    NPY_END_THREADS;
+    if (status < 0) {
         goto fail;
     }
 
@@ -1022,7 +1048,8 @@ PyArray_Choose(PyArrayObject *ip, PyObject *op, PyArrayObject *out,
 {
     PyArrayObject *obj = NULL;
     PyArray_Descr *dtype;
-    int n, elsize;
+    int n;
+    npy_intp elsize;
     npy_intp i;
     char *ret_data;
     PyArrayObject **mps, *ap;
@@ -1646,6 +1673,9 @@ fail:
         PyDataMem_UserFREE(valbuffer, N * elsize, mem_handler);
     }
     PyDataMem_UserFREE(idxbuffer, N * sizeof(npy_intp), mem_handler);
+    if (ret == 0 && PyErr_Occurred()) {
+        ret = -1;
+    }
     if (ret < 0) {
         if (!PyErr_Occurred()) {
             /* Out of memory during sorting or buffer creation */
@@ -1933,8 +1963,8 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
     npy_intp astride, rstride, *iptr;
     int nd;
     int needcopy = 0;
-    int elsize;
-    int maxelsize;
+    npy_intp elsize;
+    npy_intp maxelsize;
     int object = 0;
     PyArray_ArgSortFunc *argsort;
     NPY_BEGIN_THREADS_DEF;
@@ -2106,8 +2136,7 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
                     _strided_byte_swap(valbuffer, (npy_intp) elsize, N, elsize);
                 }
                 rcode = argsort(valbuffer, (npy_intp *)indbuffer, N, mps[j]);
-                if (rcode < 0 || (PyDataType_REFCHK(PyArray_DESCR(mps[j]))
-                            && PyErr_Occurred())) {
+                if (rcode < 0 || (object && PyErr_Occurred())) {
                     PyDataMem_FREE(valbuffer);
                     PyDataMem_FREE(indbuffer);
                     PyMem_RawFree(swaps);
@@ -2148,6 +2177,9 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
 
     if (!object) {
         NPY_END_THREADS;
+        if (PyErr_Occurred()) {
+            goto fail;
+        }
     }
 
  finish:
@@ -2370,6 +2402,9 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
 
     if (error < 0) {
         PyErr_SetString(PyExc_ValueError, "Sorter index out of range.");
+        goto fail;
+    }
+    if (PyErr_Occurred()) {
         goto fail;
     }
     if (ap3 != NULL) {

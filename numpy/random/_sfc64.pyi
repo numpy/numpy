@@ -24,4 +24,4 @@ class SFC64(BitGenerator):
     @property  # type: ignore[override]
     def state(self) -> _SFC64State: ...  # pyrefly: ignore[bad-override]
     @state.setter
-    def state(self, value: _SFC64State) -> None: ...
+    def state(self, value: _SFC64State) -> None: ...  # ty: ignore[incompatible-property-override]

@@ -342,6 +342,7 @@ def tensorsolve(a, b, axes=None):
     if axes is not None:
         allaxes = list(range(an))
         for k in axes:
+            k = normalize_axis_index(k, an)
             allaxes.remove(k)
             allaxes.insert(an, k)
         a = a.transpose(allaxes)
@@ -2178,7 +2179,8 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_NoValue):
         if rtol is _NoValue:
             rcond = 1e-15
         elif rtol is None:
-            rcond = max(a.shape[-2:]) * finfo(a.dtype).eps
+            result_t = _commonType(a)[1] if a.dtype.kind in "biu" else a.dtype
+            rcond = max(a.shape[-2:]) * finfo(result_t).eps
         else:
             rcond = rtol
     elif rtol is not _NoValue:
@@ -2190,7 +2192,8 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_NoValue):
     rcond = asarray(rcond)
     if _is_empty_2d(a):
         m, n = a.shape[-2:]
-        res = empty(a.shape[:-2] + (n, m), dtype=a.dtype)
+        result_t = _commonType(a)[1] if a.dtype.kind in "biu" else a.dtype
+        res = empty(a.shape[:-2] + (n, m), dtype=result_t)
         return wrap(res)
     a = a.conjugate()
     u, s, vt = svd(a, full_matrices=False, hermitian=hermitian)
@@ -2740,7 +2743,8 @@ def norm(x, ord=None, axis=None, keepdims=False):
             raise ValueError(f"Invalid norm order '{ord}' for vectors")
         else:
             absx = abs(x)
-            absx **= ord
+            with errstate(divide='ignore'):
+                absx **= ord
             ret = add.reduce(absx, axis=axis, keepdims=keepdims)
             ret **= reciprocal(ord, dtype=ret.dtype)
             return ret

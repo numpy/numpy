@@ -54,7 +54,8 @@ __all__ = [
     'angle', 'anom', 'anomalies', 'any', 'append', 'arange', 'arccos',
     'arccosh', 'arcsin', 'arcsinh', 'arctan', 'arctan2', 'arctanh',
     'argmax', 'argmin', 'argsort', 'around', 'array', 'asanyarray',
-    'asarray', 'bitwise_and', 'bitwise_or', 'bitwise_xor', 'bool_', 'ceil',
+    'asarray', 'assert_array_equal', 'bitwise_and', 'bitwise_or',
+    'bitwise_xor', 'bool_', 'ceil',
     'choose', 'clip', 'common_fill_value', 'compress', 'compressed',
     'concatenate', 'conjugate', 'convolve', 'copy', 'correlate', 'cos', 'cosh',
     'count', 'cumprod', 'cumsum', 'default_fill_value', 'diag', 'diagonal',
@@ -864,7 +865,7 @@ class _DomainCheckInterval:
     """
 
     def __init__(self, a, b):
-        "domain_check_interval(a,b)(x) = true where x < a or y > b"
+        "domain_check_interval(a,b)(x) = true where x < a or x > b"
         if a > b:
             (a, b) = (b, a)
         self.a = a
@@ -3212,7 +3213,7 @@ class MaskedArray(ndarray):
                         m = (m | d)
 
             # Make sure the mask has the proper size
-            if result is not self and result.shape == () and m:
+            if return_scalar and m:
                 return masked
             else:
                 result._mask = m
@@ -3834,12 +3835,30 @@ class MaskedArray(ndarray):
     @property
     def fill_value(self):
         """
-        The filling value of the masked array is a scalar. When setting, None
-        will set to a default based on the data type.
+        The default value used to replace masked entries when filling the array.
+
+        This scalar is used by `filled` when no explicit replacement value
+        is provided. Setting ``fill_value`` does not change the underlying
+        data or the mask. Setting it to ``None`` restores the default value
+        for the array's data type.
+
+        See Also
+        --------
+        filled : Return an ndarray with masked entries replaced.
+        set_fill_value : Set the filling value of a masked array.
 
         Examples
         --------
         >>> import numpy as np
+        >>> x = np.ma.array([10, 20, 30], mask=[False, True, False],
+        ...                 fill_value=-999)
+        >>> x.filled()
+        array([  10, -999,   30])
+        >>> x.filled(fill_value=0)
+        array([10,  0, 30])
+        >>> x.data
+        array([10, 20, 30])
+
         >>> for dt in [np.int32, np.int64, np.float64, np.complex128]:
         ...     np.ma.array([0, 1], dtype=dt).get_fill_value()
         ...
@@ -3853,7 +3872,7 @@ class MaskedArray(ndarray):
         np.float64(-inf)
         >>> x.fill_value = np.pi
         >>> x.fill_value
-        np.float64(3.1415926535897931)
+        np.float64(3.141592653589793)
 
         Reset to default:
 
@@ -4796,8 +4815,7 @@ class MaskedArray(ndarray):
         Returns a reshaped masked array without changing its data.
 
         Returns a masked array containing the same data, but with a new shape.
-        The result is a view on the original array; if this is not possible, a
-        ValueError is raised.
+        The result is a new view object if possible; otherwise, it will be a copy.
 
         Parameters
         ----------
@@ -4805,14 +4823,21 @@ class MaskedArray(ndarray):
             The new shape should be compatible with the original shape. If an
             integer is supplied, then the result will be a 1-D array of that
             length.
-        order : {'C', 'F'}, optional
+        order : {'C', 'F', 'A'}, optional
             Determines whether the array data should be viewed as in C
             (row-major) or FORTRAN (column-major) order.
+            'A' uses FORTRAN order for Fortran-contiguous data,
+            C order otherwise.
+        copy : bool, optional
+            If ``True``, the data and mask are copied. If ``None``, a copy will
+            only be made if it's required by ``order``. If ``False``, it raises
+            a ``ValueError`` if a copy cannot be avoided. Default: ``None``.
 
         Returns
         -------
-        reshaped_array : array
-            A new view on the array.
+        reshaped_array : MaskedArray
+            This will be a new view object if possible; otherwise, it will
+            be a copy.
 
         See Also
         --------
@@ -4939,10 +4964,10 @@ class MaskedArray(ndarray):
         """
         # Hard mask: Get rid of the values/indices that fall on masked data
         if self._hardmask and self._mask is not nomask:
-            mask = self._mask[indices]
+            mask = np.take(self._mask, indices, mode=mode)
             indices = narray(indices, copy=None)
             values = narray(values, copy=None, subok=True)
-            values.resize(indices.shape)
+            values = resize(values, indices.shape)
             indices = indices[~mask]
             values = values[~mask]
 
@@ -6195,15 +6220,13 @@ class MaskedArray(ndarray):
                     dtype=uint8)
         """
         if out is None:
-            result = self.max(axis=axis, fill_value=fill_value,
-                              keepdims=keepdims)
-            result -= self.min(axis=axis, fill_value=fill_value,
-                               keepdims=keepdims)
+            min_value, result = minmax(self, axis=axis, fill_value=fill_value,
+                                       keepdims=keepdims)
+            result -= min_value
             return result
-        out.flat = self.max(axis=axis, out=out, fill_value=fill_value,
-                            keepdims=keepdims)
-        min_value = self.min(axis=axis, fill_value=fill_value,
-                             keepdims=keepdims)
+        min_value, max_value = minmax(self, axis=axis, out=(None, out),
+                                      fill_value=fill_value, keepdims=keepdims)
+        out.flat = max_value
         np.subtract(out, min_value, out=out, casting='unsafe')
         return out
 
@@ -6823,7 +6846,9 @@ class MaskedConstant(MaskedArray):
             MaskedArray.__array_finalize__(self, obj)
 
     def __array_wrap__(self, obj, context=None, return_scalar=False):
-        return self.view(MaskedArray).__array_wrap__(obj, context)
+        return self.view(MaskedArray).__array_wrap__(
+            obj, context, return_scalar=return_scalar
+        )
 
     def __str__(self):
         return str(masked_print_option._display)
@@ -7769,6 +7794,9 @@ def reshape(a, new_shape, order='C'):
     Returns an array containing the same data with a new shape.
 
     Refer to `MaskedArray.reshape` for full documentation.
+    This function returns a view if possible; otherwise, a copy is made
+    as required by ``order``. The `MaskedArray.reshape` method additionally
+    accepts a ``copy`` argument to control whether a copy is made.
 
     See Also
     --------
@@ -8742,6 +8770,129 @@ def allclose(a, b, masked_equal=True, rtol=1e-5, atol=1e-8):
                masked_equal)
 
     return np.all(d)
+
+
+def assert_array_equal(actual, desired, err_msg='', verbose=True, *,
+                       strict=False):
+    """
+    Raises an AssertionError if two masked arrays are not equal.
+
+    Given two array_like objects, check that their masks are equal and that
+    their data is equal wherever it is not masked. Unlike
+    `numpy.testing.assert_array_equal`, which ignores masked values, a value
+    that is masked in only one of the objects is reported as a mismatch.
+    Objects that are not masked arrays are treated as having no masked
+    values. As in `numpy.testing.assert_array_equal`, NaNs in the same
+    unmasked positions are considered equal, and a scalar is compared with
+    every element of an array unless `strict` is set.
+
+    .. versionadded:: 2.6.0
+
+    Parameters
+    ----------
+    actual : array_like
+        The actual object to check.
+    desired : array_like
+        The desired, expected object.
+    err_msg : str, optional
+        The error message to be printed in case of failure.
+    verbose : bool, optional
+        If True, the conflicting values are appended to the error message.
+    strict : bool, optional
+        If True, raise an AssertionError when either the shape or the data
+        type of the array_like objects does not match, and disable the
+        special handling of scalars.
+
+    Raises
+    ------
+    AssertionError
+        If the masks of actual and desired, or their unmasked values, are
+        not equal.
+
+    See Also
+    --------
+    numpy.testing.assert_array_equal : Ignores values masked in either array.
+    numpy.ma.allequal
+
+    Examples
+    --------
+    >>> import numpy as np
+
+    Masked values are not compared, so this does not raise:
+
+    >>> a = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
+    >>> b = np.ma.array([1.0, -9.0, 3.0], mask=[False, True, False])
+    >>> np.ma.assert_array_equal(a, b)
+
+    A value that is masked in only one of the objects is a mismatch:
+
+    >>> np.ma.assert_array_equal(a, [1.0, 2.0, 3.0])
+    Traceback (most recent call last):
+        ...
+    AssertionError:
+    Arrays are not equal
+    <BLANKLINE>
+    Mismatched mask elements: 1 / 3 (33.3%)
+    Mask mismatch at index:
+     [1]: -- (ACTUAL), 2.0 (DESIRED)
+     ACTUAL: masked_array(data=[1.0, --, 3.0],
+                 mask=[False,  True, False],
+           fill_value=1e+20)
+     DESIRED: masked_array(data=[1., 2., 3.],
+                 mask=False,
+           fill_value=1e+20)
+
+    """
+    __tracebackhide__ = True  # Hide traceback for py.test
+    from numpy.testing import assert_array_compare, build_err_msg
+
+    actual = asanyarray(actual)
+    desired = asanyarray(desired)
+    header = 'Arrays are not equal'
+
+    def append_arrays(msg):
+        if verbose:
+            for name, a in (('ACTUAL', actual), ('DESIRED', desired)):
+                r = repr(a)
+                if r.count('\n') > 3:
+                    r = '\n'.join(r.splitlines()[:3]) + '...'
+                msg += f'\n {name}: {r}'
+        return msg
+
+    if actual.shape == desired.shape or (
+            not strict and (actual.ndim == 0 or desired.ndim == 0)):
+        mismatch = getmaskarray(actual) != getmaskarray(desired)
+        if mismatch.any():
+            n_mismatch = np.count_nonzero(mismatch)
+            percent = 100 * n_mismatch / mismatch.size
+            remarks = [(f'Mismatched mask elements: {n_mismatch} / '
+                        f'{mismatch.size} ({percent:.3g}%)')]
+            if mismatch.ndim > 0:
+                positions = np.argwhere(mismatch)
+                lines = []
+                for p in positions[:5]:
+                    a = actual if actual.ndim == 0 else actual[tuple(p)]
+                    d = desired if desired.ndim == 0 else desired[tuple(p)]
+                    lines.append(
+                        f' {p.tolist()}: {a!s} (ACTUAL), {d!s} (DESIRED)')
+                s = '\n'.join(lines)
+                if len(positions) == 1:
+                    remarks.append(f'Mask mismatch at index:\n{s}')
+                elif len(positions) <= 5:
+                    remarks.append(f'Mask mismatch at indices:\n{s}')
+                else:
+                    remarks.append(
+                        f'First 5 mask mismatches are at indices:\n{s}')
+            msg = build_err_msg([], f'{err_msg}\n' + '\n'.join(remarks),
+                                header=header, verbose=False)
+            raise AssertionError(append_arrays(msg))
+
+    try:
+        assert_array_compare(operator.__eq__, actual.filled(0),
+                             desired.filled(0), err_msg=err_msg,
+                             verbose=False, header=header, strict=strict)
+    except AssertionError as exc:
+        raise AssertionError(append_arrays(str(exc))) from None
 
 
 def asarray(a, dtype=None, order=None):

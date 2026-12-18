@@ -186,7 +186,8 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_@func@)
 
     const npy_intp len = dimensions[0];
 
-    if (!is_mem_overlap(src1, steps[0], dst, steps[2], len) &&
+    if (!IS_BINARY_REDUCE &&
+        !is_mem_overlap(src1, steps[0], dst, steps[2], len) &&
         !is_mem_overlap(src2, steps[1], dst, steps[2], len) &&
         npyv_loadable_stride_@sfx@(steps[0]) &&
         npyv_loadable_stride_@sfx@(steps[1]) &&
@@ -222,7 +223,8 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_@func@)
 
     const npy_intp len = dimensions[0];
 
-    if (!is_mem_overlap(src1, steps[0], dst, steps[2], len) &&
+    if (!IS_BINARY_REDUCE &&
+        !is_mem_overlap(src1, steps[0], dst, steps[2], len) &&
         !is_mem_overlap(src2, steps[1], dst, steps[2], len) &&
         npyv_loadable_stride_@sfx@(steps[0]) &&
         npyv_loadable_stride_@sfx@(steps[1]) &&

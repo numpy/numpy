@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["cp312"]
+        python: ["cp313"]
 
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -57,8 +57,20 @@ jobs:
           restore-keys: |
             ccache-wheels-manylinux_riscv64-${{ matrix.python }}-
 
+      # The pre-installed version of pip on this runner doesn't recognize hashes in
+      # constraint files, which cibuildwheel requires
+      # (https://github.com/pypa/cibuildwheel/pull/3032). The cibuildwheel action would
+      # normally call setup-python, which automatically updates pip, but that doesn't
+      # work on riscv (https://github.com/pypa/cibuildwheel/pull/2990).
+      - name: Update pip
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install -U pip
+
       - name: Build wheels
-        uses: pypa/cibuildwheel@e090b81e30c4d855ea63bf4b6e59204c09a101ae  # v4.2.1
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          python-path: venv/bin/python
         env:
           CIBW_BUILD: ${{ matrix.python }}-manylinux_riscv64
           CIBW_BEFORE_ALL_LINUX: |
@@ -80,7 +92,7 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-wheels-manylinux_riscv64-${{ matrix.python }}-${{ github.run_id }}
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.python }}-manylinux_riscv64-
           path: ./wheelhouse/*.whl

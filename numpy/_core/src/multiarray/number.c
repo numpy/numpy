@@ -119,6 +119,7 @@ _PyArray_SetNumericOps(PyObject *dict)
     SET(rint);
     SET(conjugate);
     SET(matmul);
+    SET(vecdot);
     SET(clip);
     SET(real);
     SET(imag);
@@ -215,7 +216,8 @@ PyArray_GenericBinaryFunction(PyObject *m1, PyObject *m2, PyObject *op)
 NPY_NO_EXPORT PyObject *
 PyArray_GenericUnaryFunction(PyArrayObject *m1, PyObject *op)
 {
-    return PyObject_CallOneArg(op, (PyObject *)m1);
+    PyObject *arg = (PyObject *)m1;
+    return PyObject_Vectorcall(op, &arg, 1, NULL);
 }
 
 static PyObject *

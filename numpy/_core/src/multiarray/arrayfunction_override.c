@@ -16,25 +16,38 @@
 
 /*
  * Get an object's __array_function__ method in the fastest way possible.
- * Never raises an exception. Returns NULL if the method doesn't exist.
+ * Never raises an exception.
+ *
+ * Returns -1 if the object does not implement `__array_function__`,
+ * 0 if it uses the default `ndarray.__array_function__` and 1 if it
+ * overrides it.  Only in the last case `*method` is set (to a new reference),
+ * otherwise it is NULL.  The default is thus represented by NULL and needs
+ * no reference counting, which avoids contention on the shared method object
+ * in the free-threaded build.
  */
-static PyObject *
-get_array_function(PyObject *obj)
+static int
+get_array_function(PyObject *obj, PyObject **method)
 {
     multiarray_umath_state *state = _npy_module_state;
+    *method = NULL;
     /* Fast return for ndarray */
     if (PyArray_CheckExact(obj)) {
-        Py_INCREF(state->static_pydata.ndarray_array_function);
-        return state->static_pydata.ndarray_array_function;
+        return 0;
     }
 
-    PyObject *array_function;
     if (PyArray_LookupSpecial(
-            obj, state->interned_str.array_function, &array_function) < 0) {
+            obj, state->interned_str.array_function, method) < 0) {
         PyErr_Clear(); /* TODO[gh-14801]: propagate crashes during attribute access? */
     }
-
-    return array_function;
+    if (*method == NULL) {
+        return -1;
+    }
+    if (*method == state->static_pydata.ndarray_array_function) {
+        /* ndarray subclass without override */
+        Py_CLEAR(*method);
+        return 0;
+    }
+    return 1;
 }
 
 
@@ -55,6 +68,7 @@ pyobject_array_insert(PyObject **array, int length, int index, PyObject *item)
  * Collects arguments with __array_function__ and their corresponding methods
  * in the order in which they should be tried (i.e., skipping redundant types).
  * `items` is a C array of `length` borrowed references.
+ * A NULL entry in `methods` denotes the default `ndarray.__array_function__`.
  * Returns the number of arguments, or -1 on failure.  Returns 0 without
  * collecting when no argument can carry an override (the caller then
  * dispatches to the default implementation).
@@ -90,9 +104,9 @@ get_implementing_args_and_methods(
             in_safe_prefix = 0;
             if (deferred_ndarray != NULL) {
                 Py_INCREF(deferred_ndarray);
-                Py_INCREF(_npy_module_state->static_pydata.ndarray_array_function);
                 implementing_args[0] = deferred_ndarray;
-                methods[0] = _npy_module_state->static_pydata.ndarray_array_function;
+                /* NULL: the default ndarray.__array_function__ */
+                methods[0] = NULL;
                 num_implementing_args = 1;
             }
         }
@@ -105,9 +119,9 @@ get_implementing_args_and_methods(
             }
         }
         if (new_class) {
-            PyObject *method = get_array_function(argument);
+            PyObject *method;
 
-            if (method != NULL) {
+            if (get_array_function(argument, &method) >= 0) {
                 int arg_index;
 
                 if (num_implementing_args >= NPY_MAXARGS) {
@@ -116,7 +130,7 @@ get_implementing_args_and_methods(
                         "maximum number (%d) of distinct argument types " \
                         "implementing __array_function__ exceeded",
                         NPY_MAXARGS);
-                    Py_DECREF(method);
+                    Py_XDECREF(method);
                     goto fail;
                 }
 
@@ -144,19 +158,9 @@ get_implementing_args_and_methods(
 fail:
     for (int j = 0; j < num_implementing_args; j++) {
         Py_DECREF(implementing_args[j]);
-        Py_DECREF(methods[j]);
+        Py_XDECREF(methods[j]);
     }
     return -1;
-}
-
-
-/*
- * Is this object ndarray.__array_function__?
- */
-static int
-is_default_array_function(PyObject *obj)
-{
-    return obj == _npy_module_state->static_pydata.ndarray_array_function;
 }
 
 
@@ -214,7 +218,7 @@ call_array_function(PyObject* argument, PyObject* method,
                     PyObject* public_api, PyObject* types,
                     PyObject* args, PyObject* kwargs)
 {
-    if (is_default_array_function(method)) {
+    if (method == NULL) {
         return array_function_method_impl(public_api, types, args, kwargs);
     }
     else {
@@ -279,7 +283,7 @@ set_no_matching_types_error(PyObject *public_api, PyObject *types)
             "array_function_errmsg_formatter",
             &state->runtime_imports.array_function_errmsg_formatter) == 0) {
         PyObject *errmsg = PyObject_CallFunctionObjArgs(
-                state->runtime_imports.array_function_errmsg_formatter,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.array_function_errmsg_formatter),
                 public_api, types, NULL);
         if (errmsg != NULL) {
             PyErr_SetObject(PyExc_TypeError, errmsg);
@@ -308,18 +312,18 @@ array_implement_c_array_function_creation(
     PyObject *result = NULL;
 
     /* If `like` doesn't implement `__array_function__`, raise a `TypeError` */
-    PyObject *method = get_array_function(like);
-    if (method == NULL) {
+    PyObject *method;
+    int has_override = get_array_function(like, &method);
+    if (has_override < 0) {
         return PyErr_Format(PyExc_TypeError,
                 "The `like` argument must be an array-like that "
                 "implements the `__array_function__` protocol.");
     }
-    if (is_default_array_function(method)) {
+    if (has_override == 0) {
         /*
          * Return a borrowed reference of Py_NotImplemented to defer back to
          * the original function.
          */
-        Py_DECREF(method);
         return Py_NotImplemented;
     }
 
@@ -423,8 +427,7 @@ array__get_implementing_args(
         for (Py_ssize_t i = 0; i < length; i++) {
             if (PyArray_CheckExact(items[i])) {
                 implementing_args[0] = Py_NewRef(items[i]);
-                array_function_methods[0] = Py_NewRef(
-                        _npy_module_state->static_pydata.ndarray_array_function);
+                array_function_methods[0] = NULL;
                 num_implementing_args = 1;
                 break;
             }
@@ -445,7 +448,7 @@ array__get_implementing_args(
 cleanup:
     for (int j = 0; j < num_implementing_args; j++) {
         Py_DECREF(implementing_args[j]);
-        Py_DECREF(array_function_methods[j]);
+        Py_XDECREF(array_function_methods[j]);
     }
     Py_DECREF(relevant_args);
     return result;
@@ -571,7 +574,7 @@ forward_arg_ok(const npy_forward_info *fwd, int s, PyObject *value)
  */
 static int
 try_forward(PyArray_ArrayFunctionDispatcherObject *self,
-        PyObject *const *args, Py_ssize_t nargsf, PyObject *kwnames,
+        PyObject *const *args, size_t nargsf, PyObject *kwnames,
         PyObject **result)
 {
     const npy_forward_info *fwd = self->forward;
@@ -827,9 +830,11 @@ validate_call_signature(
 
 
 static PyObject *
-dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
-        PyObject *const *args, Py_ssize_t len_args, PyObject *kwnames)
+dispatcher_vectorcall(PyObject *obj,
+        PyObject *const *args, size_t len_args, PyObject *kwnames)
 {
+    PyArray_ArrayFunctionDispatcherObject *self =
+            (PyArray_ArrayFunctionDispatcherObject *)obj;
     PyObject *result = NULL;
     PyObject *types = NULL;
     PyObject *relevant_args = NULL;
@@ -923,8 +928,7 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
             return NULL;
         }
 
-        array_function_methods[0] = get_array_function(args[0]);
-        if (array_function_methods[0] == NULL) {
+        if (get_array_function(args[0], &array_function_methods[0]) < 0) {
             return PyErr_Format(PyExc_TypeError,
                     "The `like` argument must be an array-like that "
                     "implements the `__array_function__` protocol.");
@@ -934,7 +938,7 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
         Py_INCREF(implementing_args[0]);
 
         /* do not pass the like argument */
-        len_args = PyVectorcall_NARGS(len_args) - 1;
+        len_args = (size_t)(PyVectorcall_NARGS(len_args) - 1);
         len_args |= PY_VECTORCALL_ARGUMENTS_OFFSET;
         args++;
     }
@@ -947,7 +951,7 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
      */
     int any_overrides = 0;
     for (int j = 0; j < num_implementing_args; j++) {
-        if (!is_default_array_function(array_function_methods[j])) {
+        if (array_function_methods[j] != NULL) {
             any_overrides = 1;
             break;
         }
@@ -960,7 +964,8 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
 
     /* Find args and kwargs as tuple and dict, as we pass them out: */
     if (get_args_and_kwargs(
-            args, len_args, kwnames, &packed_args, &packed_kwargs) < 0) {
+            args, PyVectorcall_NARGS(len_args), kwnames,
+            &packed_args, &packed_kwargs) < 0) {
         goto cleanup;
     }
 
@@ -1004,7 +1009,7 @@ dispatcher_vectorcall(PyArray_ArrayFunctionDispatcherObject *self,
 cleanup:
     for (int j = 0; j < num_implementing_args; j++) {
         Py_DECREF(implementing_args[j]);
-        Py_DECREF(array_function_methods[j]);
+        Py_XDECREF(array_function_methods[j]);
     }
     Py_XDECREF(packed_args);
     Py_XDECREF(packed_kwargs);
@@ -1208,7 +1213,7 @@ dispatcher_new(PyTypeObject *cls, PyObject *args, PyObject *kwargs)
     }
 
     /* Init all fields before any fallible call so dispatcher_dealloc is safe. */
-    self->vectorcall = (vectorcallfunc)dispatcher_vectorcall;
+    self->vectorcall = dispatcher_vectorcall;
     self->dict = NULL;
     self->dispatcher_name = NULL;
     self->public_name = NULL;

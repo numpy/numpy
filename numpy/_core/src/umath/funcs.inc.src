@@ -150,20 +150,20 @@ npy_ObjectLogicalNot(PyObject *i1)
 
 static PyObject *
 npy_ObjectFloor(PyObject *obj) {
-    return PyObject_CallOneArg(
-            _npy_module_state->static_pydata.math_floor_func, obj);
+    return PyObject_Vectorcall(
+            _npy_module_state->static_pydata.math_floor_func, &obj, 1, NULL);
 }
 
 static PyObject *
 npy_ObjectCeil(PyObject *obj) {
-    return PyObject_CallOneArg(
-            _npy_module_state->static_pydata.math_ceil_func, obj);
+    return PyObject_Vectorcall(
+            _npy_module_state->static_pydata.math_ceil_func, &obj, 1, NULL);
 }
 
 static PyObject *
 npy_ObjectTrunc(PyObject *obj) {
-    return PyObject_CallOneArg(
-            _npy_module_state->static_pydata.math_trunc_func, obj);
+    return PyObject_Vectorcall(
+            _npy_module_state->static_pydata.math_trunc_func, &obj, 1, NULL);
 }
 
 static PyObject *
@@ -191,8 +191,9 @@ npy_ObjectGCD(PyObject *i1, PyObject *i2)
                 &state->runtime_imports.internal_gcd_func) == -1) {
             return NULL;
         }
-        gcd = PyObject_Vectorcall(state->runtime_imports.internal_gcd_func,
-                                  args, 2, NULL);
+        gcd = PyObject_Vectorcall(
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.internal_gcd_func),
+                args, 2, NULL);
         if (gcd == NULL) {
             return NULL;
         }

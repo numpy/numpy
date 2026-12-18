@@ -794,7 +794,7 @@ def chebdiv(c1, c2):
     # c1, c2 are trimmed copies
     [c1, c2] = pu.as_series([c1, c2])
     if c2[-1] == 0:
-        raise ZeroDivisionError  # FIXME: add message with details to exception
+        raise ZeroDivisionError("division by the zero polynomial")
 
     # note: this is more efficient than `pu._div(chebmul, c1, c2)`
     lc1 = len(c1)
@@ -1978,7 +1978,13 @@ class Chebyshev(ABCPolyBase):
     ----------
     coef : array_like
         Chebyshev coefficients in order of increasing degree, i.e.,
-        ``(1, 2, 3)`` gives ``1*T_0(x) + 2*T_1(x) + 3*T_2(x)``.
+        ``(1, 2, 3)`` gives ``1*T_0(x) + 2*T_1(x) + 3*T_2(x)`` when `domain`
+        and `window` are equal, which is the default.
+        Otherwise, the coefficients are with respect to the variable obtained
+        by mapping ``x`` from `domain` to `window`. ``p.convert()`` returns
+        an equivalent series with the default `domain` and `window`, whose
+        coefficients are with respect to ``x``. Note that the conversion
+        generally loses precision.
     domain : (2,) array_like, optional
         Domain to use. The interval ``[domain[0], domain[1]]`` is mapped
         to the interval ``[window[0], window[1]]`` by shifting and scaling.
