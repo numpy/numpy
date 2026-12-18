@@ -539,12 +539,23 @@ def _entry_min_version(data, version_map):
 @functools.cache
 def _get_api_signatures():
     """Parse all ``/*NUMPY_API*/`` and ``/*UFUNC_API*/`` C signatures."""
+    if __package__:
+        from . import numpy_api
+    else:
+        import numpy_api
+
     sigs = {}
     for tag in ('NUMPY_API', 'UFUNC_API'):
         for path in API_FILES:
             for f in find_functions(path, tag):
                 args = ','.join(remove_whitespace(_repl(t)) for t, _ in f.args)
                 sigs[f.name] = f"{remove_whitespace(f.return_type)}({args})"
+
+    expected = (
+        set(numpy_api.multiarray_funcs_api) | set(numpy_api.ufunc_funcs_api)
+    ) - {'__unused_indices__'}
+    if diff := expected ^ set(sigs):
+        raise ValueError(f"C-API signature lookup mismatch: {sorted(diff)}")
     return sigs
 
 
