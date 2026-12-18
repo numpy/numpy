@@ -2501,7 +2501,8 @@ class TestUnwrap:
         swapped = p.astype(p.dtype.newbyteorder())
         assert_array_equal(unwrap(swapped, period=4), unwrap(p, period=4))
 
-    @pytest.mark.parametrize("dtype", [np.float16, np.float32, np.float64, np.longdouble])
+    @pytest.mark.parametrize("dtype",
+        [np.float16, np.float32, np.float64, np.longdouble])
     def test_nan_no_invalid_fpe(self, dtype):
         a = np.array([0.0, np.nan, 3.0, -3.0], dtype=dtype)
         with np.errstate(invalid="raise"):
