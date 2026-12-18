@@ -104,6 +104,17 @@ class TestIndexing:
         assert_equal(s[()], s)
         assert_equal(type(s[...]), np.ndarray)
 
+    def test_void_scalar_ellipsis_tuple(self):
+        # gh-32742
+        v = np.void((3,), dtype=[('x', np.int8)])
+        assert_equal(type(v[...]), np.ndarray)
+        assert_equal(type(v[...,]), np.ndarray)
+        assert_equal(v[...,], v[...])
+        assert_equal(type(v[()]), np.void)
+        # field selection still yields a scalar
+        assert_equal(type(v['x']), np.int8)
+        assert_equal(type(v[['x']]), np.void)
+
     def test_same_kind_index_casting(self):
         # Indexes should be cast with same-kind and not safe, even if that
         # is somewhat unsafe. So test various different code paths.
@@ -777,6 +788,17 @@ class TestFancyIndexingCast:
                      zero_array.__setitem__, bool_index, np.array([1j]))
         assert_equal(zero_array[0, 1], 0)
 
+    def test_fancy_assign_buffered_cast_error(self):
+        # gh-31974: a cast failure while refilling the iterator buffer
+        # (only possible when the array exceeds one buffer chunk) ended
+        # iteration silently, leaving the error set but unraised.
+        N = 20000
+        dst = np.zeros(N, dtype=int)
+        vals = np.arange(N, dtype=object)
+        vals[9000] = None
+        with pytest.raises(TypeError):
+            dst[np.arange(N)] = vals
+
 
 class TestFancyIndexingEquivalence:
     def test_object_assign(self):
@@ -1364,6 +1386,40 @@ class TestBooleanIndexing:
             "boolean index did not match indexed array along axis 1; "
             "size of axis is 1 but size of corresponding boolean axis is 2",
             lambda: a[idx])
+
+    def test_assignment_cast_error_aborts_iteration(self):
+        # A failing cast must abort the assignment: no further chunks may
+        # be processed and the error must be raised. The iteration used to
+        # continue after a failed chunk, relying on every later cast call
+        # failing fast on the pending exception to keep the error alive.
+        a = np.zeros((40, 30))[:, ::2]
+        mask = np.zeros(a.shape, dtype=bool)
+        mask[:2] = True
+        mask[2:, :5] = True
+        vals = np.arange(float(mask.sum())).astype(object)
+        vals[29] = object()
+        with pytest.raises(TypeError):
+            a[mask] = vals
+        # rows after the failing chunk are untouched
+        assert not a[2:].any()
+
+    @pytest.mark.parametrize("extra", [False, True])
+    def test_assignment_mask_overlaps_destination(self, extra):
+        # gh-33729: the mask was re-read while the destination was written
+        a = np.array([True, True, False, False])
+        values = np.array([True, True, extra])
+        a[1:][a[:-1]] = values[:2]
+        assert a.tolist() == [True, True, True, False]
+
+    def test_assignment_values_overlap_destination(self):
+        # gh-33729: the values were read while the destination was written
+        a = np.arange(5)
+        a[np.ones(5, dtype=bool)] = a[::-1]
+        assert_array_equal(a, [4, 3, 2, 1, 0])
+
+        a = np.arange(6)
+        a[::2][np.ones(3, dtype=bool)] = a[:3]
+        assert_array_equal(a, [0, 1, 1, 3, 2, 5])
 
 
 class TestArrayToIndexDeprecation:

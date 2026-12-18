@@ -836,7 +836,7 @@ def einsum_path(*operands, optimize='greedy', einsum_call=False):
             input_sets, output_set, dimension_dict, memory_arg
         )
     else:
-        raise KeyError("Path name %s not found", path_type)
+        raise KeyError(f"Path name {path_type!r} not found")
 
     cost_list, scale_list, size_list, contraction_list = [], [], [], []
 
@@ -1300,8 +1300,20 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
 
     Returns
     -------
-    output : ndarray
+    output : ndarray or scalar
         The calculation based on the Einstein summation convention.
+
+        An output with one or more indices is always returned as an
+        ndarray. When the output has no indices (e.g. ``'i,i->'``) the
+        result is 0-dimensional and the exact type depends on the
+        arguments:
+
+        - If `out` is given, it is returned unchanged (an ndarray).
+        - With the default ``optimize=False``, a scalar (e.g.
+          ``np.float64``) is returned rather than a 0-d array.
+        - With ``optimize`` enabled the 0-d result may be either a scalar
+          or a 0-d ndarray depending on the contraction path, and should
+          not be relied upon. Pass `out` to guarantee an ndarray.
 
     See Also
     --------
@@ -1385,6 +1397,8 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
     parameter is provided, a view into the operand is returned instead
     of a new array.  Thus, taking the diagonal as ``np.einsum('ii->i', a)``
     produces a view (changed in version 1.10.0).
+    If ``dtype`` is given and is not equivalent to the data type of the
+    operand, a copy with that data type is returned instead of a view.
 
     `einsum` also provides an alternative way to provide the subscripts and
     operands as ``einsum(op0, sublist0, op1, sublist1, ..., [sublistout])``.

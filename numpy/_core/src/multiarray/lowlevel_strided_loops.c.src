@@ -29,6 +29,7 @@
 
 #include "umathmodule.h"
 #include "gil_utils.h"
+#include "npy_float_to_int.h"
 
 /*
  * x86 platform works with unaligned access but the compiler is allowed to
@@ -504,18 +505,18 @@ PyArray_GetStridedCopyFn(int aligned, npy_intp src_stride,
 
                 return &_strided_to_strided;
             }
-        }
-        else {
-            /* general src, dst */
-            switch (itemsize) {
-                case 1:
-                    return &_aligned_strided_to_strided_size1;
+            else {
+                /* general src, dst */
+                switch (itemsize) {
+                    case 1:
+                        return &_aligned_strided_to_strided_size1;
 /**begin repeat
  * #elsize = 2, 4, 8, 16#
  */
-                case @elsize@:
-                    return &_strided_to_strided_size@elsize@;
+                    case @elsize@:
+                        return &_strided_to_strided_size@elsize@;
 /**end repeat**/
+                }
             }
         }
     }
@@ -801,6 +802,8 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
  * #is_double1 = 0*13, 1, 0, 0, 1, 0#
  * #is_complex1 = 0*15, 1*3#
  * #is_unsigned1 = 1*6, 0*12#
+ * #is_inexact1 = 0*11, 1*7#
+ * #type1min = 0*6, SCHAR_MIN, SHRT_MIN, INT_MIN, LONG_MIN, LLONG_MIN, 0*7#
  */
 
 /**begin repeat1
@@ -825,7 +828,7 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
  *          npy_byte, npy_short, npy_int, npy_long, npy_longlong,
  *          _npy_half, npy_float, npy_double, npy_longdouble,
  *          npy_float, npy_double, npy_longdouble#
- * #type2max = 0,
+ * #type2max = 1,
  *          UCHAR_MAX, USHRT_MAX, UINT_MAX, ULONG_MAX, ULLONG_MAX,
  *          SCHAR_MAX,  SHRT_MAX,  INT_MAX,  LONG_MAX,  LLONG_MAX,
  *          65500.0f, FLT_MAX, DBL_MAX, LDBL_MAX,
@@ -841,6 +844,7 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
  * #is_float2 = 0*12, 1, 0, 0, 1, 0, 0#
  * #is_double2 = 0*13, 1, 0, 0, 1, 0#
  * #is_complex2 = 0*15, 1*3#
+ * #is_inexact2 = 0*11, 1*7#
  */
 
 /**begin repeat2
@@ -916,7 +920,8 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
 #    define _ROUND_TRIP(x) (x)
 #  else
 #    define _CONVERT_FN(x) npy_float_to_half((float)x)
-#    define _ROUND_TRIP(x) ((@rtype1@)npy_half_to_float(_CONVERT_FN(x)))
+     /* compare as float: casting e.g. 32768.0 back to short is undefined */
+#    define _ROUND_TRIP(x) npy_half_to_float(_CONVERT_FN(x))
 #  endif
 
 #else
@@ -956,7 +961,6 @@ npy_uint64 _npy_halfbits_to_doublebits(npy_uint16 h){
         npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@"); \
         return -1
 
-#if !@is_bool2@
 /*
  * Check various modes of failure to accurately cast src_value to dst
  */
@@ -984,10 +988,16 @@ static GCC_CAST_OPT_LEVEL int
 #   pragma GCC diagnostic push
 #   ifdef __clang__
 #   pragma GCC diagnostic ignored "-Wtautological-constant-out-of-range-compare"
+#   pragma GCC diagnostic ignored "-Wimplicit-const-int-float-conversion"
 #   endif
 #   pragma GCC diagnostic ignored "-Wtautological-compare"
 #   endif
-#  if !@is_bool1@
+#  if @is_inexact1@ && !@is_inexact2@
+    /* The integer maximum can round up when compared as a float. */
+    if (!NPY_FLOAT_IN_INT_RANGE(_TO_RTYPE1(src_value), @type2min@, @type2max@)) {
+        _RETURN_SAME_VALUE_FAILURE;
+    }
+#  elif !@is_bool1@
    if (_TO_RTYPE1(src_value) > @type2max@) {
         _RETURN_SAME_VALUE_FAILURE;
    }
@@ -996,8 +1006,14 @@ static GCC_CAST_OPT_LEVEL int
         _RETURN_SAME_VALUE_FAILURE;
    }
 #  endif
-#  endif /* !is_bool1 */
+#  endif
     /* 3. Check that the value can round trip exactly */
+#if !@is_inexact1@ && !@is_bool1@ && @is_inexact2@ && !@is_emu_half2@
+    /* Casting back an integer that rounded up to max + 1 is undefined. */
+    if (!NPY_FLOAT_IN_INT_RANGE(_CONVERT_FN(src_value), @type1min@, NPY_MAX_@NAME1@)) {
+        _RETURN_SAME_VALUE_FAILURE;
+    }
+#endif
     if (src_value != _ROUND_TRIP(src_value)) {
         _RETURN_SAME_VALUE_FAILURE;
     }
@@ -1006,7 +1022,6 @@ static GCC_CAST_OPT_LEVEL int
 #   endif  /* __GNUC__ */
     return 0;
 }
-#endif
 
 /*
  * Use a declaration instead of moving the function definition to here to make reviewing
@@ -1019,13 +1034,11 @@ static GCC_CAST_OPT_LEVEL int
         const npy_intp *dimensions, const npy_intp *strides,
         NpyAuxData *NPY_UNUSED(data));
 
-#if !@is_bool2@
 static GCC_CAST_OPT_LEVEL int
 @prefix@_cast_@name1@_to_@name2@_same_value(
         PyArrayMethod_Context *context, char *const *args,
         const npy_intp *dimensions, const npy_intp *strides,
         NpyAuxData *NPY_UNUSED(data));
-#endif
 
 /*
  * This is the entry point function called outside this file
@@ -1037,16 +1050,13 @@ static GCC_CAST_OPT_LEVEL int
         const npy_intp *dimensions, const npy_intp *strides,
         NpyAuxData *data)
 {
-#if !@is_bool2@
     int same_value_casting = ((context->flags & NPY_SAME_VALUE_CONTEXT_FLAG) == NPY_SAME_VALUE_CONTEXT_FLAG);
     if (same_value_casting) {
         return @prefix@_cast_@name1@_to_@name2@_same_value(context, args, dimensions, strides, data);
     } else {
-#else
-    {
-#endif
         return @prefix@_cast_@name1@_to_@name2@_no_same_value(context, args, dimensions, strides, data);
-}}
+    }
+}
 
 /**begin repeat3
  * #func_name = no_same_value,same_value#
@@ -1054,7 +1064,6 @@ static GCC_CAST_OPT_LEVEL int
  */
 
 
-#if !(@is_bool2@ && @same_value@)
 static GCC_CAST_OPT_LEVEL int
 @prefix@_cast_@name1@_to_@name2@_@func_name@(
         PyArrayMethod_Context *context, char *const *args,
@@ -1114,31 +1123,31 @@ static GCC_CAST_OPT_LEVEL int
        dst_value = _CONVERT_FN(src_value[0]) || _CONVERT_FN(src_value[1]);
 #    else
        dst_value = _CONVERT_FN(src_value[0]);
-#      if @same_value@
-            if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
-                return -1;
-            }
-            if (src_value[1] != 0) {
-                npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
-                return -1;
-            }
-#      endif //same_value
 #    endif
+#    if @same_value@
+        if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
+            return -1;
+        }
+        if (src_value[1] != 0) {
+            npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
+            return -1;
+        }
+#    endif //same_value
 #  else
 #    if @is_bool2@
        *(_TYPE2 *)dst = _CONVERT_FN(src_value[0]) || _CONVERT_FN(src_value[1]);
 #    else
        *(_TYPE2 *)dst = _CONVERT_FN(src_value[0]);
-#      if @same_value@
-            if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
-                return -1;
-            }
-            if (src_value[1] != 0) {
-                npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
-                return -1;
-            }
-#      endif //same_value
 #    endif
+#    if @same_value@
+        if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value[0]) < 0) {
+            return -1;
+        }
+        if (src_value[1] != 0) {
+            npy_gil_error(PyExc_ValueError, "could not cast 'same_value' @name1@ to @name2@: imag is not 0");
+            return -1;
+        }
+#    endif //same_value
 #  endif
 #else // @is_complex1@
 #  if @is_complex2@
@@ -1160,22 +1169,18 @@ static GCC_CAST_OPT_LEVEL int
     dst_value[1] = 0;
 #  elif !@aligned@
     dst_value = _CONVERT_FN(src_value);
-#   if !@is_bool2@
-#     if @same_value@
+#   if @same_value@
         if (@prefix@_check_same_value_@name1@_to_@name2@((@rtype1@ *)&src_value) < 0) {
             return -1;
         }
-#     endif //same_value
-#   endif // @is_bool2@
+#   endif //same_value
 #  else
     *(_TYPE2 *)dst = _CONVERT_FN(*(_TYPE1 *)src);
-#   if !@is_bool2@
-#     if @same_value@
+#   if @same_value@
         if (@prefix@_check_same_value_@name1@_to_@name2@(((@rtype1@ *)src)) < 0) {
             return -1;
         }
-#     endif //same_value
-#   endif // @is_bool2@
+#   endif //same_value
 #  endif
 #endif
 
@@ -1198,7 +1203,6 @@ static GCC_CAST_OPT_LEVEL int
     }
     return 0;
 }
-#endif // !@is_bool2@
 
 /**end repeat3**/
 
@@ -1359,22 +1363,77 @@ PyArray_TransferNDimToStrided(npy_intp ndim,
     /* Finish off dimension 1 */
     M = (shape1 - coord1 - 1);
     N = shape0*M;
-    for (i = 0; i < M; ++i) {
-        args[0] = src; args[1] = dst;
-        if (shape0 >= count) {
-            return cast_info->func(&cast_info->context,
-                    args, &count, strides, cast_info->auxdata);
+
+    /*
+     * The source does not advance along this dimension, so all repetitions are
+     * identical: fill the rest by copying the initial chunk, which also avoids
+     * repeating the cast.  The copy grows by doubling the written region.
+     */
+    if (M > 0 && count > 0 && src_stride1 == 0
+            && dst_stride == cast_info->context.descriptors[1]->elsize
+            && PyDataType_ISTRIVIALLYCOPYABLE(
+                    cast_info->context.descriptors[1])) {
+        /* Number of items this dimension still has to write */
+        npy_intp to_write = shape0 * M;
+        /* Start and length of the repetition that is copied from */
+        char *copy_start;
+        npy_intp filled;
+
+        if (to_write > count) {
+            to_write = count;
+        }
+
+        if (coord0 == 0) {
+            /* The transfer above wrote a full row, so copy that one */
+            copy_start = dst - shape0*dst_stride;
+            filled = shape0;
         }
         else {
-            res = cast_info->func(&cast_info->context,
-                    args, &shape0, strides, cast_info->auxdata);
-            if (res < 0) {
+            /* It wrote a partial row, so one full row has to be produced */
+            filled = (shape0 < to_write) ? shape0 : to_write;
+            args[0] = src; args[1] = dst;
+            if (cast_info->func(&cast_info->context,
+                    args, &filled, strides, cast_info->auxdata) < 0) {
                 return -1;
             }
+            copy_start = dst;
+            dst += filled*dst_stride;
+            count -= filled;
+            to_write -= filled;
         }
-        count -= shape0;
-        src += src_stride1;
-        dst += shape0*dst_stride;
+
+        while (to_write > 0) {
+            npy_intp chunk = (filled < to_write) ? filled : to_write;
+            memmove(dst, copy_start, chunk*dst_stride);
+            dst += chunk*dst_stride;
+            count -= chunk;
+            to_write -= chunk;
+            filled += chunk;
+        }
+
+        if (count == 0) {
+            return 0;
+        }
+        /* `src` is unchanged because `src_stride1 == 0` */
+    }
+    else {
+        for (i = 0; i < M; ++i) {
+            args[0] = src; args[1] = dst;
+            if (shape0 >= count) {
+                return cast_info->func(&cast_info->context,
+                        args, &count, strides, cast_info->auxdata);
+            }
+            else {
+                res = cast_info->func(&cast_info->context,
+                        args, &shape0, strides, cast_info->auxdata);
+                if (res < 0) {
+                    return -1;
+                }
+            }
+            count -= shape0;
+            src += src_stride1;
+            dst += shape0*dst_stride;
+        }
     }
 
     /* If it's 2-dimensional, there's no more to copy */
@@ -2155,6 +2214,11 @@ mapiter_@name@(
             NPY_END_THREADS;
         }
 /**end repeat1**/
+    }
+
+    /* Check if the above iteration ended with an error */
+    if (PyErr_Occurred()) {
+        return -1;
     }
     return 0;
 }

@@ -4,6 +4,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <structmember.h>
+#include <errno.h>
 
 #include "npy_config.h"
 #include "npy_pycompat.h"  // PyObject_GetOptionalAttr
@@ -27,6 +28,7 @@
 #include "refcount.h"
 #include "getset.h"
 #include "npy_static_data.h"
+#include "module_state.h"
 
 #if defined(HAVE_FALLOCATE) && defined(__linux__)
 #include <fcntl.h>
@@ -144,7 +146,7 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
     npy_intp n, n2;
     size_t n3, n4;
     PyArrayIterObject *it;
-    PyObject *obj, *strobj, *tupobj, *byteobj;
+    PyObject *obj, *strobj, *tupobj, *byteobj, *formatobj = NULL;
 
     n3 = (sep ? strlen((const char *)sep) : 0);
     if (n3 == 0) {
@@ -254,6 +256,13 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
         it = (PyArrayIterObject *)
             PyArray_IterNew((PyObject *)self);
         n4 = (format ? strlen((const char *)format) : 0);
+        if (n4 != 0) {
+            formatobj = PyUnicode_FromString((const char *)format);
+            if (formatobj == NULL) {
+                Py_DECREF(it);
+                return -1;
+            }
+        }
         while (it->index < it->size) {
             /*
              * This is as documented.  If we have a low precision float value
@@ -263,6 +272,7 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
              */
             obj = PyArray_GETITEM(self, it->dataptr);
             if (obj == NULL) {
+                Py_XDECREF(formatobj);
                 Py_DECREF(it);
                 return -1;
             }
@@ -273,6 +283,7 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
                 strobj = PyObject_Str(obj);
                 Py_DECREF(obj);
                 if (strobj == NULL) {
+                    Py_XDECREF(formatobj);
                     Py_DECREF(it);
                     return -1;
                 }
@@ -283,25 +294,26 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
                  */
                 tupobj = PyTuple_New(1);
                 if (tupobj == NULL) {
+                    Py_XDECREF(formatobj);
                     Py_DECREF(it);
                     return -1;
                 }
                 PyTuple_SET_ITEM(tupobj,0,obj);
-                obj = PyUnicode_FromString((const char *)format);
-                if (obj == NULL) {
-                    Py_DECREF(tupobj);
-                    Py_DECREF(it);
-                    return -1;
-                }
-                strobj = PyUnicode_Format(obj, tupobj);
-                Py_DECREF(obj);
+                strobj = PyUnicode_Format(formatobj, tupobj);
                 Py_DECREF(tupobj);
                 if (strobj == NULL) {
+                    Py_XDECREF(formatobj);
                     Py_DECREF(it);
                     return -1;
                 }
             }
             byteobj = PyUnicode_AsASCIIString(strobj);
+            if (byteobj == NULL) {
+                Py_DECREF(strobj);
+                Py_XDECREF(formatobj);
+                Py_DECREF(it);
+                return -1;
+            }
             NPY_BEGIN_ALLOW_THREADS;
             n2 = PyBytes_GET_SIZE(byteobj);
             n = fwrite(PyBytes_AS_STRING(byteobj), 1, n2, fp);
@@ -312,6 +324,7 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
                         "problem writing element %" NPY_INTP_FMT
                         " to file", it->index);
                 Py_DECREF(strobj);
+                Py_XDECREF(formatobj);
                 Py_DECREF(it);
                 return -1;
             }
@@ -321,6 +334,7 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
                     PyErr_Format(PyExc_OSError,
                             "problem writing separator to file");
                     Py_DECREF(strobj);
+                    Py_XDECREF(formatobj);
                     Py_DECREF(it);
                     return -1;
                 }
@@ -328,6 +342,7 @@ PyArray_ToFile(PyArrayObject *self, FILE *fp, char *sep, char *format)
             Py_DECREF(strobj);
             PyArray_ITER_NEXT(it);
         }
+        Py_XDECREF(formatobj);
         Py_DECREF(it);
     }
     return 0;
@@ -532,13 +547,14 @@ get_optional_set_dtype_and_dtype(
     PyTypeObject *subtype,
     PyObject **_set_dtype, PyObject **sub_dtype)
 {
+    npy_interned_str_struct *interned_str = &_npy_module_state->interned_str;
     if (PyObject_GetOptionalAttr(
-            (PyObject *)subtype, npy_interned_str._set_dtype,
+            (PyObject *)subtype, interned_str->_set_dtype,
             _set_dtype) < 0) {
         return -1;
     }
     if (PyObject_GetOptionalAttr(
-            (PyObject *)subtype, npy_interned_str.dtype, sub_dtype) < 0) {
+            (PyObject *)subtype, interned_str->dtype, sub_dtype) < 0) {
         Py_XDECREF(*_set_dtype);
         return -1;
     }
@@ -571,6 +587,7 @@ decide_view_dtype_path(
         int *use_set_dtype,
         int *use_dtype_prop)
 {
+    multiarray_umath_state *state = _npy_module_state;
     int ret = -1;
     *use_dtype_in_finalize = 1;  /* Future defaults. */
     *use_set_dtype = 0;
@@ -587,9 +604,9 @@ decide_view_dtype_path(
     }
 
     int set_overridden =
-            (sub_set_dtype != npy_static_pydata.ndarray_set_dtype);
+            (sub_set_dtype != state->static_pydata.ndarray_set_dtype);
     int dtype_overridden =
-            (sub_dtype != npy_static_pydata.ndarray_dtype_descr);
+            (sub_dtype != state->static_pydata.ndarray_dtype_descr);
 
     /* Default: `_set_dtype` wins (either it was overridden, or nothing
      * was); flipped only if the walk below finds `dtype` diverging
@@ -654,6 +671,7 @@ decide_view_dtype_path(
 NPY_NO_EXPORT PyObject *
 PyArray_View(PyArrayObject *self, PyArray_Descr *type, PyTypeObject *pytype)
 {
+    multiarray_umath_state *state = _npy_module_state;
     PyObject *ret = NULL;
     int nd = PyArray_NDIM(self);
     npy_intp *dims = PyArray_DIMS(self);
@@ -741,8 +759,9 @@ PyArray_View(PyArrayObject *self, PyArray_Descr *type, PyTypeObject *pytype)
         /*
          * Path 2: subclass lives in future but needs to set dtype itself.
          */
-        PyObject *res = PyObject_CallMethodOneArg(
-                ret, npy_interned_str._set_dtype, (PyObject *)type);
+        PyObject *args[2] = {ret, (PyObject *)type};
+        PyObject *res = PyObject_VectorcallMethod(
+                state->interned_str._set_dtype, args, 2, NULL);
         if (res == NULL) {
             Py_CLEAR(ret);
             goto finish;
@@ -754,7 +773,7 @@ PyArray_View(PyArrayObject *self, PyArray_Descr *type, PyTypeObject *pytype)
          * Path 3: subclass overrides dtype property.
          */
         if (PyObject_GenericSetAttr(
-                ret, npy_interned_str.dtype, (PyObject *)type) < 0) {
+                ret, state->interned_str.dtype, (PyObject *)type) < 0) {
             Py_CLEAR(ret);
             goto finish;
         }

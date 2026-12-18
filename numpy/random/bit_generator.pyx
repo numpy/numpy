@@ -142,9 +142,16 @@ def _coerce_to_uint32_array(x):
     else:
         if len(x) == 0:
             return np.array([], dtype=np.uint32)
+
         # Should be a sequence of interpretable-as-ints. Convert each one to
         # a uint32 array and concatenate.
-        subseqs = [_coerce_to_uint32_array(v) for v in x]
+        subseqs = []
+        for v in x:
+            if hasattr(v, '__len__') and not isinstance(v, str):
+                raise TypeError("SeedSequence does not accept nested sequences.")
+
+            subseqs.append(_coerce_to_uint32_array(v))
+
         return np.concatenate(subseqs)
 
 
@@ -527,19 +534,25 @@ cdef class BitGenerator:
     """
 
     def __init__(self, seed=None):
-        self.lock = RLock()
-        self._bitgen.state = <void *>0
         if type(self) is BitGenerator:
             raise NotImplementedError('BitGenerator is a base class and cannot be instantized')
 
-        self._ctypes = None
-        self._cffi = None
-
-        cdef const char *name = "BitGenerator"
-        self.capsule = PyCapsule_New(<void *>&self._bitgen, name, NULL)
         if not isinstance(seed, ISeedSequence):
             seed = SeedSequence(seed)
-        self._seed_seq = seed
+
+        cdef const char *name = "BitGenerator"
+
+        self.lock = RLock()
+        try:
+            self._bitgen.state = <void *>0
+            self._ctypes = None
+            self._cffi = None
+
+            self.capsule = PyCapsule_New(<void *>&self._bitgen, name, NULL)
+            self._seed_seq = seed
+        except Exception:
+            self.lock = None
+            raise
 
     # Pickling support:
     def __getstate__(self):
@@ -576,7 +589,10 @@ cdef class BitGenerator:
         -------
         state : dict
             Dictionary containing the information required to describe the
-            state of the PRNG
+            state of the PRNG. The returned dictionary must be a new object,
+            not a view of the generator's internal state: later changes to
+            the generator must not affect it, and modifying it must not
+            affect the generator.
         """
         raise NotImplementedError('Not implemented in base BitGenerator')
 

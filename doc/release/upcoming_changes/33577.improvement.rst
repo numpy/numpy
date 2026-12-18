@@ -1,0 +1,4 @@
+* ``reduce``, ``accumulate`` and ``reduceat`` on a ufunc whose loop does not
+  register a reduction loop, such as ``np.divmod.reduce``, now raise a
+  dedicated ``TypeError`` subclass, so this case can be caught explicitly
+  instead of matching on the error message.

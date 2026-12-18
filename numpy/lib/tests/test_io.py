@@ -25,6 +25,8 @@ from numpy.lib._iotools import ConversionWarning, ConverterError
 from numpy.ma.testutils import assert_equal
 from numpy.testing import (
     HAS_REFCOUNT,
+    HAS_SUBPROCESSES,
+    IS_PYPY,
     IS_WASM,
     assert_,
     assert_allclose,
@@ -316,6 +318,7 @@ class TestSavezLoad(RoundtripTest):
                 fp.seek(0)
                 assert_(not fp.closed)
 
+    @pytest.mark.slow_pypy
     def test_closing_fid(self):
         # Test that issue #1517 (too many opened files) remains closed
         # It might be a "weak" test since failed to get triggered on
@@ -333,7 +336,14 @@ class TestSavezLoad(RoundtripTest):
                 # TODO: specify exact message
                 warnings.simplefilter('ignore', ResourceWarning)
                 for i in range(1, 1025):
-                    np.load(tmp)["data"]
+                    try:
+                        np.load(tmp)["data"]
+                    except Exception as e:
+                        msg = f"Failed to load data from a file: {e}"
+                        raise AssertionError(msg)
+                    finally:
+                        if IS_PYPY:
+                            gc.collect()
 
     def test_closing_zipfile_after_load(self):
         # Check that zipfile owns file and can close it.  This needs to
@@ -347,6 +357,33 @@ class TestSavezLoad(RoundtripTest):
             fp = data.zip.fp
             data.close()
             assert_(fp.closed)
+
+    @pytest.mark.thread_unsafe(reason="monkeypatches open in _npyio_impl")
+    def test_closing_fid_on_bad_zipfile(self, monkeypatch):
+        # The file opened by np.load should be closed when it looks like a
+        # zip file but cannot be read as one, instead of being left open
+        # until the traceback is garbage collected.
+        opened = []
+
+        def tracking_open(*args, **kwargs):
+            f = open(*args, **kwargs)
+            opened.append(f)
+            return f
+
+        with temppath(suffix='.npz') as tmp:
+            np.savez(tmp, a=np.arange(100))
+            with open(tmp, 'rb') as f:
+                content = f.read()
+            with open(tmp, 'wb') as f:
+                f.write(content[:len(content) // 2])  # truncated archive
+
+            monkeypatch.setattr(_npyio_impl, "open", tracking_open,
+                                raising=False)
+            with pytest.raises(zipfile.BadZipFile):
+                np.load(tmp)
+
+            assert len(opened) == 1
+            assert opened[0].closed
 
     @pytest.mark.parametrize("count, expected_repr", [
         (1, "NpzFile {fname!r} with keys: arr_0"),
@@ -619,6 +656,7 @@ class TestSaveTxt:
     @pytest.mark.slow
     @requires_memory(free_bytes=7e9)
     @pytest.mark.thread_unsafe(reason="crashes with low memory")
+    @pytest.mark.skipif(not HAS_SUBPROCESSES, reason="platform cannot call fork")
     def test_large_zip(self):
         def check_large_zip(memoryerror_raised):
             memoryerror_raised.value = False
@@ -2684,6 +2722,7 @@ def test_npzfile_dict():
 
 @pytest.mark.skipif(not HAS_REFCOUNT, reason="Python lacks refcounts")
 @pytest.mark.thread_unsafe(reason="garbage collector is global state")
+@pytest.mark.slow
 def test_load_refcount():
     # Check that objects returned by np.load are directly freed based on
     # their refcount, rather than needing the gc to collect them.
