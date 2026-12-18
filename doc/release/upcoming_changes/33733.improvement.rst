@@ -1,0 +1,7 @@
+``recarray`` indexing no longer drops the subclass
+--------------------------------------------------
+Basic indexing of a `numpy.recarray` whose dtype is not structured (for
+example, ``np.arange(3).view(np.recarray)``) now preserves the ``recarray``
+subclass instead of returning a plain `numpy.ndarray`. In particular, adding
+a new axis with ``None`` keeps the class of the array, consistent with other
+`numpy.ndarray` subclasses.

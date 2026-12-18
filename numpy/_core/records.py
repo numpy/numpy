@@ -498,8 +498,13 @@ class recarray(ndarray):
                 if issubclass(obj.dtype.type, nt.void):
                     return obj.view(dtype=(self.dtype.type, obj.dtype))
                 return obj
-            else:
+            elif self.dtype.names is not None:
+                # A non-structured result from a structured array is a
+                # field, which is returned as a plain ndarray.
                 return obj.view(type=ndarray)
+            else:
+                # The array itself is non-structured; keep the subclass.
+                return obj.view(type(self))
         else:
             # return a single element
             return obj

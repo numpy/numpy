@@ -285,6 +285,29 @@ class TestFromrecords:
             assert_equal(arr2.dtype.type, arr.dtype.type)
             assert_equal(type(arr2), type(arr))
 
+    def test_recarray_indexing_preserves_subclass(self):
+        # gh-33733: basic indexing (including adding new axes with None) must
+        # not silently downcast a non-structured recarray to ndarray.
+        arr = np.arange(3).view(np.recarray)
+
+        assert_equal(arr[:].shape, (3,))
+        assert_equal(arr[None].shape, (1, 3))
+        assert_equal(arr[:, None].shape, (3, 1))
+        assert_equal(arr[None, :].shape, (1, 3))
+        for res in (arr[:], arr[None], arr[:, None], arr[None, :]):
+            assert_equal(type(res), np.recarray)
+
+        # indexing a field of a structured recarray still returns an ndarray
+        rec = np.rec.array(np.ones(3, dtype=[('a', 'i4'), ('b', 'i4')]))
+        assert_equal(type(rec[None]), np.recarray)
+        assert_equal(type(rec['a']), np.ndarray)
+
+        # recarray subclasses keep being preserved too
+        class Sub(np.recarray):
+            pass
+
+        assert_equal(type(np.arange(3).view(Sub)[None]), Sub)
+
     def test_recarray_from_names(self):
         ra = np.rec.array([
             (1, 'abc', 3.7000002861022949, 0),
