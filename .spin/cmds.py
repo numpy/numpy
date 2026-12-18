@@ -321,12 +321,8 @@ def _commit_to_sha(commit):
 
 
 def _dirty_git_working_dir():
-    # Unlike `git diff-files`, `git status` compares the contents of files
-    # whose timestamp changed, so it does not report them as modified.
-    # Untracked files are ignored, and the exit status is 0 whether or not
-    # there are changes: the listing shows them.  stderr is captured apart
-    # from the listing, which `spin.util.run` merges it into otherwise:
-    # git writes to stderr even on success, e.g. trace output.
+    # `git status` ignores timestamp-only changes.
+    # Capture stderr separately so Git diagnostics don't trigger the warning.
     p = spin.util.run(['git', 'status', '--porcelain', '--untracked-files=no'],
                       output=False, echo=False, sys_exit=False,
                       stderr=subprocess.PIPE)
