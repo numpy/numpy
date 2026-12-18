@@ -131,9 +131,7 @@ jobs:
         echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
 
     - name: Install dependencies
-      run: |
-        uv pip install --upgrade pip
-        uv pip install --group dev-cli --group test-core
+      run: uv pip install --group dev-cli --group test-core
 
     - name: Build (LP64)
       run: spin build -- -Dblas=openblas -Dlapack=openblas -Ddisable-optimization=true -Dallow-noblas=false
@@ -175,9 +173,7 @@ jobs:
         echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
 
     - name: Install dependencies
-      run: |
-        uv pip install --upgrade pip
-        uv pip install --group dev-cli --group test-core
+      run: uv pip install --group dev-cli --group test-core
 
     - name: Build
       run: spin build -- -Ddisable-optimization=true -Dallow-noblas=false
