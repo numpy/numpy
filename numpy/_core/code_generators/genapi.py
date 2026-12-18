@@ -6,6 +6,7 @@ See ``find_function`` for how functions should be formatted, and
 specified.
 
 """
+import functools
 import hashlib
 import importlib.util
 import io
@@ -510,19 +511,64 @@ def get_api_functions(tagname, api_dict):
     dfunctions.sort()
     return [a[1] for a in dfunctions]
 
-def fullapi_hash(api_dicts):
-    """Given a list of api dicts defining the numpy C API, compute a checksum
-    of the list of items in the API (as a string)."""
+
+_API_VER_RE = re.compile(
+    r'^#define\s+(NPY_\d+_\d+_API_VERSION)\s+(0x[0-9a-fA-F]+)'
+)
+
+
+@functools.cache
+def get_api_version_map():
+    """Map ``NPY_x_y_API_VERSION`` names to ints from ``numpyconfig.h``."""
+    cfg = os.path.join(THIS_DIR, '..', 'include', 'numpy', 'numpyconfig.h')
+    with open(cfg, encoding='utf-8') as fid:
+        return {
+            m.group(1): int(m.group(2), 16)
+            for line in fid
+            if (m := _API_VER_RE.match(line))
+        }
+
+
+def _entry_min_version(data, version_map):
+    for item in data[1:]:
+        if type(item).__name__ == 'MinVersion':
+            return version_map[item.version]
+    return 0
+
+
+@functools.cache
+def _get_api_signatures():
+    """Parse all ``/*NUMPY_API*/`` and ``/*UFUNC_API*/`` C signatures."""
+    sigs = {}
+    for tag in ('NUMPY_API', 'UFUNC_API'):
+        for path in API_FILES:
+            for f in find_functions(path, tag):
+                args = ','.join(remove_whitespace(_repl(t)) for t, _ in f.args)
+                sigs[f.name] = f"{remove_whitespace(f.return_type)}({args})"
+    return sigs
+
+
+def fullapi_hash(api_dicts, *, max_version=None):
+    """Compute a checksum of the NumPy C API including C function signatures,
+    optionally filtering entries by ``MinVersion <= max_version``."""
+    signatures = _get_api_signatures()
+    version_map = get_api_version_map() if max_version is not None else None
+
     a = []
     for d in api_dicts:
         d = d.copy()
         d.pop("__unused_indices__", None)
         for name, data in order_dict(d):
-            a.extend(name)
-            a.extend(','.join(map(str, data)))
+            if max_version is not None and (
+                _entry_min_version(data, version_map) > max_version
+            ):
+                continue
+            a.append(name)
+            a.append(','.join(map(str, data)))
+            a.append(signatures.get(name, ''))  # empty for non-function entries
 
     return hashlib.md5(
-        ''.join(a).encode('ascii'), usedforsecurity=False
+        '\0'.join(a).encode('ascii'), usedforsecurity=False
     ).hexdigest()
 
 
