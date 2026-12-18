@@ -68,6 +68,7 @@
 #include "multiarraymodule.h"
 #include "number.h"
 #include "scalartypes.h"  // for is_anyscalar_exact and scalar_value
+#include "templ_common.h"  /* for npy_mul_sizes_with_overflow */
 
 /********** PRINTF DEBUG TRACING **************/
 #define NPY_UF_DBG_TRACING 0
@@ -2111,7 +2112,7 @@ PyUFunc_GeneralizedFunctionInternal(PyUFuncObject *ufunc,
          * larger then ssize_t before axes removal) assume that the actual
          * problem is large enough to be threaded usefully.
          */
-        total_problem_size = 1000;
+        total_problem_size = NPY_MAX_INTP;
     }
 
     /* Remove all the core output dimensions from the iterator */
@@ -2163,7 +2164,8 @@ PyUFunc_GeneralizedFunctionInternal(PyUFuncObject *ufunc,
 
     NPY_UF_DBG_PRINT("Executing inner loop\n");
 
-    if (NpyIter_GetIterSize(iter) != 0) {
+    npy_intp iter_size = NpyIter_GetIterSize(iter);
+    if (iter_size != 0) {
         /* Do the ufunc loop */
         NpyIter_IterNextFunc *iternext;
         char **dataptr;
@@ -2180,6 +2182,31 @@ PyUFunc_GeneralizedFunctionInternal(PyUFuncObject *ufunc,
         count_ptr = NpyIter_GetInnerLoopSizePtr(iter);
 
         if (!needs_api) {
+            /* Keep pre-removal floor (multi-output) and include input cores. */
+            npy_intp max_core_size = 0;
+            for (i = 0; i < nop; ++i) {
+                int dim_offset = ufunc->core_offsets[i];
+                npy_intp op_core_size = 1;
+                for (j = 0; j < ufunc->core_num_dims[i]; ++j) {
+                    int dim_ix = ufunc->core_dim_ixs[dim_offset + j];
+                    if (npy_mul_sizes_with_overflow(
+                            &op_core_size, op_core_size,
+                            core_dim_sizes[dim_ix])) {
+                        op_core_size = NPY_MAX_INTP;
+                    }
+                }
+                if (op_core_size > max_core_size) {
+                    max_core_size = op_core_size;
+                }
+            }
+            npy_intp est_problem_size;
+            if (npy_mul_sizes_with_overflow(
+                    &est_problem_size, iter_size, max_core_size)) {
+                est_problem_size = NPY_MAX_INTP;
+            }
+            if (est_problem_size > total_problem_size) {
+                total_problem_size = est_problem_size;
+            }
             NPY_BEGIN_THREADS_THRESHOLDED(total_problem_size);
         }
         do {
