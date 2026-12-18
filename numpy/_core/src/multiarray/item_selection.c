@@ -38,196 +38,6 @@
 
 #include "stringdtype/dtype.h"
 
-static NPY_GCC_OPT_3 inline int
-npy_fasttake_impl(
-        char *dest, char *src, const npy_intp *indices,
-        npy_intp n, npy_intp m, npy_intp max_item,
-        npy_intp nelem, npy_intp chunk,
-        NPY_CLIPMODE clipmode, npy_intp itemsize, int needs_refcounting,
-        PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype, int axis)
-{
-    NPY_BEGIN_THREADS_DEF;
-
-    NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
-    NPY_cast_info_init(&cast_info);
-
-    if (!needs_refcounting) {
-        /* if "refcounting" is not needed memcpy is safe for a simple copy  */
-        NPY_BEGIN_THREADS;
-    }
-    else {
-        if (PyArray_GetDTypeTransferFunction(
-                1, itemsize, itemsize, src_dtype, dst_dtype, 0,
-                &cast_info, &flags) < 0) {
-            return -1;
-        }
-        if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
-            NPY_BEGIN_THREADS;
-        }
-    }
-
-    switch (clipmode) {
-        case NPY_RAISE:
-            for (npy_intp i = 0; i < n; i++) {
-                for (npy_intp j = 0; j < m; j++) {
-                    npy_intp tmp = indices[j];
-                    if (check_and_adjust_index(&tmp, max_item, axis,
-                                               _save) < 0) {
-                        goto fail;
-                    }
-                    char *tmp_src = src + tmp * chunk;
-                    if (needs_refcounting) {
-                        char *data[2] = {tmp_src, dest};
-                        npy_intp strides[2] = {itemsize, itemsize};
-                        if (cast_info.func(
-                                &cast_info.context, data, &nelem, strides,
-                                cast_info.auxdata) < 0) {
-                            NPY_END_THREADS;
-                            goto fail;
-                        }
-                    }
-                    else {
-                        memcpy(dest, tmp_src, chunk);
-                    }
-                    dest += chunk;
-                }
-                src += chunk*max_item;
-            }
-            break;
-        case NPY_WRAP:
-            for (npy_intp i = 0; i < n; i++) {
-                for (npy_intp j = 0; j < m; j++) {
-                    npy_intp tmp = indices[j];
-                    if (tmp < 0) {
-                        while (tmp < 0) {
-                            tmp += max_item;
-                        }
-                    }
-                    else if (tmp >= max_item) {
-                        while (tmp >= max_item) {
-                            tmp -= max_item;
-                        }
-                    }
-                    char *tmp_src = src + tmp * chunk;
-                    if (needs_refcounting) {
-                        char *data[2] = {tmp_src, dest};
-                        npy_intp strides[2] = {itemsize, itemsize};
-                        if (cast_info.func(
-                                &cast_info.context, data, &nelem, strides,
-                                cast_info.auxdata) < 0) {
-                            NPY_END_THREADS;
-                            goto fail;
-                        }
-                    }
-                    else {
-                        memcpy(dest, tmp_src, chunk);
-                    }
-                    dest += chunk;
-                }
-                src += chunk*max_item;
-            }
-            break;
-        case NPY_CLIP:
-            for (npy_intp i = 0; i < n; i++) {
-                for (npy_intp j = 0; j < m; j++) {
-                    npy_intp tmp = indices[j];
-                    if (tmp < 0) {
-                        tmp = 0;
-                    }
-                    else if (tmp >= max_item) {
-                        tmp = max_item - 1;
-                    }
-                    char *tmp_src = src + tmp * chunk;
-                    if (needs_refcounting) {
-                        char *data[2] = {tmp_src, dest};
-                        npy_intp strides[2] = {itemsize, itemsize};
-                        if (cast_info.func(
-                                &cast_info.context, data, &nelem, strides,
-                                cast_info.auxdata) < 0) {
-                            NPY_END_THREADS;
-                            goto fail;
-                        }
-                    }
-                    else {
-                        memcpy(dest, tmp_src, chunk);
-                    }
-                    dest += chunk;
-                }
-                src += chunk*max_item;
-            }
-            break;
-    }
-
-    NPY_END_THREADS;
-    NPY_cast_info_xfree(&cast_info);
-    return 0;
-
-  fail:
-    /* NPY_END_THREADS already ensured. */
-    NPY_cast_info_xfree(&cast_info);
-    return -1;
-}
-
-
-/*
- * Helper function instantiating npy_fasttake_impl in different branches
- * to allow the compiler to optimize each to the specific itemsize.
- */
-static NPY_GCC_OPT_3 int
-npy_fasttake(
-        char *dest, char *src, const npy_intp *indices,
-        npy_intp n, npy_intp m, npy_intp max_item,
-        npy_intp nelem, npy_intp chunk,
-        NPY_CLIPMODE clipmode, npy_intp itemsize, int needs_refcounting,
-        PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype, int axis)
-{
-    if (!needs_refcounting) {
-        if (chunk == 1) {
-            return npy_fasttake_impl(
-                    dest, src, indices, n, m, max_item, nelem, chunk,
-                    clipmode, itemsize, needs_refcounting, src_dtype,
-                    dst_dtype, axis);
-        }
-        if (chunk == 2) {
-            return npy_fasttake_impl(
-                    dest, src, indices, n, m, max_item, nelem, chunk,
-                    clipmode, itemsize, needs_refcounting, src_dtype,
-                    dst_dtype, axis);
-        }
-        if (chunk == 4) {
-            return npy_fasttake_impl(
-                    dest, src, indices, n, m, max_item, nelem, chunk,
-                    clipmode, itemsize, needs_refcounting, src_dtype,
-                    dst_dtype, axis);
-        }
-        if (chunk == 8) {
-            return npy_fasttake_impl(
-                    dest, src, indices, n, m, max_item, nelem, chunk,
-                    clipmode, itemsize, needs_refcounting, src_dtype,
-                    dst_dtype, axis);
-        }
-        if (chunk == 16) {
-            return npy_fasttake_impl(
-                    dest, src, indices, n, m, max_item, nelem, chunk,
-                    clipmode, itemsize, needs_refcounting, src_dtype,
-                    dst_dtype, axis);
-        }
-        if (chunk == 32) {
-            return npy_fasttake_impl(
-                    dest, src, indices, n, m, max_item, nelem, chunk,
-                    clipmode, itemsize, needs_refcounting, src_dtype,
-                    dst_dtype, axis);
-        }
-    }
-
-    return npy_fasttake_impl(
-            dest, src, indices, n, m, max_item, nelem, chunk,
-            clipmode, itemsize, needs_refcounting, src_dtype,
-            dst_dtype, axis);
-}
-
-
 /*NUMPY_API
  * Take
  */
@@ -237,14 +47,13 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
 {
     PyArray_Descr *dtype, *out_dtype;
     PyArrayObject *obj = NULL, *self, *indices;
-    npy_intp nd, i, n, m, max_item, chunk, itemsize, nelem;
+    npy_intp nd, i, max_item;
     npy_intp shape[NPY_MAXDIMS];
 
-    npy_bool needs_refcounting;
-
     indices = NULL;
-    self = (PyArrayObject *)PyArray_CheckAxis(self0, &axis,
-                                    NPY_ARRAY_CARRAY_RO);
+    /* The gather reads a strided one-dimensional source directly. */
+    int axis_flags = PyArray_NDIM(self0) == 1 ? 0 : NPY_ARRAY_CARRAY_RO;
+    self = (PyArrayObject *)PyArray_CheckAxis(self0, &axis, axis_flags);
     if (self == NULL) {
         return NULL;
     }
@@ -258,21 +67,17 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
         goto fail;
     }
 
-    n = m = chunk = 1;
     nd = PyArray_NDIM(self) + PyArray_NDIM(indices) - 1;
     for (i = 0; i < nd; i++) {
         if (i < axis) {
             shape[i] = PyArray_DIMS(self)[i];
-            n *= shape[i];
         }
         else {
             if (i < axis+PyArray_NDIM(indices)) {
                 shape[i] = PyArray_DIMS(indices)[i-axis];
-                m *= shape[i];
             }
             else {
                 shape[i] = PyArray_DIMS(self)[i-PyArray_NDIM(indices)+1];
-                chunk *= shape[i];
             }
         }
     }
@@ -325,15 +130,6 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
     }
 
     max_item = PyArray_DIMS(self)[axis];
-    nelem = chunk;
-    itemsize = PyArray_ITEMSIZE(obj);
-    chunk = chunk * itemsize;
-    char *src = PyArray_DATA(self);
-    char *dest = PyArray_DATA(obj);
-    PyArray_Descr *src_descr = PyArray_DESCR(self);
-    PyArray_Descr *dst_descr = PyArray_DESCR(obj);
-    needs_refcounting = PyDataType_REFCHK(PyArray_DESCR(self));
-    npy_intp *indices_data = (npy_intp *)PyArray_DATA(indices);
 
     if ((max_item == 0) && (PyArray_SIZE(obj) != 0)) {
         /* Index error, since that is the usual error for raise mode */
@@ -342,15 +138,7 @@ PyArray_TakeFrom(PyArrayObject *self0, PyObject *indices0, int axis,
         goto fail;
     }
 
-    /* Empty results cannot wrap an index around a zero-length axis. */
-    if (max_item == 0 && clipmode == NPY_WRAP) {
-        n = 0;
-    }
-
-    if (npy_fasttake(
-            dest, src, indices_data, n, m, max_item, nelem, chunk,
-            clipmode, itemsize, needs_refcounting, src_descr, dst_descr,
-            axis) < 0) {
+    if (npy_gather(self, axis, indices, obj, clipmode, obj != out) < 0) {
         goto fail;
     }
 

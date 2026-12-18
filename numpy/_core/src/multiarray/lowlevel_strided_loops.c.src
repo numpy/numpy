@@ -21,6 +21,7 @@
 
 #include "lowlevel_strided_loops.h"
 #include "array_assign.h"
+#include "dtypemeta.h"
 #include "array_method.h"
 #include "usertypes.h"
 
@@ -1779,12 +1780,191 @@ PyArray_TransferMaskedStridedToNDim(npy_intp ndim,
 /****************** MapIter (Advanced indexing) Get/Set ********************/
 /***************************************************************************/
 
-typedef struct {npy_uint64 a; npy_uint64 b;} copytype128;
+/* Advancing the pointers keeps this loop's state in registers across memcpy. */
+NPY_NOINLINE int
+gather_memcpy_any_size(const char *base, npy_intp stride, npy_intp dim,
+                       const char *indices, npy_intp step, npy_intp n, char *out, npy_intp size,
+                       npy_intp blocks, NPY_CLIPMODE mode, npy_intp *invalid_index)
+{
+    for (; blocks > 0; blocks--, base += dim * stride) {
+        const char *next = indices;
+        for (npy_intp i = n; i > 0; i--, next += step, out += size) {
+            npy_intp index = *(const npy_intp *)next;
+            if (NPY_UNLIKELY((npy_uintp)index >= (npy_uintp)dim)) {
+                index = npy_resolve_index(index, dim, mode, invalid_index);
+                if (index < 0) {
+                    return 1;
+                }
+            }
+            memcpy(out, base + index * stride, size);
+        }
+    }
+    return 0;
+}
 
-/**begin repeat
- * #name = set, get#
- * #isget = 0, 1#
+/*
+ * When many blocks each yield at most this many items, the indices are resolved once up front,
+ * which keeps the checks out of the short per-block loops.
  */
+#define GATHER_SHORT_BLOCK 64
+
+NPY_NOINLINE int
+gather_short_blocks(const char *base, npy_intp dim, const char *indices, npy_intp step,
+                    npy_intp n, char *out, npy_intp size, npy_intp blocks, NPY_CLIPMODE mode,
+                    npy_intp *invalid_index)
+{
+    npy_intp resolved[GATHER_SHORT_BLOCK];
+    for (npy_intp i = 0; i < n; i++) {
+        resolved[i] = npy_resolve_index(*(const npy_intp *)(indices + i * step), dim, mode,
+                                        invalid_index);
+        if (resolved[i] < 0) {
+            return 1;
+        }
+    }
+    switch (size) {
+/**begin repeat
+ * #width = 1, 2, 4, 8, 16, 32#
+ */
+    case @width@:
+        for (npy_intp i = 0; i < blocks; i++, base += dim * @width@) {
+            for (npy_intp j = 0; j < n; j++, out += @width@) {
+                memcpy(out, base + resolved[j] * @width@, @width@);
+            }
+        }
+        return 0;
+/**end repeat**/
+    }
+    return gather_memcpy_any_size(base, size, dim, (const char *)resolved, sizeof(npy_intp), n,
+                                  out, size, blocks, mode, invalid_index);
+}
+
+/*
+ * The gather kernels copy *n* items for each of the *blocks* of *dim* items at *base*.
+ * They return 0, 1 with the first invalid index in *invalid_index*, or -1 with an exception set.
+ */
+static int
+gather_memcpy_block(const char *base, npy_intp stride, npy_intp dim, const char *indices,
+                    npy_intp step, npy_intp n, char *out, npy_intp size, npy_intp blocks,
+                    NPY_CLIPMODE mode, npy_intp *invalid_index)
+{
+    if (blocks > 1 && n <= GATHER_SHORT_BLOCK) {
+        return gather_short_blocks(base, dim, indices, step, n, out, size, blocks, mode,
+                                   invalid_index);
+    }
+    int status = 0;
+    switch (size) {
+/**begin repeat
+ * #width = 1, 2, 4, 8, 16, 32#
+ */
+    case @width@:
+        switch (mode) {
+/**begin repeat1
+ * #mode = NPY_RAISE, NPY_WRAP, NPY_CLIP#
+ */
+        case @mode@:
+            for (npy_intp i = 0; status == 0 && i < blocks; i++) {
+                status = npy_gather_memcpy(base + i * dim * stride, stride, dim, indices, step, n,
+                                           out + i * n * @width@, @width@, @mode@, invalid_index);
+            }
+            break;
+/**end repeat1**/
+        }
+        return status;
+/**end repeat**/
+    }
+    return gather_memcpy_any_size(base, stride, dim, indices, step, n, out, size, blocks, mode,
+                                  invalid_index);
+}
+
+NPY_NOINLINE int
+gather_transfer_block(const char *base, npy_intp stride, npy_intp dim, const char *indices,
+                      npy_intp step, npy_intp n, char *out, npy_intp size, npy_intp blocks,
+                      NPY_CLIPMODE mode, npy_intp *invalid_index, NPY_cast_info *cast,
+                      npy_intp count)
+{
+    npy_intp strides[2] = {cast->descriptors[0]->elsize, cast->descriptors[1]->elsize};
+    for (; blocks > 0; blocks--, base += dim * stride) {
+        for (npy_intp i = 0; i < n; i++, out += size) {
+            npy_intp index = *(const npy_intp *)(indices + i * step);
+            index = npy_resolve_index(index, dim, mode, invalid_index);
+            if (index < 0) {
+                return 1;
+            }
+            char *args[2] = {(char *)base + index * stride, out};
+            if (cast->func(&cast->context, args, &count, strides, cast->auxdata) < 0) {
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
+static inline int
+gather_block(const char *base, npy_intp stride, npy_intp dim, const char *indices, npy_intp step,
+             npy_intp n, char *out, npy_intp size, npy_intp blocks, NPY_CLIPMODE mode,
+             npy_intp *invalid_index, NPY_cast_info *cast, npy_intp count)
+{
+    if (cast != NULL) {
+        return gather_transfer_block(base, stride, dim, indices, step, n, out, size, blocks,
+                                     mode, invalid_index, cast, count);
+    }
+    return gather_memcpy_block(base, stride, dim, indices, step, n, out, size, blocks, mode,
+                               invalid_index);
+}
+
+NPY_NO_EXPORT int
+npy_gather(PyArrayObject *src, int axis, PyArrayObject *ind, PyArrayObject *dst,
+           NPY_CLIPMODE mode, int dst_is_new)
+{
+    PyArray_Descr *descr = PyArray_DESCR(src);
+    npy_intp dim = PyArray_DIM(src, axis);
+    /* The result is empty, and only NPY_RAISE can handle an axis of length zero. */
+    if (dim == 0 && mode != NPY_RAISE) {
+        return 0;
+    }
+
+    NPY_cast_info cast, *transfer = NULL;
+    NPY_cast_info_init(&cast);
+    NPY_ARRAYMETHOD_FLAGS flags = 0;
+    if (PyDataType_REFCHK(descr) || (dst_is_new && descr != PyArray_DESCR(dst))) {
+        int aligned = IsUintAligned(src) && IsAligned(src) && IsUintAligned(dst) && IsAligned(dst);
+        if (PyArray_GetDTypeTransferFunction(aligned, descr->elsize, PyArray_ITEMSIZE(dst),
+                descr, PyArray_DESCR(dst), 0, &cast, &flags) != NPY_SUCCEED) {
+            return -1;
+        }
+        transfer = &cast;
+    }
+
+    npy_intp blocks = 1, count = 1;
+    for (int i = 0; i < axis; i++) {
+        blocks *= PyArray_DIM(src, i);
+    }
+    for (int i = axis + 1; i < PyArray_NDIM(src); i++) {
+        count *= PyArray_DIM(src, i);
+    }
+    npy_intp size = count * PyArray_ITEMSIZE(dst);
+    npy_intp stride = PyArray_NDIM(src) == 1 ? PyArray_STRIDE(src, 0) : count * descr->elsize;
+    const char *base = PyArray_BYTES(src);
+    char *out = PyArray_BYTES(dst);
+    char *indices;
+    npy_intp n, step, invalid_index;
+    PyArray_PREPARE_TRIVIAL_ITERATION(ind, n, indices, step);
+
+    NPY_BEGIN_THREADS_DEF;
+    if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
+        NPY_BEGIN_THREADS_THRESHOLDED(blocks * n * count);
+    }
+    int status = gather_block(base, stride, dim, indices, step, n, out, size, blocks, mode,
+                              &invalid_index, transfer, count);
+    NPY_END_THREADS;
+    NPY_cast_info_xfree(&cast);
+    if (status == 1) {
+        return check_and_adjust_index(&invalid_index, dim, axis, NULL);
+    }
+    return status;
+}
+
+typedef struct {npy_uint64 a; npy_uint64 b;} copytype128;
 
 /*
  * Advanced indexing iteration of arrays when there is a single indexing
@@ -1792,7 +1972,7 @@ typedef struct {npy_uint64 a; npy_uint64 b;} copytype128;
  * can be trivially iterated (single stride, aligned, no casting necessary).
  */
 NPY_NO_EXPORT int
-mapiter_trivial_@name@(
+mapiter_trivial_set(
         PyArrayObject *self, PyArrayObject *ind, PyArrayObject *result,
         int is_aligned, NPY_cast_info *cast_info)
 {
@@ -1820,7 +2000,6 @@ mapiter_trivial_@name@(
     if (!needs_api) {
         NPY_BEGIN_THREADS_THRESHOLDED(PyArray_SIZE(ind));
     }
-#if !@isget@
     /* Check the indices beforehand */
     while (itersize--) {
         npy_intp indval = *((npy_intp*)ind_ptr);
@@ -1836,12 +2015,11 @@ mapiter_trivial_@name@(
      */
     ind_ptr = PyArray_BYTES(ind);
     itersize = PyArray_SIZE(ind);
-#endif
 
     /* Optimization for aligned types that do not need the api */
     switch ((is_aligned && !needs_api) ? itemsize : 0) {
 
-/**begin repeat1
+/**begin repeat
  * #elsize = 1, 2, 4, 8, 16, 0#
  * #copytype = npy_uint8, npy_uint16, npy_uint32, npy_uint64, copytype128, 0#
  */
@@ -1855,33 +2033,11 @@ mapiter_trivial_@name@(
             char * self_ptr;
             npy_intp indval = *((npy_intp*)ind_ptr);
             assert(npy_is_aligned(ind_ptr, NPY_ALIGNOF_UINT(npy_intp)));
-#if @isget@
-            if (check_and_adjust_index(&indval, fancy_dim, 0, _save) < 0 ) {
-                return -1;
-            }
-#else
             if (indval < 0) {
                 indval += fancy_dim;
             }
-#endif
             self_ptr = base_ptr + indval * self_stride;
 
-#if @isget@
-#if @elsize@
-            assert(npy_is_aligned(result_ptr, NPY_ALIGNOF_UINT(@copytype@)));
-            assert(npy_is_aligned(self_ptr, NPY_ALIGNOF_UINT(@copytype@)));
-            *(@copytype@ *)result_ptr = *(@copytype@ *)self_ptr;
-#else
-            char *args[2] = {self_ptr, result_ptr};
-            if (NPY_UNLIKELY(cast_info->func(&cast_info->context,
-                    args, &one, strides,
-                    cast_info->auxdata) < 0)) {
-                NPY_END_THREADS;
-                return -1;
-            }
-#endif
-
-#else /* !@isget@ */
 #if @elsize@
             assert(npy_is_aligned(result_ptr, NPY_ALIGNOF_UINT(@copytype@)));
             assert(npy_is_aligned(self_ptr, NPY_ALIGNOF_UINT(@copytype@)));
@@ -1895,14 +2051,13 @@ mapiter_trivial_@name@(
                 return -1;
             }
 #endif
-#endif
 
             ind_ptr += ind_stride;
             result_ptr += result_stride;
         }
         break;
 
-/**end repeat1**/
+/**end repeat**/
     }
 
     NPY_END_THREADS;
@@ -1910,6 +2065,11 @@ mapiter_trivial_@name@(
     return 0;
 }
 
+
+/**begin repeat
+ * #name = set, get#
+ * #isget = 0, 1#
+ */
 
 /*
  * General advanced indexing iteration.

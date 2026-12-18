@@ -1610,20 +1610,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
                 goto finish;
             }
 
-            NPY_ARRAYMETHOD_FLAGS transfer_flags;
-            npy_intp itemsize = PyArray_ITEMSIZE(self);
-            /* We can assume the newly allocated result is aligned */
-            int is_aligned = IsUintAligned(self);
-
-            if (PyArray_GetDTypeTransferFunction(is_aligned,
-                    itemsize, itemsize,
-                    PyArray_DESCR(self), PyArray_DESCR((PyArrayObject *)result),
-                    0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
-                goto finish;
-            }
-
-            if (mapiter_trivial_get(
-                    self, ind, (PyArrayObject *)result, is_aligned, &cast_info) < 0) {
+            if (npy_gather(self, 0, ind, (PyArrayObject *)result, NPY_RAISE, 1) < 0) {
                 Py_DECREF(result);
                 result = NULL;
                 goto finish;

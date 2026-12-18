@@ -388,6 +388,7 @@ class TestIndexing:
         ind[0] = 11
         assert_raises(IndexError, a.__getitem__, ind)
         assert_raises(IndexError, a.__setitem__, ind, 0)
+        assert_raises(IndexError, np.zeros(0).__getitem__, ind)
 
     def test_trivial_fancy_not_possible(self):
         # Test that the fast path for trivial assignment is not incorrectly
