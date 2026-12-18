@@ -6831,6 +6831,20 @@ class TestLexsort:
             assert_array_equal(
                 np.lexsort((first_names[::-1], surnames[::-1])), [1, 0, 2])
 
+    @pytest.mark.parametrize("byteorder", ["<", ">"])
+    @pytest.mark.parametrize("dtype", ["U5", "S5", "i8", "f8", "c16"])
+    def test_byteswapped(self, dtype, byteorder):  # gh-33747
+        if dtype[0] in "US":
+            values = ["pear", "apple", "fig", "apple", "kiwi"]
+        elif dtype == "c16":
+            values = [1 + 3j, 2 + 1j, 1 + 2j, 2 + 0j, 1 + 2j]
+        else:
+            values = [3, -1, 2, -1, 0]
+        a = np.array(values, dtype=byteorder + dtype)
+        expected = np.argsort(np.array(values, dtype=dtype), kind="stable")
+        assert_array_equal(np.lexsort((a,)), expected)
+        assert_array_equal(np.lexsort((a, np.zeros(5))), expected)
+
     def test_invalid_axis(self):  # gh-7528
         x = np.linspace(0., 1., 42 * 3).reshape(42, 3)
         assert_raises(AxisError, np.lexsort, x, axis=2)
