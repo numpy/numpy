@@ -2,8 +2,7 @@
 #include "loops.h"
 #include "loops_utils.h"
 
-#include "simd/simd.h"
-#include "simd/simd.hpp" 
+#include "simd/simd.hpp"
 #include <hwy/highway.h>
 
 namespace hn = hwy::HWY_NAMESPACE;
@@ -33,7 +32,7 @@ namespace hn = hwy::HWY_NAMESPACE;
  * elements or when there's no native FUSED support instead of fallback to libc
  */
 
-#if NPY_SIMD_FMA3  // native support
+#if NPY_HWY_FMA  // native support
 typedef enum {
     SIMD_COMPUTE_SIN,
     SIMD_COMPUTE_COS
@@ -186,7 +185,7 @@ simd_sincos_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst,
                           "larger than 256 bits.");
             simd_maski = ((uint8_t *)&simd_maski)[0];
 #endif
-            float NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) ip_fback[hn::MaxLanes(f32)];
+            HWY_ALIGN float ip_fback[hn::MaxLanes(f32)];
             hn::Store(x_in, f32, ip_fback);
 
             // process elements using libc for large elements
@@ -207,10 +206,9 @@ simd_sincos_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst,
                 }
             }
         }
-        npyv_cleanup();
     }
 }
-#endif  // NPY_SIMD_FMA3
+#endif  // NPY_HWY_FMA
 
 /* Disable SIMD code sin/cos f64 and revert to libm: see
  * https://mail.python.org/archives/list/numpy-discussion@python.org/thread/C6EYZZSR4EWGVKHAZXLE7IBILRMNVK7L/
@@ -235,12 +233,12 @@ NPY_CPU_DISPATCH_CURFX(FLOAT_sin)(char **args, npy_intp const *dimensions,
                                   npy_intp const *steps,
                                   void *NPY_UNUSED(data))
 {
-#if NPY_SIMD_FMA3
+#if NPY_HWY_FMA
     npy_intp len = dimensions[0];
 
     if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_f32(steps[0]) ||
-        !npyv_storable_stride_f32(steps[1])) {
+        !np::simd::IsLoadableStride<npy_float>(steps[0]) ||
+        !np::simd::IsStorableStride<npy_float>(steps[1])) {
         UNARY_LOOP
         {
             simd_sincos_f32((npy_float *)ip1, 1, (npy_float *)op1, 1, 1,
@@ -269,12 +267,12 @@ NPY_CPU_DISPATCH_CURFX(FLOAT_cos)(char **args, npy_intp const *dimensions,
                                   npy_intp const *steps,
                                   void *NPY_UNUSED(data))
 {
-#if NPY_SIMD_FMA3
+#if NPY_HWY_FMA
     npy_intp len = dimensions[0];
 
     if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_f32(steps[0]) ||
-        !npyv_storable_stride_f32(steps[1])) {
+        !np::simd::IsLoadableStride<npy_float>(steps[0]) ||
+        !np::simd::IsStorableStride<npy_float>(steps[1])) {
         UNARY_LOOP
         {
             simd_sincos_f32((npy_float *)ip1, 1, (npy_float *)op1, 1, 1,
