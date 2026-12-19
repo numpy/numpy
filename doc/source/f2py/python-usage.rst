@@ -244,6 +244,35 @@ In Python:
 .. literalinclude:: ./code/results/extcallback_session.dat
   :language: python
 
+Two-stage callback workflows
+----------------------------
+
+In larger Fortran codebases, a Python-facing entry point may call deeper
+Fortran routines that in turn invoke a Python callback. The ``extcallback.f``
+example above illustrates this pattern: ``f1`` calls ``f2``, and ``f2``
+declares and invokes ``fpy`` via ``cf2py intent(callback, hide) fpy``.
+
+Because F2PY only generates a C callback trampoline (an ``extern`` symbol
+with the callback's Fortran linkage name) for callbacks declared with
+``intent(callback)`` in routines that appear in the F2PY wrapping step, a
+deeper Fortran routine that never appears in the signature file has no
+trampoline and cannot receive a Python callback through module attribute
+assignment or an unrelated call.
+
+When separating host-library compilation from the final F2PY wrapper:
+
+* Any Fortran routine that declares an ``intent(callback)`` external symbol
+  (such as ``f2``) must be included in the ``.pyf`` signature file or F2PY
+  wrapping step so that F2PY generates the corresponding C trampoline and
+  module-attribute lookup.
+* Deeper host-library routines that do not declare Python callbacks can stay
+  outside signature generation and be linked externally.
+* Prebuilt host code should be linked statically (for example via ``-L``/``-l``
+  for a static archive) or built together with the F2PY-generated wrapper
+  sources using a build system (see :ref:`f2py-bldsys`). Shared host
+  libraries cannot normally resolve callback trampolines from an extension
+  module because extension modules hide non-init symbols by default.
+
 .. note::
 
    When using modified Fortran code via ``callstatement`` or other directives,
