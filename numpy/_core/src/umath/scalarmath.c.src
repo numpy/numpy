@@ -1759,6 +1759,25 @@ emit_complexwarning(void)
             "Casting complex values to real discards the imaginary part", 1);
 }
 
+/*
+ * `float()` and `int()` of a complex scalar: deprecated in NumPy 2.7.
+ * Python's `complex` (which `np.complex128` subclasses) raises a TypeError
+ * here.  Once the deprecation expires, raise a TypeError instead and remove
+ * the ComplexWarning as well.
+ */
+static int
+emit_complex_scalar_conversion_warnings(const char *funcname)
+{
+    if (PyErr_WarnFormat(PyExc_DeprecationWarning, 1,
+            "Calling %s() on a complex scalar is deprecated and will raise "
+            "a TypeError in the future, as it does for Python complex "
+            "numbers. Currently, the imaginary part is discarded. Use "
+            "`%s(x.real)` if that is intended.", funcname, funcname) < 0) {
+        return -1;
+    }
+    return emit_complexwarning();
+}
+
 /**begin repeat
  *
  * #NAME = BYTE, UBYTE, SHORT, USHORT, INT,
@@ -1798,7 +1817,7 @@ static PyObject *
 #endif
 
 #if @cmplx@
-    if (emit_complexwarning() < 0) {
+    if (emit_complex_scalar_conversion_warnings("int") < 0) {
         return NULL;
     }
 #endif
@@ -1831,7 +1850,7 @@ static PyObject *
 @name@_float(PyObject *obj)
 {
 #if @cmplx@
-    if (emit_complexwarning() < 0) {
+    if (emit_complex_scalar_conversion_warnings("float") < 0) {
         return NULL;
     }
     return @func@(@to_ctype@(npy_creal@n@(PyArrayScalar_VAL(obj, @Name@))));

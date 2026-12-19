@@ -726,3 +726,37 @@ class TestRequireStringOfRequirements(_DeprecationTestCase):
     @pytest.mark.parametrize("requirements", ["C", "F_CONTIGUOUS", ["C", "A", "W"]])
     def test_not_deprecated(self, requirements):
         self.assert_not_deprecated(np.require, args=(np.ones(3), None, requirements))
+
+
+@pytest.mark.filterwarnings("ignore::numpy.exceptions.ComplexWarning")
+class TestComplexScalarToRealConversion(_DeprecationTestCase):
+    # Deprecated in NumPy 2.7, 2026-12
+    message = r"Calling (float|int)\(\) on a complex scalar is deprecated"
+
+    @pytest.mark.parametrize("func", [float, int])
+    @pytest.mark.parametrize("dtype", [np.complex64, np.complex128, np.clongdouble])
+    @pytest.mark.parametrize("value", [2 + 3j, 2 + 0j])
+    def test_deprecated(self, func, dtype, value):
+        # gh-13007: Python's complex raises a TypeError here
+        self.assert_deprecated(func, args=(dtype(value),))
+
+    @pytest.mark.parametrize("func", [float, int])
+    def test_deprecated_0d_clongdouble(self, func):
+        # gh-23062: goes through the scalar conversion
+        self.assert_deprecated(func, args=(np.array(2 + 3j, dtype=np.clongdouble),))
+
+    @pytest.mark.parametrize("func", [float, int])
+    @pytest.mark.parametrize("dtype", [np.complex64, np.complex128, np.clongdouble])
+    def test_not_deprecated(self, func, dtype):
+        self.assert_not_deprecated(func, args=(dtype(2 + 3j).real,))
+        self.assert_not_deprecated(complex, args=(dtype(2 + 3j),))
+
+    @pytest.mark.parametrize("dtype", [np.int8, np.int64, np.uint8, np.float64])
+    def test_array_assignment_not_deprecated(self, dtype):
+        # Assignment uses casting semantics (only a ComplexWarning)
+        def assign(value):
+            arr = np.zeros((), dtype=dtype)
+            arr[()] = value
+            assert arr[()] == 2
+
+        self.assert_not_deprecated(assign, args=(np.complex128(2 + 3j),))
