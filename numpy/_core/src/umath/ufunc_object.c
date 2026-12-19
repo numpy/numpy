@@ -5036,8 +5036,9 @@ ufunc_generic_fastcall(PyUFuncObject *ufunc,
     int errval;
     int nin = ufunc->nin, nout = ufunc->nout, nop = ufunc->nargs;
 
-    if (len_args == 1 && kwnames == NULL && !outer
+    if (len_args == 1 && kwnames == NULL
             && nin == 1 && nout == 1 && !ufunc->core_enabled) {
+        assert(!outer);  /* ufunc.outer requires two arguments */
         PyObject *result = NULL;
         if (try_unary_trivial_call(ufunc, args[0], &result) != -2) {
             return result;
