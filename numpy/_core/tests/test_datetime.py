@@ -1531,6 +1531,12 @@ class TestDateTime:
         assert_equal(np.empty_like(b).dtype, b.dtype)
 
     def test_timedelta64_unary(self):
+        generic = np.array([5, np.iinfo("i8").min], dtype="i8").view(np.timedelta64)
+        assert np.isnat(np.negative(generic)[1])
+        result = np.negative(generic[0, ...])
+        assert type(result) is np.timedelta64
+        assert result.dtype == generic.dtype and result.view("i8") == -5
+
         for tda, tdb, tdzero in \
                 [
                  # One-dimensional arrays
@@ -3048,6 +3054,12 @@ class TestDateTime:
 
         assert_(np.isnat(np.timedelta64('NaT', "ms")))
         assert_(not np.isnat(np.timedelta64(34, "ms")))
+
+        # Generic units also have singleton descriptors.
+        for dtype in (np.timedelta64, np.datetime64):
+            arr = np.array([5, np.iinfo("i8").min], dtype="i8").view(dtype)
+            assert np.isnat(arr[0, ...]) is np.False_
+            assert np.isnat(arr[1, ...]) is np.True_
 
         res = np.array([False, False, True])
         for unit in ['Y', 'M', 'W', 'D',

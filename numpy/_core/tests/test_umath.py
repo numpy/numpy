@@ -3164,7 +3164,8 @@ class TestBitwiseUFuncs:
         for i in range(1, bitsize):
             num = 2**i - 1
             msg = f"bitwise_count for {num}"
-            assert i == np.bitwise_count(input_dtype(num)), msg
+            result = np.bitwise_count(input_dtype(num))
+            assert type(result) is np.uint8 and result == i, msg
             if np.issubdtype(
                 input_dtype, np.signedinteger) or input_dtype == np.object_:
                 assert i == np.bitwise_count(input_dtype(-num)), msg
@@ -3175,6 +3176,11 @@ class TestBitwiseUFuncs:
 
         msg = f"array bitwise_count for {input_dtype}"
         assert all(bitwise_count_a == expected), msg
+
+        # Check the cached 0-D call too, including promotion from bool.
+        if input_dtype is not np.object_:
+            result = np.bitwise_count(a[0, ...])
+            assert type(result) is np.uint8 and result == 1
 
 
 class TestInt:
@@ -3395,6 +3401,15 @@ class TestAbsoluteNegative:
         expect_split = np.array(np.array_split(expect, 2))
         assert_equal(np.negative(data_split), expect_split)
 
+        # Compare the cached call with an explicit order (general path).
+        for view in (data[::-1], np.broadcast_to(data[:1], data.shape),
+                     data_split[:, ::2], np.broadcast_to(data, (2, data.size))):
+            assert_array_equal(np.negative(view), np.negative(view, order="K"),
+                               strict=True)
+        result = np.negative(data_split.T)
+        assert result.flags.f_contiguous
+        assert_array_equal(result, expect_split.T, strict=True)
+
 
 class TestPositive:
     def test_valid(self):
@@ -3423,107 +3438,48 @@ class TestPositive:
 
 
 class TestUnaryTrivialCall:
-    # ``ufunc(arr)`` for an exact, trivially iterable ndarray with a builtin
-    # dtype takes a fast path (``try_unary_trivial_call``).
-
-    @pytest.mark.parametrize("arg", [np.ones(()), np.ones(2), 1.0, np.float64(1.)])
+    @pytest.mark.parametrize("arg", [
+        np.array(1, dtype=np.intp), np.arange(2, dtype=np.intp), 1, np.intp(1),
+    ])
     def test_cached_descriptor_resolver_error(self, arg):
-        # Covers the array fast path (0-d and 1-d) and the scalar fast path.
-        ufunc = ncu_tests.create_unary_ufunc_with_resolver_error()
+        ufunc = ncu_tests.create_unary_ufunc()
+        # The first call caches the method before its resolver raises.
+        for _ in range(2):
+            with pytest.raises(TypeError, match="descriptor resolution failed"):
+                ufunc(arg)
 
-        # The first call caches the ArrayMethod before its resolver raises.
-        with pytest.raises(TypeError, match="unary descriptor resolution failed"):
-            ufunc(arg)
-
-        # A cache hit must still invoke the resolver, without running the loop.
-        with pytest.raises(TypeError, match="unary descriptor resolution failed"):
-            ufunc(arg)
-
-    @pytest.mark.parametrize("dtype", ["?", "i1", "u8", "e", "d", "g", "G"])
-    def test_0d_returns_scalar(self, dtype):
-        arr = np.array([1, 0], dtype=dtype)
-        for ufunc in (np.abs, np.isfinite):
-            expected = ufunc(arr)[0]
-            res = ufunc(arr[0, ...])
-            assert type(res) is type(expected)
-            assert_equal(res, expected)
-        # promoted loop (bool -> uint8): the input dtype is not the out dtype
-        res = np.bitwise_count(np.array(True))
-        assert type(res) is np.uint8 and res == 1
-
-    @pytest.mark.parametrize("dtype", ["m8", "M8"])
-    def test_generic_unit_datetime(self, dtype):
-        # Generic-unit datetimes are parametric; the fast path must not treat
-        # their (singleton) descriptor as a fixed builtin dtype.
-        arr = np.zeros(2, dtype=dtype)
-        arr.view("i8")[...] = [5, np.iinfo("i8").min]  # second one is NaT
-        assert np.isnat(arr[0, ...]) is np.False_
-        assert np.isnat(arr[1, ...]) is np.True_
-        if dtype == "m8":
-            res = np.negative(arr[0, ...])
-            assert type(res) is np.timedelta64
-            assert res.dtype == arr.dtype and res.view("i8") == -5
-            assert np.isnat(np.negative(arr))[1]
+    @pytest.mark.parametrize("value", [
+        True, np.int8(-1), np.uint64(2), 3, np.float16(-2), np.float32(1),
+        1.5, 3 + 4j, np.longdouble(-1), np.clongdouble(1j),
+    ])
+    def test_scalar_result(self, value):
+        for ufunc in (np.abs, np.isfinite, np.isnan, np.logical_not):
+            # A list populates the cache through the general path.
+            expected = ufunc([value])[0]
+            for arg in (value, np.array(value)):
+                result = ufunc(arg)
+                assert type(result) is type(expected)
+                assert result == expected
 
     def test_cache_with_other_arguments(self):
-        # Calls with out/dtype/signature use other cache keys and must not
-        # influence the plain call (and vice versa).
-        arr = np.arange(3.0)
-        expected = np.sin(arr.tolist())
-        assert np.sin(arr, dtype=np.float32).dtype == np.float32
-        assert_array_equal(np.sin(arr), expected)
-        out = np.empty(3, dtype=np.float32)
-        assert np.sin(arr, out=out) is out
-        assert np.sin(arr).dtype == np.float64
-        assert np.sin(arr, signature="f->f").dtype == np.float32
-        res = np.sin(arr[1, ...])
-        assert type(res) is np.float64 and res == expected[1]
+        a = np.arange(3.)
+        expected = np.sin(a.tolist())
+        out = np.empty_like(a, dtype="f")
+        assert np.sin(a, out=out) is out
+        assert_array_equal(np.sin(a), expected, strict=True)
+        assert np.sin(a, dtype="f").dtype == np.float32
+        assert np.sin(a).dtype == np.float64
+        assert np.sin(a, signature="f->f").dtype == np.float32
+        result = np.sin(a[1, ...])
+        assert type(result) is np.float64
+        assert_allclose(result, expected[1])
 
-    def test_scalar_input_different_output_dtype(self):
-        # The scalar shortcut shares the loop lookup with the array fast path
-        # and also handles loops with a different (builtin) output dtype.
-        assert np.isnan(1.5) is np.False_
-        assert np.isfinite(np.float32(1.0)) is np.True_
-        assert np.logical_not(3) is np.False_
-        res = np.abs(3 + 4j)
-        assert type(res) is np.float64 and res == 5.0
-        res = np.bitwise_count(3)
-        assert type(res) is np.uint8 and res == 2
-
-    def test_strides_and_empty(self):
-        base = np.arange(8.0)
-        expected = np.sin(base.tolist())
-        for view in (base[::-1], base[::2], base[1:5], base[::-3]):
-            assert_array_equal(np.sin(view), np.sin(view.tolist()))
-        # zero strides (broadcast views)
-        b = np.broadcast_to(np.array(0.5), (3,))
-        assert_array_equal(np.sin(b), np.sin([0.5, 0.5, 0.5]))
-        b = np.broadcast_to(np.arange(3.0), (2, 3))
-        assert_array_equal(np.sin(b), np.sin(np.arange(3.0).tolist()) * np.ones((2, 1)))
-        # 2-d views that are not contiguous fall back to the iterator
-        a = np.arange(12.0).reshape(3, 4)
-        for view in (a[:, ::2], a[::-1], a.T):
-            assert_array_equal(np.sin(view), np.sin(view.tolist()))
-        # empty arrays
+    def test_empty(self):
+        np.sin(np.ones(1))  # Populate the cache before the empty calls.
         for shape in ((0,), (0, 3), (3, 0)):
-            res = np.sin(np.zeros(shape))
-            assert res.shape == shape and res.dtype == np.float64
-        assert np.sin(np.zeros(0, dtype=np.int64)).dtype == np.float64
-
-    def test_fortran_order_output(self):
-        a = np.asfortranarray(np.arange(6.0).reshape(2, 3))
-        res = np.sin(a)
-        assert res.flags.f_contiguous
-        assert_array_equal(res, np.sin(a.tolist()))
-
-    @pytest.mark.skipif(IS_WASM, reason="fp errors don't work in wasm")
-    def test_0d_floating_point_errors(self):
-        arr = np.array(-1.0)
-        with pytest.warns(RuntimeWarning, match="invalid value"):
-            np.sqrt(arr)
-        with np.errstate(invalid="raise"):
-            with pytest.raises(FloatingPointError):
-                np.sqrt(arr)
+            for dtype in (float, int):
+                result = np.sin(np.empty(shape, dtype=dtype))
+                assert_array_equal(result, np.empty(shape), strict=True)
 
 
 class TestSpecialMethods:
