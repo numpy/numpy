@@ -140,3 +140,292 @@ the original array while it returns ``None`` for a copy.
 Note that the ``base`` attribute should not be used to determine
 if an ndarray object is *new*; only if it is a view or a copy
 of another ndarray.
+
+.. Every entry checked with np.shares_memory against numpy 2.6.0.dev0.
+
+Which operations return views
+=============================
+
+The tables below list, for each operation, whether the result shares memory
+with its input. "View" includes the cases where an operation returns the input
+array itself, because no data is copied either way. "View or copy" means the
+answer depends on the input or on an argument, and the note says how.
+
+The tables assume a base-class :class:`.ndarray` input and no ``out``
+argument; subclasses may behave differently. Where a note says the input
+itself is returned, this describes current behavior and should not be relied
+on unless the function's documentation guarantees it.
+
+Changing the shape
+------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.reshape`
+     - View or copy
+     - A view when only the shape and strides need to change, as for any
+       array contiguous in the requested order; otherwise a copy.
+       ``copy=True`` always copies; ``copy=False`` raises if a copy is
+       needed.
+   * - :func:`numpy.ravel`
+     - View or copy
+     - A view only when the array is contiguous in the requested order.
+       ``order='A'`` selects Fortran order for Fortran-contiguous input
+       and C order otherwise. ``order='K'`` also returns a view if
+       permuting the axes makes the array contiguous.
+   * - :meth:`numpy.ndarray.flatten`
+     - Copy
+     - Always, unlike :func:`numpy.ravel`.
+   * - :attr:`numpy.ndarray.flat`
+     - Neither
+     - An iterator over the original data, not an array.
+   * - :func:`numpy.squeeze`
+     - View
+     - Returns the input itself when there are no axes of length one.
+   * - :func:`numpy.expand_dims`
+     - View
+     -
+   * - :func:`numpy.atleast_1d`, :func:`numpy.atleast_2d`,
+       :func:`numpy.atleast_3d`
+     - View
+     - Returns the input itself when it already has enough dimensions.
+   * - :func:`numpy.broadcast_to`
+     - View
+     - Read-only.
+   * - :func:`numpy.broadcast_arrays`
+     - View
+     - One view per input array.
+   * - :func:`numpy.resize`
+     - Copy
+     - The method :meth:`.ndarray.resize` changes the array in place
+       instead.
+
+Transpose-like operations
+-------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.transpose`, :func:`numpy.permute_dims`,
+       :attr:`numpy.ndarray.T`
+     - View
+     - Only the shape and strides change; no data moves.
+   * - :func:`numpy.matrix_transpose`, :attr:`numpy.ndarray.mT`
+     - View
+     -
+   * - :func:`numpy.moveaxis`, :func:`numpy.rollaxis`,
+       :func:`numpy.swapaxes`
+     - View
+     -
+
+Converting and changing dtype
+-----------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.array`
+     - View or copy
+     - By default it has ``copy=True``. ``copy=None`` and ``copy=False``
+       both return the input itself when no conversion is needed; when
+       one is needed, ``copy=None`` copies and ``copy=False`` raises.
+   * - :func:`numpy.asarray`, :func:`numpy.asanyarray`
+     - View or copy
+     - Returns the input itself unless a conversion is needed, such as a
+       different dtype, in which case it copies. ``copy=True`` always copies.
+   * - :func:`numpy.asarray_chkfinite`
+     - View or copy
+     - Behaves as :func:`numpy.asarray`, after raising on NaN or infinity.
+   * - :func:`numpy.ascontiguousarray`
+     - View or copy
+     - The input itself when it is already C-contiguous, otherwise a copy.
+       0-d input gives a new one-element view.
+   * - :func:`numpy.asfortranarray`
+     - View or copy
+     - The input itself when it is already Fortran-contiguous, otherwise a
+       copy. 0-d input gives a new one-element view.
+   * - :func:`numpy.require`
+     - View or copy
+     - The input itself when it already meets every requirement, otherwise a
+       copy. ``requirements='O'`` copies any array that does not own its
+       data, even a contiguous one.
+   * - :func:`numpy.copy`, :meth:`numpy.ndarray.copy`
+     - Copy
+     -
+   * - :meth:`numpy.ndarray.astype`
+     - View or copy
+     - Copies by default, even when the dtype is unchanged. ``copy=False``
+       returns the input itself if the dtype, order, and ``subok``
+       requirements are satisfied. Unlike ``np.array(..., copy=False)``, it
+       copies rather than raising when a copy is needed.
+   * - :meth:`numpy.ndarray.view`
+     - View
+     -
+   * - :meth:`numpy.ndarray.byteswap`
+     - View or copy
+     - Copies by default. ``inplace=True`` swaps the bytes in place and
+       returns the input itself.
+   * - :meth:`numpy.ndarray.conj`, :meth:`numpy.ndarray.conjugate`
+     - View or copy
+     - Returns the input itself for a real dtype, since conjugating changes
+       nothing, and a copy for complex and object dtypes. The function
+       :func:`numpy.conj` always copies.
+
+Real and imaginary parts
+------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.real`, :attr:`numpy.ndarray.real`
+     - View or copy
+     - A view of the real parts for a complex dtype. The input itself for a
+       real dtype. A read-only copy for an object dtype.
+   * - :func:`numpy.imag`, :attr:`numpy.ndarray.imag`
+     - View or copy
+     - A view of the imaginary parts for a complex dtype. Otherwise a new
+       read-only array of zeros, since there is nothing to view.
+
+
+Diagonals and triangles
+-----------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.diag`
+     - View or copy
+     - A read-only view of the diagonal for 2-D input. For 1-D input it
+       builds a new 2-D array instead.
+   * - :func:`numpy.diagonal`, :meth:`numpy.ndarray.diagonal`
+     - View
+     - Read-only.
+   * - :func:`numpy.diagflat`, :func:`numpy.tril`, :func:`numpy.triu`
+     - Copy
+     -
+
+Rearranging elements
+--------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.flip`, :func:`numpy.fliplr`, :func:`numpy.flipud`
+     - View
+     - Reversing an axis adjusts the strides and data pointer. For 0-d input,
+       :func:`numpy.flip` with the default axis returns the array element,
+       the other two raise ``ValueError``.
+   * - :func:`numpy.rot90`
+     - View
+     -
+   * - :func:`numpy.roll`
+     - Copy
+     - Unlike the operations above, elements move between memory positions.
+
+Splitting and joining
+---------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.split`, :func:`numpy.array_split`,
+       :func:`numpy.hsplit`, :func:`numpy.vsplit`, :func:`numpy.dsplit`
+     - View
+     - Every piece is a view of the original array.
+   * - :func:`numpy.concatenate`, :func:`numpy.stack`,
+       :func:`numpy.hstack`, :func:`numpy.vstack`, :func:`numpy.dstack`,
+       :func:`numpy.column_stack`, :func:`numpy.block`,
+       :func:`numpy.append`
+     - Copy
+     - The result needs new memory to hold the inputs side by side.
+
+Selecting elements
+------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - :func:`numpy.take`, :meth:`numpy.ndarray.take`,
+       :func:`numpy.compress`, :func:`numpy.extract`
+     - Copy
+     - Selecting elements by index or condition works like advanced indexing.
+   * - :func:`numpy.repeat`, :func:`numpy.tile`, :func:`numpy.pad`
+     - Copy
+     -
+   * - :func:`numpy.delete`, :func:`numpy.insert`
+     - Copy
+     -
+   * - :func:`numpy.unique`
+     - Copy
+     -
+   * - :func:`numpy.trim_zeros`
+     - View
+     - Trimming only moves the start and end of the array.
+
+
+Indexing
+--------
+
+.. seealso:: :ref:`basics.indexing`
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Operation
+     - Result
+     - Notes
+   * - Basic slicing, including a step, e.g. ``a[1:3]`` and ``a[::2]``
+     - View
+     -
+   * - ``a[...]``
+     - View
+     -
+   * - ``a[()]``
+     - View
+     - A scalar for 0-d input.
+   * - ``a[np.newaxis]``
+     - View
+     -
+   * - Integer-array (advanced) indexing, e.g. ``a[[0, 1]]``
+     - Copy
+     -
+   * - Boolean indexing, e.g. ``a[a > 1]``
+     - Copy
+     -
+   * - Advanced and basic indexing combined, e.g. ``a[[0, 1], :]``
+     - Copy
+     -
