@@ -2889,8 +2889,9 @@ class TestMinimumMaximum(_FilterInvalids):
         assert_equal(out1, np.minimum(arr1, arr2))
         assert_equal(out2, np.maximum(arr1, arr2))
 
-    def test_reduce_axes(self):
-        a = np.arange(2 * 3 * 4, dtype=np.float64).reshape(2, 3, 4)
+    @pytest.mark.parametrize("dtype", np.typecodes['Float'])
+    def test_reduce_axes(self, dtype):
+        a = np.arange(2 * 3 * 4, dtype=dtype).reshape(2, 3, 4)
         a[1, 2, 3] = np.nan
         # `minimummaximum` is reorderable, so multiple axes are allowed
         for axis in [0, 1, 2, (0, 1), (1, 2), (0, 2), (0, 1, 2), None]:
