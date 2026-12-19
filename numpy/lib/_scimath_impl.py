@@ -33,8 +33,9 @@ def _tocomplex(arr):
     """Convert its input `arr` to a complex array.
 
     The input is returned as a complex array of the smallest type that will fit
-    the original data: types like single, byte, short, etc. become csingle,
-    while others become cdouble.
+    the original data: types like half, single, byte, short, etc. become
+    csingle; longdouble and clongdouble become clongdouble; all others
+    become cdouble.
 
     A copy of the input is always made.
 
@@ -86,9 +87,11 @@ def _tocomplex(arr):
     >>> cc
     array([1.+0.j,  2.+0.j,  3.+0.j], dtype=complex64)
     """
-    if issubclass(arr.dtype.type, (nt.single, nt.byte, nt.short, nt.ubyte,
-                                   nt.ushort, nt.csingle)):
+    if issubclass(arr.dtype.type, (nt.half, nt.single, nt.byte, nt.short,
+                                   nt.ubyte, nt.ushort, nt.csingle)):
         return arr.astype(nt.csingle)
+    elif issubclass(arr.dtype.type, (nt.longdouble, nt.clongdouble)):
+        return arr.astype(nt.clongdouble)
     else:
         return arr.astype(nt.cdouble)
 
