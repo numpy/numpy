@@ -194,14 +194,22 @@ class Half final {
         uint16_t a = bits_, b = r.bits_;
         return a == b || ((a | b) == 0x8000u);
     }
+    /// Vectorizable ordering key that respects Less and LessEqual ordering
+    /// +0 and -0 are equal, -NaN < -Inf and +Nan > +Inf.
+    /// Do not use this key for sorting.
+    constexpr uint16_t OrderKey() const
+    {
+        uint16_t b = (bits_ == 0x8000u) ? 0 : bits_;
+        uint16_t flip = static_cast<uint16_t>(-(b >> 15)) | 0x8000u;
+        return b ^ flip;
+    }
     /// @} Comparison
 
     /// @name Properties
     // @{
     constexpr bool IsNaN() const
     {
-        return ((bits_ & 0x7c00u) == 0x7c00u) &&
-               ((bits_ & 0x03ffu) != 0);
+        return (bits_ & 0x7fffu) > 0x7c00u;
     }
     /// @} Properties
 

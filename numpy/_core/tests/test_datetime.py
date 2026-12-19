@@ -2210,6 +2210,15 @@ class TestDateTime:
         assert_raises(TypeError, np.fmin, a, b, casting='same_kind')
         assert_raises(TypeError, np.fmax, a, b, casting='same_kind')
 
+    @pytest.mark.parametrize("dtype", ["M8[s]", "m8[s]"])
+    @pytest.mark.parametrize("func", [np.maximum, np.minimum])
+    @pytest.mark.parametrize("position", [0, 1, 5000, 9999])
+    def test_datetime_minmax_reduce_nat(self, dtype, func, position):
+        nat = np.array('NaT', dtype=dtype)
+        a = np.arange(10_000).astype(dtype)
+        a[position] = nat
+        assert_equal(func.reduce(a), nat)
+
     def test_hours(self):
         t = np.ones(3, dtype='M8[s]')
         t[0] = 60 * 60 * 24 + 60 * 60 * 10

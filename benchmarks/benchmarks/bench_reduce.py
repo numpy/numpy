@@ -46,7 +46,8 @@ class AnyAll(Benchmark):
 
 
 class StatsReductions(Benchmark):
-    params = ['int64', 'uint64', 'float32', 'float64', 'complex64', 'bool_'],
+    params = ['int64', 'uint64', 'float16', 'float32', 'float64', 'complex64',
+              'bool_'],
     param_names = ['dtype']
 
     def setup(self, dtype):
@@ -74,7 +75,7 @@ class StatsReductions(Benchmark):
 
 
 class FMinMax(Benchmark):
-    params = [np.float32, np.float64]
+    params = [np.float16, np.float32, np.float64]
     param_names = ['dtype']
 
     def setup(self, dtype):
@@ -85,6 +86,27 @@ class FMinMax(Benchmark):
 
     def time_max(self, dtype):
         np.fmax.reduce(self.d)
+
+
+class MinMaxNan(Benchmark):
+    params = [[np.float16, np.float32, np.float64, 'datetime64[s]',
+               'timedelta64[s]'],
+              [None, 0, 500_000]]
+    param_names = ['dtype', 'nan_index']
+
+    def setup(self, dtype, nan_index):
+        self.d = np.ones(1_000_000, dtype=dtype)
+        if nan_index is not None:
+            self.d[nan_index] = 'NaT' if np.dtype(dtype).kind in 'Mm' else np.nan
+
+    def time_min(self, dtype, nan_index):
+        np.min(self.d)
+
+    def time_max(self, dtype, nan_index):
+        np.max(self.d)
+
+    def time_minmax(self, dtype, nan_index):
+        np.minmax(self.d)
 
 
 class ArgMax(Benchmark):
