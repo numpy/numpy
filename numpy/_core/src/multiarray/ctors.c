@@ -1893,10 +1893,7 @@ PyArray_FromArray(PyArrayObject *arr, PyArray_Descr *newtype, int flags)
     }
 
     /* Raise an error if the casting rule isn't followed */
-    if (!PyArray_CanCastArrayTo(arr, newtype, casting)) {
-        PyErr_Clear();
-        npy_set_invalid_cast_error(
-                PyArray_DESCR(arr), newtype, casting, PyArray_NDIM(arr) == 0);
+    if (npy_raise_if_invalid_cast(arr, newtype, casting) < 0) {
         Py_DECREF(newtype);
         return NULL;
     }
