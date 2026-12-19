@@ -3182,6 +3182,10 @@ class TestBitwiseUFuncs:
             result = np.bitwise_count(a[0, ...])
             assert type(result) is np.uint8 and result == 1
 
+        # Python integers use the default integer loop.
+        result = np.bitwise_count(3)
+        assert type(result) is np.uint8 and result == 2
+
 
 class TestInt:
     def test_logical_not(self):
@@ -3480,6 +3484,14 @@ class TestUnaryTrivialCall:
             for dtype in (float, int):
                 result = np.sin(np.empty(shape, dtype=dtype))
                 assert_array_equal(result, np.empty(shape), strict=True)
+
+    def test_byteswapped(self):
+        a = np.arange(1., 4.)
+        expected = np.sqrt(a)  # Also populates the cache.
+        swapped = a.astype(a.dtype.newbyteorder())
+        assert_array_equal(np.sqrt(swapped), expected, strict=True)
+        result = np.sqrt(swapped[0, ...])
+        assert type(result) is np.float64 and result == expected[0]
 
 
 class TestSpecialMethods:
