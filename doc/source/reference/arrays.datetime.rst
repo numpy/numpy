@@ -384,6 +384,30 @@ The protocol is described in the following table:
     <class 'datetime.timedelta'>
 
 
+Casting a `datetime64` scalar with ``astype(datetime.datetime)`` uses the
+same object conversion as ``item()``. NumPy infers the unit from the number
+of fractional-second digits in a timestamp string, including trailing zeros.
+The following timestamps represent the same instant, but the second has
+nanosecond units and converts to an integer count of nanoseconds since 1970.
+
+.. try_examples::
+
+    >>> import datetime
+    >>> import numpy as np
+    >>> np.datetime64('2020-09-01T00:50:13.386840').astype(datetime.datetime)
+    datetime.datetime(2020, 9, 1, 0, 50, 13, 386840)
+    >>> stamp = np.datetime64('2020-09-01T00:50:13.3868400')
+    >>> stamp.astype(datetime.datetime)
+    1598921413386840000
+
+For dates in Python's supported range, convert to microseconds first to get
+a `datetime.datetime`. This discards any sub-microsecond precision.
+
+.. try_examples::
+
+    >>> stamp.astype('datetime64[us]').item()
+    datetime.datetime(2020, 9, 1, 0, 50, 13, 386840)
+
 In the case where conversion of `datetime64` and/or `timedelta64` is done
 against Python types like ``int``, ``float``, and ``str`` the corresponding return types
 will be ``np.str_``, ``np.int64`` and ``np.float64``.
