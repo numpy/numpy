@@ -885,6 +885,13 @@ defdict = {
           TD('g' + cmplx, f='sin'),
           TD(P, f='sin'),
           ),
+'sinc':
+    Ufunc(1, 1, None,
+          docstrings.get('numpy._core.umath.sinc'),
+          None,
+          TD(inexact, dispatch=[('loops_sinc', inexact)]),
+          TD(P, f='sinc'),
+          ),
 'tan':
     Ufunc(1, 1, None,
           docstrings.get('numpy._core.umath.tan'),
