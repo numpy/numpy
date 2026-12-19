@@ -6697,6 +6697,11 @@ class TestTake:
     def tst_basic(self, x):
         ind = list(range(x.shape[0]))
         assert_array_equal(x.take(ind, axis=0), x)
+        for axis in range(x.ndim):
+            n = x.shape[axis]
+            ind = np.tile(np.arange(-n, n), 20)
+            expected = np.concatenate([x] * 40, axis=axis)
+            assert_array_equal(x.take(ind, axis=axis), expected)
 
     def test_ip_types(self):
         unchecked_types = [bytes, str, np.void]
@@ -6711,11 +6716,18 @@ class TestTake:
             # Also test string of a length which uses an untypical length
             self.tst_basic(x.astype("S3"))
 
+            # A zero-width string is one byte wide in the result
+            rec = np.zeros(4, dtype=[("s", "S0"), ("n", "i4")])
+            rec["n"] = -1
+            self.tst_basic(rec["s"])
+
     def test_raise(self):
         x = np.random.random(24) * 100
         x = x.reshape((2, 3, 4))
         assert_raises(IndexError, x.take, [0, 1, 2], axis=0)
         assert_raises(IndexError, x.take, [-3], axis=0)
+        assert_raises(IndexError, x.ravel().take, [0, 24])
+        assert_raises_regex(IndexError, "axis 1", x.take, [3], axis=1)
         assert_array_equal(x.take([-1], axis=0)[0], x[1])
 
     def test_clip(self):

@@ -332,10 +332,18 @@ PyArray_TransferMaskedStridedToNDim(npy_intp ndim,
                 npy_intp count, npy_intp src_itemsize,
                 NPY_cast_info *cast_info);
 
+/*
+ * Copies the items that *ind* selects along *axis* of *src* into *dst*.
+ * *ind* is read and *dst* is written in memory order, whatever their shapes.
+ * The caller ensures that *src* is one-dimensional or C-contiguous, that *dst*
+ * is contiguous, and that *ind* holds aligned native intp and is trivially
+ * iterable. If *dst_is_new* is 0, *dst* may already hold values, and
+ * the caller ensures that its dtype is equivalent to the source's.
+ * Returns 0 on success or -1 with an exception set.
+ */
 NPY_NO_EXPORT int
-mapiter_trivial_get(
-        PyArrayObject *self, PyArrayObject *ind, PyArrayObject *result,
-        int is_aligned, NPY_cast_info *cast_info);
+npy_gather(PyArrayObject *src, int axis, PyArrayObject *ind, PyArrayObject *dst,
+           NPY_CLIPMODE mode, int dst_is_new);
 
 NPY_NO_EXPORT int
 mapiter_trivial_set(
@@ -791,6 +799,65 @@ PyArray_EQUIVALENTLY_ITERABLE_OVERLAP_OK(PyArrayObject *arr1, PyArrayObject *arr
                     stride2 = PyArray_TRIVIAL_PAIR_ITERATION_STRIDE(size2, arr2); \
                 }
 
+
+/*
+ * Returns the index for *mode* within *dim* items. If the index is out of
+ * bounds for NPY_RAISE, stores it in *invalid_index* and returns -1, so that
+ * the caller can raise the IndexError once it holds the GIL again. The caller
+ * ensures that *dim* is positive unless the mode is NPY_RAISE.
+ */
+static inline npy_intp
+npy_resolve_index(npy_intp index, npy_intp dim, NPY_CLIPMODE mode, npy_intp *invalid_index)
+{
+    if (mode == NPY_CLIP) {
+        return index < 0 ? 0 : index < dim ? index : dim - 1;
+    }
+    if (mode == NPY_RAISE) {
+        /* GCC emits a branch on the sign of the index for `index < 0 ? dim : 0`. */
+        npy_intp adjusted = index + (dim & -(npy_intp)(index < 0));
+        if (NPY_UNLIKELY((npy_uintp)adjusted >= (npy_uintp)dim)) {
+            *invalid_index = index;
+            return -1;
+        }
+        return adjusted;
+    }
+    if ((npy_uintp)index >= (npy_uintp)dim) {
+        index %= dim;
+        index += index < 0 ? dim : 0;
+    }
+    return index;
+}
+
+
+/*
+ * Copies the *n* items of *size* bytes that *indices* select among the *dim*
+ * items at *base* to *out*. The caller ensures that the indices are aligned
+ * native intp. Returns 0, or 1 with the first invalid index in *invalid_index*.
+ */
+NPY_FINLINE int
+npy_gather_memcpy(const char *base, npy_intp stride, npy_intp dim,
+                  const char *indices, npy_intp step, npy_intp n,
+                  char *out, npy_intp size, NPY_CLIPMODE mode, npy_intp *invalid_index)
+{
+    /* A single unsigned check suffices until the first index outside the source. */
+    npy_intp i = 0;
+    for (; i < n; i++) {
+        npy_intp index = *(const npy_intp *)(indices + i * step);
+        if ((npy_uintp)index >= (npy_uintp)dim) {
+            break;
+        }
+        memcpy(out + i * size, base + index * stride, size);
+    }
+    for (; i < n; i++) {
+        npy_intp index = *(const npy_intp *)(indices + i * step);
+        index = npy_resolve_index(index, dim, mode, invalid_index);
+        if (index < 0) {
+            return 1;
+        }
+        memcpy(out + i * size, base + index * stride, size);
+    }
+    return 0;
+}
 
 #ifdef __cplusplus
 }

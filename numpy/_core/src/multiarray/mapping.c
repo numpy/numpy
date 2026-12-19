@@ -1474,6 +1474,25 @@ _get_field_view(PyArrayObject *arr, PyObject *ind, PyArrayObject **view)
 }
 
 /*
+ * Returns whether the only index array is along the first axis and the other
+ * axes are taken whole, so that npy_gather can produce the result. The
+ * iterator orders the result like the index array, so with more axes the
+ * index must not be in Fortran order.
+ */
+static inline int
+index_is_first_axis_gather(PyArrayObject *self, npy_index_info *indices, int index_num)
+{
+    PyArrayObject *ind = (PyArrayObject *)indices[0].object;
+    return (index_num == 1 || (index_num == 2 && indices[1].type == HAS_ELLIPSIS))
+            && indices[0].type == HAS_FANCY && PyArray_TRIVIALLY_ITERABLE(ind)
+            /* Check if the type is equivalent to INTP */
+            && PyArray_ITEMSIZE(ind) == sizeof(npy_intp) && PyArray_DESCR(ind)->kind == 'i'
+            && PyDataType_ISNOTSWAPPED(PyArray_DESCR(ind)) && IsUintAligned(ind)
+            && (PyArray_NDIM(self) == 1
+                || (PyArray_IS_C_CONTIGUOUS(self) && !PyArray_ISFORTRAN(ind)));
+}
+
+/*
  * General function for indexing a NumPy array with a Python object.
  */
 NPY_NO_EXPORT PyObject *
@@ -1548,6 +1567,46 @@ array_subscript(PyArrayObject *self, PyObject *op)
     }
 
     /*
+     * Special case for fancy indexing with one array along the first axis,
+     * which is quite common. This saves not only a lot of setup time in the
+     * iterator, but also is faster (must be exactly fancy because
+     * we don't support 0-d booleans here)
+     */
+    else if (index_is_first_axis_gather(self, indices, index_num)) {
+        PyArrayObject *ind = (PyArrayObject*)indices[0].object;
+        npy_intp shape[NPY_MAXDIMS];
+        int result_ndim = 0;
+        for (int i = 0; i < PyArray_NDIM(ind); i++) {
+            shape[result_ndim++] = PyArray_DIM(ind, i);
+        }
+        for (int i = 1; i < PyArray_NDIM(self); i++) {
+            shape[result_ndim++] = PyArray_DIM(self, i);
+        }
+
+        Py_INCREF(PyArray_DESCR(self));
+        result = PyArray_NewFromDescr(&PyArray_Type,
+                                      PyArray_DESCR(self),
+                                      result_ndim,
+                                      shape,
+                                      NULL, NULL,
+                                      /* Same order as indices */
+                                      PyArray_ISFORTRAN(ind) ?
+                                          NPY_ARRAY_F_CONTIGUOUS : 0,
+                                      NULL);
+        if (result == NULL) {
+            goto finish;
+        }
+
+        if (npy_gather(self, 0, ind, (PyArrayObject *)result, NPY_RAISE, 1) < 0) {
+            Py_DECREF(result);
+            result = NULL;
+            goto finish;
+        }
+
+        goto wrap_out_array;
+    }
+
+    /*
      * View based indexing.
      * There are two cases here. First we need to create a simple view,
      * second we need to create a (possibly invalid) view for the
@@ -1576,61 +1635,6 @@ array_subscript(PyArrayObject *self, PyObject *op)
         result = (PyObject *)view;
         Py_INCREF(result);
         goto finish;
-    }
-
-    /*
-     * Special case for very simple 1-d fancy indexing, which however
-     * is quite common. This saves not only a lot of setup time in the
-     * iterator, but also is faster (must be exactly fancy because
-     * we don't support 0-d booleans here)
-     */
-    if (index_type == HAS_FANCY && index_num == 1) {
-        /* The array being indexed has one dimension and it is a fancy index */
-        PyArrayObject *ind = (PyArrayObject*)indices[0].object;
-
-        /* Check if the index is simple enough */
-        if (PyArray_TRIVIALLY_ITERABLE(ind) &&
-                /* Check if the type is equivalent to INTP */
-                PyArray_ITEMSIZE(ind) == sizeof(npy_intp) &&
-                PyArray_DESCR(ind)->kind == 'i' &&
-                IsUintAligned(ind) &&
-                PyDataType_ISNOTSWAPPED(PyArray_DESCR(ind))) {
-
-            Py_INCREF(PyArray_DESCR(self));
-            result = PyArray_NewFromDescr(&PyArray_Type,
-                                          PyArray_DESCR(self),
-                                          PyArray_NDIM(ind),
-                                          PyArray_SHAPE(ind),
-                                          NULL, NULL,
-                                          /* Same order as indices */
-                                          PyArray_ISFORTRAN(ind) ?
-                                              NPY_ARRAY_F_CONTIGUOUS : 0,
-                                          NULL);
-            if (result == NULL) {
-                goto finish;
-            }
-
-            NPY_ARRAYMETHOD_FLAGS transfer_flags;
-            npy_intp itemsize = PyArray_ITEMSIZE(self);
-            /* We can assume the newly allocated result is aligned */
-            int is_aligned = IsUintAligned(self);
-
-            if (PyArray_GetDTypeTransferFunction(is_aligned,
-                    itemsize, itemsize,
-                    PyArray_DESCR(self), PyArray_DESCR((PyArrayObject *)result),
-                    0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
-                goto finish;
-            }
-
-            if (mapiter_trivial_get(
-                    self, ind, (PyArrayObject *)result, is_aligned, &cast_info) < 0) {
-                Py_DECREF(result);
-                result = NULL;
-                goto finish;
-            }
-
-            goto wrap_out_array;
-        }
     }
 
     /* fancy indexing has to be used. And view is the subspace. */
