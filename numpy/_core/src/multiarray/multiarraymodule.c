@@ -970,6 +970,30 @@ fail:
     return NULL;
 }
 
+/*
+ * Comparisons and reductions can fall back when `ufunc` has no loop.  Clear
+ * its no-loop error and return 1.  Leave the no-loop error of another ufunc,
+ * which Python code called by the loop raised, and return 0, so that the
+ * caller does not swallow it (comparison) or call that code again (reduction).
+ */
+NPY_NO_EXPORT int
+npy_clear_no_loop_error(PyObject *ufunc)
+{
+    if (!PyErr_ExceptionMatches(_npy_module_state->static_pydata._UFuncNoLoopError)) {
+        return 0;
+    }
+    PyObject *exc = PyErr_GetRaisedException();
+    PyObject *exc_ufunc = PyObject_GetAttr(exc, _npy_module_state->interned_str.ufunc);
+    Py_XDECREF(exc_ufunc);
+    if (exc_ufunc != ufunc) {
+        PyErr_SetRaisedException(exc);
+        return 0;
+    }
+    Py_DECREF(exc);
+    return 1;
+}
+
+
 static PyObject *
 call_dot_gufunc(PyObject *gufunc, PyArrayObject *a, PyArrayObject *b,
                 PyArray_Descr *dtype, PyObject *out, const char *noloop_msg)

@@ -2341,8 +2341,13 @@ def test_add_promoter(string_list):
     with pytest.raises(TypeError, match=".*did not contain a loop"):
         np.add(arr, "add", signature=(None, "U", None))
 
-    with pytest.raises(TypeError, match=".*did not contain a loop"):
+    # a call with `signature=` gets no hint
+    with pytest.raises(TypeError, match=r"signature: \('U', 'U', StringDType\(\)\)$"):
         np.add("a", "b", signature=("U", "U", StringDType))
+
+    with pytest.raises(TypeError, match=r"If the values in x1 are strings, "
+                       r"convert x1 to StringDType\(\)\.$"):
+        np.array(["hello"], dtype=object) + arr
 
 
 def test_add_no_legacy_promote_with_signature():
@@ -2350,7 +2355,7 @@ def test_add_no_legacy_promote_with_signature():
     # if there is clearly no loop found, a stray `dtype=` doesn't break things
     # Regression test for the bad error in gh-26735
     # (If legacy promotion is gone, this can be deleted...)
-    with pytest.raises(TypeError, match=".*did not contain a loop"):
+    with pytest.raises(TypeError, match=r"dtype: StringDType\(\)$"):
         np.add("3", 6, dtype=StringDType)
 
 
