@@ -1,0 +1,10 @@
+Add two C-API functions for recognizing and parsing user defined dtypes
+-----------------------------------------------------------------------
+
+Two new C-API functions are added to parse user defined dtypes.
+
+* `PyArrayDTypeMeta_RecognizeDescr`: This function take a Python string and returns 1
+  if the string is a valid user defined dtype, otherwise returns 0.
+
+* `PyArrayDTypeMeta_StringParser`: This function takes a Python string and returns a new reference
+  to the corresponding user defined dtype object if the string is valid, otherwise returns NULL.

@@ -72,6 +72,20 @@ typedef struct {
      * for all values.
      */
     PyArrayDTypeMeta_GetConstant *get_constant;
+
+
+    PyArrayDTypeMeta_RecognizeDescr *recognize_descr;
+    /*
+     * Either NULL or a function that recognizes whether a given descriptor
+     * belongs to this DType. Returns 1 if it does, 0 otherwise.
+     */
+    
+    PyArrayDTypeMeta_StringParser *parse_string;
+    /*
+     * Either NULL or a function that parses a string into a descriptor for this DType.
+     * Returns new descriptor on success, NULL on failure.
+     */
+
     /*
      * The casting implementation (ArrayMethod) to convert between two
      * instances of this DType, stored explicitly for fast access:
@@ -109,7 +123,7 @@ typedef struct {
 
 // This must be updated if new slots before within_dtype_castingimpl
 // are added
-#define NPY_NUM_DTYPE_SLOTS 12
+#define NPY_NUM_DTYPE_SLOTS 14
 #define NPY_NUM_DTYPE_PYARRAY_ARRFUNCS_SLOTS 22
 #define NPY_DT_MAX_ARRFUNCS_SLOT \
   NPY_NUM_DTYPE_PYARRAY_ARRFUNCS_SLOTS + _NPY_DT_ARRFUNCS_OFFSET
@@ -135,6 +149,9 @@ static inline int NPY_DT_is_user_defined(PyArray_DTypeMeta *dtype) {
 }
 static inline int NPY_DT_has_finalize(PyArray_DTypeMeta *dtype) {
     return NPY_DT_SLOTS(dtype)->finalize_descr != NULL;
+}
+static inline int NPY_DT_has_recognize(PyArray_DTypeMeta *dtype){
+    return NPY_DT_SLOTS(dtype)->recognize_descr != NULL;
 }
 
 /*
