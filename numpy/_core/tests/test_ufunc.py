@@ -3,6 +3,8 @@ import inspect
 import itertools
 import pickle
 import sys
+import threading
+import time
 import warnings
 
 import pytest
@@ -3653,3 +3655,108 @@ class TestUFuncInspectSignature:
                           for name, param in sig.parameters.items()
                           if param.kind is param.KEYWORD_ONLY}
         assert keyword_params == self.PARAMS_GUFUNC
+
+
+@pytest.mark.skipif(
+    IS_WASM
+    or not np._core.multiarray.ALLOW_THREADS
+    or not getattr(sys, "_is_gil_enabled", lambda: True)(),
+    reason="requires threading support with the GIL enabled",
+)
+@pytest.mark.thread_unsafe(reason="test is already explicitly multi-threaded")
+def test_gufunc_matmul_releases_gil():
+    # Regression test for gh-33583: gufunc GIL release threshold should
+    # account for input core dimensions, not only output dimensions.
+    # Use a broadcast int64 view so memory usage is negligible and the
+    # pure-C inner loop runs independently of BLAS thread settings.
+    def run_with_ticker(lhs, rhs):
+        ready = threading.Event()
+        stop = threading.Event()
+        ticks = []
+
+        def ticker():
+            ready.set()
+            while not stop.is_set():
+                ticks.append(time.perf_counter())
+                time.sleep(0.001)
+
+        thread = threading.Thread(target=ticker)
+        thread.start()
+        try:
+            ready.wait()
+            t0 = time.perf_counter()
+            res = lhs @ rhs
+            t1 = time.perf_counter()
+        finally:
+            stop.set()
+            thread.join()
+        return res, sum(t0 < t < t1 for t in ticks)
+
+    max_n = min(
+        6_400_000,
+        5 * (np.iinfo(np.intp).max // (501 * np.dtype(np.int64).itemsize)),
+    )
+    n = min(200_000, max_n)
+    while n < max_n:
+        a = np.broadcast_to(np.ones(1, dtype=np.int64), (100, n))
+        b = np.broadcast_to(np.ones(1, dtype=np.int64), (n,))
+        t0 = time.perf_counter()
+        _ = a @ b
+        if time.perf_counter() - t0 >= 0.04:
+            break
+        n = min(n * 2, max_n)
+
+    concurrent_ticks = 0
+    last_n = n
+    for _ in range(3):
+        last_n = n
+        a = np.broadcast_to(np.ones(1, dtype=np.int64), (100, n))
+        b = np.broadcast_to(np.ones(1, dtype=np.int64), (n,))
+        res, concurrent_ticks = run_with_ticker(a, b)
+        assert res.shape == (100,)
+        assert_array_equal(res, np.full(100, n, dtype=np.int64))
+        if concurrent_ticks >= 2:
+            break
+        n = min(n * 2, max_n)
+
+    if concurrent_ticks < 2:
+        # Verify the scheduler can preempt during a known GIL-releasing call
+        # (>500 output elements) so overloaded runners skip rather than flake.
+        ctrl_n = max(last_n // 5, 1)
+        ctrl_a = np.broadcast_to(np.ones(1, dtype=np.int64), (501, ctrl_n))
+        ctrl_b = np.broadcast_to(np.ones(1, dtype=np.int64), (ctrl_n,))
+        _, ctrl_ticks = run_with_ticker(ctrl_a, ctrl_b)
+        if ctrl_ticks < 2:
+            pytest.skip(
+                "scheduler did not preempt during GIL-releasing control"
+            )
+
+    assert concurrent_ticks >= 2
+
+
+def test_gufunc_problem_size_edge_cases():
+    # Zero broadcast count, zero-sized core dims, multi-output gufunc, and
+    # overflow-safe problem size estimation.
+    assert np.matmul(np.zeros((0, 2, 3)), np.zeros((3,))).shape == (0, 2)
+    assert_array_equal(
+        np.matmul(np.zeros((1000, 0)), np.zeros((0, 1000))),
+        np.zeros((1000, 1000)),
+    )
+    assert np.matmul(np.zeros(0), np.zeros(0)) == 0.0
+
+    # Multi-output gufunc (20x20 eigh: pre-removal size 20*20*20 = 8000)
+    w, v = np.linalg.eigh(np.eye(20))
+    assert_array_equal(w, np.ones(20))
+    assert v.shape == (20, 20)
+
+    # Exercise npy_intp overflow in iter_size * max_core_size via out= broadcast
+    big = np.iinfo(np.intp).max // 16
+    assert np.matmul(
+        np.empty((0, big), dtype=np.int8), np.empty((big, 0), dtype=np.int8)
+    ).shape == (0, 0)
+    out = np.empty((32, 0), dtype=np.int8)
+    assert np.matvec(
+        np.empty((1, 0, big), dtype=np.int8),
+        np.broadcast_to(np.int8(0), (1, big)),
+        out=out,
+    ).shape == (32, 0)
