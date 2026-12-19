@@ -12,15 +12,19 @@
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <string.h>
 
 #include <numpy/ndarraytypes.h>
 #include "numpy/npy_math.h"
 
 #include "npy_config.h"
 
-
+#include "alloc.h"
+#include "array_coercion.h"
 #include "convert_datatype.h"
+#include "dtypemeta.h"
 #include "methods.h"
+#include "refcount.h"
 #include "shape.h"
 #include "lowlevel_strided_loops.h"
 
@@ -225,6 +229,100 @@ fail:
     return -1;
 }
 
+static int
+assign_scalar_to_array(PyArrayObject *dst,
+        PyArray_Descr *src_dtype, char *src_data,
+        PyArrayObject *wheremask, NPY_CASTING casting)
+{
+    if (wheremask == NULL) {
+        return raw_array_assign_scalar(PyArray_NDIM(dst), PyArray_DIMS(dst),
+                PyArray_DESCR(dst), PyArray_DATA(dst), PyArray_STRIDES(dst),
+                src_dtype, src_data, casting);
+    }
+
+    npy_intp wheremask_strides[NPY_MAXDIMS];
+    if (broadcast_strides(PyArray_NDIM(dst), PyArray_DIMS(dst),
+                PyArray_NDIM(wheremask), PyArray_DIMS(wheremask),
+                PyArray_STRIDES(wheremask), "where mask",
+                wheremask_strides) < 0) {
+        return -1;
+    }
+
+    return raw_array_wheremasked_assign_scalar(
+            PyArray_NDIM(dst), PyArray_DIMS(dst),
+            PyArray_DESCR(dst), PyArray_DATA(dst), PyArray_STRIDES(dst),
+            src_dtype, src_data,
+            PyArray_DESCR(wheremask), PyArray_DATA(wheremask),
+            wheremask_strides, casting);
+}
+
+/*
+ * Convert the scalar once, then broadcast the result.  ndarray.fill passes a
+ * Python object to pack using scalar coercion rules.  For a raw scalar,
+ * obj is NULL and we cast from src_dtype using the requested casting rule.
+ */
+static int
+assign_scalar_with_temp(PyArrayObject *dst, PyObject *obj,
+        PyArray_Descr *src_dtype, char *src_data,
+        PyArrayObject *wheremask, NPY_CASTING casting)
+{
+    /* Finalize the descriptor so StringDType gets a separate arena. */
+    PyArray_Descr *dst_dtype = PyArray_DESCR(dst);
+    PyArrayDTypeMeta_FinalizeDescriptor *finalize =
+            NPY_DT_SLOTS(NPY_DTYPE(dst_dtype))->finalize_descr;
+    PyArray_Descr *tmp_dtype = finalize != NULL
+            ? finalize(dst_dtype) : (PyArray_Descr *)Py_NewRef(dst_dtype);
+    if (tmp_dtype == NULL) {
+        return -1;
+    }
+
+    /* Use long double to align the stack buffer. */
+    size_t n = (tmp_dtype->elsize + sizeof(long double) - 1)
+            / sizeof(long double);
+    NPY_ALLOC_WORKSPACE(value, long double, 2, n);
+    if (value == NULL) {
+        Py_DECREF(tmp_dtype);
+        return -1;
+    }
+    if (PyDataType_FLAGCHK(tmp_dtype, NPY_NEEDS_INIT)) {
+        memset(value, 0, tmp_dtype->elsize);
+    }
+
+    char *tmp_data = (char *)value;
+    int res;
+    if (obj != NULL) {
+        res = PyArray_Pack(tmp_dtype, tmp_data, obj);
+    }
+    else {
+        res = raw_array_assign_scalar(0, NULL, tmp_dtype, tmp_data, NULL,
+                src_dtype, src_data, casting);
+    }
+    if (res == 0) {
+        res = assign_scalar_to_array(
+                dst, tmp_dtype, tmp_data, wheremask, casting);
+    }
+
+    /* A failed conversion can leave some fields holding references. */
+    if (PyDataType_REFCHK(tmp_dtype) &&
+            PyArray_ClearBuffer(tmp_dtype, tmp_data, 0, 1, 1) < 0) {
+        res = -1;
+    }
+    npy_free_workspace(value);
+    Py_DECREF(tmp_dtype);
+    return res;
+}
+
+/*NUMPY_API*/
+NPY_NO_EXPORT int
+PyArray_FillWithScalar(PyArrayObject *arr, PyObject *obj)
+{
+    if (PyArray_FailUnlessWriteable(arr, "assignment destination") < 0) {
+        return -1;
+    }
+    return assign_scalar_with_temp(
+            arr, obj, NULL, NULL, NULL, NPY_UNSAFE_CASTING);
+}
+
 /*
  * Assigns a scalar value specified by 'src_dtype' and 'src_data'
  * to elements of 'dst'.
@@ -246,7 +344,6 @@ PyArray_AssignRawScalar(PyArrayObject *dst,
                         PyArrayObject *wheremask,
                         NPY_CASTING casting)
 {
-    PyArrayObject *tmp_src = NULL;
     npy_intp view_offset = NPY_MIN_INTP;
 
     if (PyArray_FailUnlessWriteable(dst, "assignment destination") < 0) {
@@ -269,60 +366,11 @@ PyArray_AssignRawScalar(PyArrayObject *dst,
                                        NPY_NO_CASTING, 1) && view_offset == 0;
     int src_is_aligned = (npy_is_aligned(src_data, npy_uint_alignment(src_dtype->elsize)) &&
                           npy_is_aligned(src_data, src_dtype->alignment));
-    if (!(src_is_view && src_is_aligned) && PyArray_SIZE(dst) > 1) {
-        Py_INCREF(PyArray_DESCR(dst));
-        tmp_src = (PyArrayObject *)PyArray_NewFromDescr(
-                &PyArray_Type, PyArray_DESCR(dst), 0, NULL, NULL, NULL, 0, NULL);
-        if (tmp_src == NULL) {
-            return -1;
-        }
-        if (raw_array_assign_scalar(0, NULL, PyArray_DESCR(tmp_src),
-                PyArray_DATA(tmp_src), NULL, src_dtype, src_data, casting) < 0) {
-            goto fail;
-        }
-
-        /* Replace src_data/src_dtype */
-        src_data = PyArray_DATA(tmp_src);
-        src_dtype = PyArray_DESCR(tmp_src);
+    if ((src_is_view && src_is_aligned) || PyArray_SIZE(dst) <= 1) {
+        return assign_scalar_to_array(
+                dst, src_dtype, src_data, wheremask, casting);
     }
 
-    if (wheremask == NULL) {
-        /* A straightforward value assignment */
-        /* Do the assignment with raw array iteration */
-        if (raw_array_assign_scalar(PyArray_NDIM(dst), PyArray_DIMS(dst),
-                PyArray_DESCR(dst), PyArray_DATA(dst), PyArray_STRIDES(dst),
-                src_dtype, src_data, casting) < 0) {
-            goto fail;
-        }
-    }
-    else {
-        npy_intp wheremask_strides[NPY_MAXDIMS];
-
-        /* Broadcast the wheremask to 'dst' for raw iteration */
-        if (broadcast_strides(PyArray_NDIM(dst), PyArray_DIMS(dst),
-                    PyArray_NDIM(wheremask), PyArray_DIMS(wheremask),
-                    PyArray_STRIDES(wheremask), "where mask",
-                    wheremask_strides) < 0) {
-            goto fail;
-        }
-
-        /* Do the masked assignment with raw array iteration */
-        if (raw_array_wheremasked_assign_scalar(
-                PyArray_NDIM(dst), PyArray_DIMS(dst),
-                PyArray_DESCR(dst), PyArray_DATA(dst), PyArray_STRIDES(dst),
-                src_dtype, src_data,
-                PyArray_DESCR(wheremask), PyArray_DATA(wheremask),
-                wheremask_strides, casting) < 0) {
-            goto fail;
-        }
-    }
-
-    Py_XDECREF(tmp_src);
-
-    return 0;
-
-fail:
-    Py_XDECREF(tmp_src);
-
-    return -1;
+    return assign_scalar_with_temp(
+            dst, NULL, src_dtype, src_data, wheremask, casting);
 }
