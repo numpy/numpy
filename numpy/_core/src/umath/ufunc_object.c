@@ -864,13 +864,12 @@ check_for_trivial_loop(PyArrayMethodObject *ufuncimpl,
 /*
  * Execute one unmasked, aligned, single-output loop.  With array operands,
  * fill data from op after getting the loop.  Scalar callers supply data
- * directly and pass NULL for op.  A NULL errormask defers fetching the
- * error settings until a floating-point exception actually occurs.
+ * directly and pass NULL for op.  The error settings are only fetched if
+ * a floating-point exception actually occurred.
  */
 static inline int
 execute_trivial_loop(PyArrayMethod_Context *context, PyArrayObject *const op[],
-        char **data, npy_intp *fixed_strides, npy_intp count,
-        const int *errormask)
+        char **data, npy_intp *fixed_strides, npy_intp count)
 {
     NPY_BEGIN_THREADS_DEF;
 
@@ -912,14 +911,9 @@ execute_trivial_loop(PyArrayMethod_Context *context, PyArrayObject *const op[],
     if (res == 0 && !(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
         /* NOTE: We could check float errors even when `res < 0` */
         const char *name = ufunc_get_name_cstr((PyUFuncObject *)context->caller);
-        if (errormask != NULL) {
-            res = _check_ufunc_fperr(*errormask, name);
-        }
-        else {
-            int fperr = npy_get_floatstatus_barrier((char *)context);
-            if (fperr) {
-                res = PyUFunc_GiveFloatingpointErrors(name, fperr);
-            }
+        int fperr = npy_get_floatstatus_barrier((char *)context);
+        if (fperr) {
+            res = PyUFunc_GiveFloatingpointErrors(name, fperr);
         }
     }
     return res;
@@ -942,8 +936,7 @@ execute_trivial_loop(PyArrayMethod_Context *context, PyArrayObject *const op[],
  */
 static int
 try_trivial_single_output_loop(PyArrayMethod_Context *context,
-        PyArrayObject *op[], NPY_ORDER order,
-        const int *errormask)
+        PyArrayObject *op[], NPY_ORDER order)
 {
     int nin = context->method->nin;
     int nop = nin + 1;
@@ -1067,7 +1060,7 @@ try_trivial_single_output_loop(PyArrayMethod_Context *context,
         /* Nothing to do */
         return 0;
     }
-    return execute_trivial_loop(context, op, data, fixed_strides, count, errormask);
+    return execute_trivial_loop(context, op, data, fixed_strides, count);
 }
 
 
@@ -2320,8 +2313,7 @@ PyUFunc_GenericFunctionInternal(PyUFuncObject *ufunc,
         }
         if (trivial_ok && context.method->nout == 1) {
             /* Try to handle everything without using the (heavy) iterator */
-            int retval = try_trivial_single_output_loop(&context,
-                    op, order, &errormask);
+            int retval = try_trivial_single_output_loop(&context, op, order);
             if (retval != -2) {
                 return retval;
             }
@@ -4995,7 +4987,7 @@ try_unary_trivial_call(
     if (arr != NULL && PyArray_NDIM(arr) != 0) {
         /* The existing trivial loop handles layout, allocation and empties. */
         PyArrayObject *op[2] = {arr, NULL};
-        int ret = try_trivial_single_output_loop(&context, op, NPY_KEEPORDER, NULL);
+        int ret = try_trivial_single_output_loop(&context, op, NPY_KEEPORDER);
         if (ret == 0) {
             *result = (PyObject *)op[1];
         }
@@ -5008,7 +5000,7 @@ try_unary_trivial_call(
     /* Scalars and 0-d arrays return a scalar without a temporary array. */
     char *data[2] = {in, (char *)&cout};
     npy_intp strides[2] = {0, 0};  // Use scalar math, not SIMD for half.
-    int ret = execute_trivial_loop(&context, NULL, data, strides, 1, NULL);
+    int ret = execute_trivial_loop(&context, NULL, data, strides, 1);
     if (ret == 0) {
         *result = PyArray_Scalar(&cout, out_descr, NULL);
         if (*result == NULL) {
