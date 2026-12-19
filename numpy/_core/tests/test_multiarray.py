@@ -7537,7 +7537,17 @@ class TestFlat:
     def test_refcount(self):
         # includes regression test for reference count error gh-13165
         a, _ = self._create_arrays()
-        inds = [np.intp(0), np.array([True] * a.size), np.array([0]), None]
+        inds = [
+            np.intp(0),
+            np.array([True] * a.size),
+            [True] * a.size,
+            [True, False],
+            True,
+            np.bool_(True),
+            np.array(True),
+            np.array([0]),
+            None,
+        ]
         indtype = np.dtype(np.intp)
         rc_indtype = sys.getrefcount(indtype)
         for ind in inds:

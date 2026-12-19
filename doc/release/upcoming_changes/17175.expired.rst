@@ -1,0 +1,3 @@
+* Indexing or assigning to a `numpy.flatiter` with a 0-dimensional boolean
+  index (such as ``arr.flat[True]`` or ``arr.flat[np.array(False)]``) now
+  raises an ``IndexError`` (deprecated since 2.4).
