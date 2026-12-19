@@ -7262,6 +7262,50 @@ class TestIO:
             tmp_filename,
             sep=' ')
 
+    # Float text is parsed without the GIL; these pin what the parser accepts
+    # and how it rounds (the values are what Python's float() gives).
+    @pytest.mark.parametrize("s, value", [
+        ("-0", -0.0), ("+.5", 0.5), ("5.", 5.0), ("1E5", 1e5),
+        ("1e0000000000000000005", 1e5), ("0.1", 0.1), ("1e23", 1e23),
+        # ties round to even, also when a digit far along breaks the tie
+        ("9007199254740993", 9007199254740992.0),
+        ("9007199254740993." + "0" * 80 + "1", 9007199254740994.0),
+        # largest double, then overflow to inf
+        ("1.7976931348623158e308", 1.7976931348623157e308),
+        ("1.7976931348623159e308", np.inf),
+        ("-1e309", -np.inf),
+        ("1e" + "9" * 30, np.inf),
+        # subnormals, then underflow to a zero that keeps its sign
+        ("2.2250738585072011e-308", 2.225073858507201e-308),
+        ("2.4703282292062327e-324", 0.0),
+        ("2.4703282292062328e-324", 5e-324),
+        ("-1e-400", -0.0),
+        ("1e-" + "9" * 30, 0.0),
+    ])
+    def test_float_text(self, tmp_path, decimal_sep_localization, s, value):
+        tmp_filename = tmp_path / "float.txt"
+        with open(tmp_filename, "w") as f:
+            f.write(s + ",7\n")
+        for dtype in ["f8", "f4", "f2", "c16", "?"]:
+            with np.errstate(over="ignore"):
+                expected = np.array([value, 7.0]).astype(dtype)
+            for y in (np.fromstring(s + ",7", sep=",", dtype=dtype),
+                      np.fromfile(tmp_filename, sep=",", dtype=dtype)):
+                # compare bytes so that the sign of a zero counts
+                assert y.tobytes() == expected.tobytes(), (dtype, y)
+
+    @pytest.mark.parametrize("s", [
+        "0x1p3", "1_000", "1d5", "1e", "1e+", ".e5", ".", "-", "+-5",
+        "\N{ARABIC-INDIC DIGIT ONE}", "1.5abc"])
+    def test_float_text_rejected(self, s):
+        with pytest.raises(ValueError, match="could not be read to its end"):
+            np.fromstring(s + ",7", sep=",")
+
+    def test_float_text_overflow_warns(self):
+        # where strtold_l is missing, longdouble parses through the same code
+        with pytest.warns(RuntimeWarning, match="overflow"):
+            np.longdouble("1e99999")
+
     def test_binary(self, tmp_path, param_filename):
         tmp_filename = normalize_filename(tmp_path, param_filename)
         self._check_from(
