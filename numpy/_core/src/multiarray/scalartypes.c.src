@@ -3285,7 +3285,6 @@ voidtype_ass_subscript(PyVoidScalarObject *self, PyObject *ind, PyObject *val)
 {
     npy_intp n;
     char *msg = "invalid index";
-    PyObject *args;
 
     if (!PyDataType_HASFIELDS(self->descr)) {
         PyErr_SetString(PyExc_IndexError,
@@ -3312,23 +3311,15 @@ voidtype_ass_subscript(PyVoidScalarObject *self, PyObject *ind, PyObject *val)
          * know the dtype/offset are safe.
          */
 
-        PyObject *arr, *arr_field, *meth, *emptytuple;
+        PyObject *arr, *arr_field, *emptytuple;
 
         /* 1. Convert to 0-d array and use getitem */
         arr = PyArray_FromScalar((PyObject*)self, NULL);
         if (arr == NULL) {
             return -1;
         }
-        meth = PyObject_GetAttrString(arr, "__getitem__");
-        if (meth == NULL) {
-            Py_DECREF(arr);
-            return -1;
-        }
-        args = Py_BuildValue("(O)", ind);
-        arr_field = PyObject_CallObject(meth, args);
-        Py_DECREF(meth);
+        arr_field = PyObject_GetItem(arr, ind);
         Py_DECREF(arr);
-        Py_DECREF(args);
 
         if(arr_field == NULL){
             return -1;
