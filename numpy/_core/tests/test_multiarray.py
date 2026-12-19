@@ -286,6 +286,16 @@ class TestFlags:
         assert_equal(arr.flags['X'], False)
         assert_equal(arr.flags['WRITEBACKIFCOPY'], False)
 
+    def test_setflags_uic_false_keeps_base(self):
+        # gh-11255: clearing uic released the base of any view
+        base = np.arange(10)
+        view = base[2:5]
+        base_ref = weakref.ref(base)
+        del base
+        view.setflags(uic=False)
+        assert base_ref() is not None
+        assert view.base is base_ref()
+
     def test_non_ascii_flag_setitem_raises_keyerror(self):
         arr = np.arange(10)
         with pytest.raises(KeyError, match="Unknown flag"):
@@ -11834,6 +11844,17 @@ class TestWritebackIfCopy:
         # assigning to arr_wb does not get transferred to arr
         arr_wb[...] = 100
         assert_equal(arr, orig)
+
+    def test_setflags_uic_false_discards(self):
+        from numpy._core._multiarray_tests import npy_create_writebackifcopy
+
+        arr = np.arange(9).reshape(3, 3).T
+        orig = arr.copy()
+        arr_wb = npy_create_writebackifcopy(arr)
+        arr_wb[...] = -100
+        arr_wb.setflags(uic=False)
+        assert_equal(arr, orig)
+        assert arr.flags.writeable
 
 
 class TestArange:
