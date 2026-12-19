@@ -18,11 +18,13 @@ from numpy.random import (
 )
 from numpy.random._common import interface
 from numpy.testing import (
+    IS_WASM,
     assert_allclose,
     assert_array_equal,
     assert_equal,
     assert_raises,
 )
+from numpy.testing._private.utils import run_threaded
 
 try:
     import cffi  # noqa: F401
@@ -183,16 +185,62 @@ def test_generator_spawning():
     assert new_rngs[0].uniform() != new_rngs[1].uniform()
 
 
+@pytest.mark.skipif(IS_WASM, reason="no threading support in wasm")
+@pytest.mark.thread_unsafe(reason="test is already explicitly multi-threaded")
+def test_parallel_seedsequence_spawn():
+    num_threads = 4
+    num_children = 500
+    ss = np.random.SeedSequence(100)
+    results = [None] * num_threads
+
+    def func(i, barrier):
+        barrier.wait()
+        results[i] = ss.spawn(num_children)
+
+    run_threaded(func, num_threads, pass_count=True, pass_barrier=True)
+
+    total = num_threads * num_children
+    keys = sorted(c.spawn_key for children in results for c in children)
+    assert keys == [(i,) for i in range(total)]
+    assert ss.n_children_spawned == total
+
+
+def test_seedsequence_spawn_overflow():
+    maximum = 2**32 - 1
+    ss = SeedSequence(100, n_children_spawned=maximum - 1)
+
+    assert ss.spawn(0) == []
+    assert ss.n_children_spawned == maximum - 1
+
+    with pytest.raises(OverflowError, match="too many children spawned"):
+        ss.spawn(2)
+    assert ss.n_children_spawned == maximum - 1
+
+    child = ss.spawn(np.int64(1))[0]
+    assert child.spawn_key == (maximum - 1,)
+    assert ss.n_children_spawned == maximum
+
+
+@pytest.mark.parametrize(
+    "count, error, message",
+    [
+        (-1, ValueError, "n_children must be non-negative"),
+        (1.5, TypeError, "cannot be interpreted as an integer"),
+    ],
+)
+def test_seedsequence_spawn_invalid(count, error, message):
+    ss = SeedSequence(100, n_children_spawned=7)
+
+    with pytest.raises(error, match=message):
+        ss.spawn(count)
+    assert ss.n_children_spawned == 7
+
+
 def test_spawn_negative_n_children():
     """Test that spawn raises ValueError for negative n_children."""
     from numpy.random.bit_generator import SeedlessSeedSequence
 
     rng = np.random.default_rng(42)
-    seq = rng.bit_generator.seed_seq
-
-    # Test SeedSequence.spawn
-    with pytest.raises(ValueError, match="n_children must be non-negative"):
-        seq.spawn(-1)
 
     # Test SeedlessSeedSequence.spawn
     seedless = SeedlessSeedSequence()
