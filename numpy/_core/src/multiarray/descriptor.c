@@ -3709,6 +3709,31 @@ arraydescr_richcompare(PyArray_Descr *self, PyObject *other, int cmp_op)
     }
 
     npy_bool ret;
+    /*
+     * An unsized flexible dtype (e.g. "S") can be cast to and from any sized
+     * one, so `can_cast` alone makes it both smaller and larger.  Treat the
+     * unsized dtype as the larger one (gh-28072).
+     */
+    int self_unsized = PyDataType_ISUNSIZED(self);
+    int new_unsized = PyDataType_ISUNSIZED(new);
+    if (self_unsized != new_unsized) {
+        switch (cmp_op) {
+        case Py_LT:
+        case Py_LE:
+            if (self_unsized) {
+                Py_DECREF(new);
+                Py_RETURN_FALSE;
+            }
+            break;
+        case Py_GT:
+        case Py_GE:
+            if (new_unsized) {
+                Py_DECREF(new);
+                Py_RETURN_FALSE;
+            }
+            break;
+        }
+    }
     switch (cmp_op) {
     case Py_LT:
         ret = !PyArray_EquivTypes(self, new) && PyArray_CanCastTo(self, new);
