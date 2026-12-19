@@ -43,42 +43,42 @@
         }                                                                          \
 
 
+/*
+ * Use the inputs' missing-value semantics for the loop. A different
+ * sentinel in an explicit output is handled by the normal output cast.
+ */
 static NPY_CASTING
-multiply_resolve_descriptors(
-        struct PyArrayMethodObject_tag *NPY_UNUSED(method),
-        PyArray_DTypeMeta *const dtypes[], PyArray_Descr *const given_descrs[],
-        PyArray_Descr *loop_descrs[], npy_intp *NPY_UNUSED(view_offset))
+string_output_resolve_descriptors(PyArrayMethodObject *method,
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[]),
+        PyArray_Descr *const given_descrs[], PyArray_Descr *loop_descrs[],
+        npy_intp *NPY_UNUSED(view_offset))
 {
-    PyArray_Descr *ldescr = given_descrs[0];
-    PyArray_Descr *rdescr = given_descrs[1];
-    PyArray_StringDTypeObject *odescr = NULL;
-    PyArray_Descr *out_descr = NULL;
+    assert(method->nout == 1);
+    int nin = method->nin;
+    PyObject *na_object = NULL;
+    int coerce = 1;
+    if (stringdtype_common_na_coerce(nin, given_descrs, &na_object, &coerce) < 0) {
+        return (NPY_CASTING)-1;
+    }
 
-    if (dtypes[0] == &PyArray_StringDType) {
-        odescr = (PyArray_StringDTypeObject *)ldescr;
+    auto *out = (PyArray_StringDTypeObject *)given_descrs[nin];
+    int same_na = out == NULL ? 0 : na_eq_cmp(na_object, out->na_object);
+    if (same_na < 0) {
+        return (NPY_CASTING)-1;
+    }
+    if (same_na) {
+        loop_descrs[nin] = (PyArray_Descr *)Py_NewRef(given_descrs[nin]);
     }
     else {
-        odescr = (PyArray_StringDTypeObject *)rdescr;
-    }
-
-    if (given_descrs[2] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                odescr->na_object, odescr->coerce);
-        if (out_descr == NULL) {
+        loop_descrs[nin] = (PyArray_Descr *)new_stringdtype_instance(
+                na_object, coerce);
+        if (loop_descrs[nin] == NULL) {
             return (NPY_CASTING)-1;
         }
     }
-    else {
-        Py_INCREF(given_descrs[2]);
-        out_descr = given_descrs[2];
+    for (int i = 0; i < nin; i++) {
+        loop_descrs[i] = (PyArray_Descr *)Py_NewRef(given_descrs[i]);
     }
-
-    Py_INCREF(ldescr);
-    loop_descrs[0] = ldescr;
-    Py_INCREF(rdescr);
-    loop_descrs[1] = rdescr;
-    loop_descrs[2] = out_descr;
-
     return NPY_NO_CASTING;
 }
 
@@ -250,46 +250,6 @@ static int multiply_left_strided_loop(
     return multiply_loop_core<T>(
             N, sin, iin, out, in2_stride, in1_stride, out_stride,
             idescr, odescr);
-}
-
-static NPY_CASTING
-binary_resolve_descriptors(struct PyArrayMethodObject_tag *method,
-                           PyArray_DTypeMeta *const NPY_UNUSED(dtypes[]),
-                           PyArray_Descr *const given_descrs[],
-                           PyArray_Descr *loop_descrs[],
-                           npy_intp *NPY_UNUSED(view_offset))
-{
-    PyObject *out_na_object = NULL;
-    int out_coerce = 1;
-
-    if (stringdtype_common_na_coerce(method->nin, given_descrs,
-                                     &out_na_object, &out_coerce) == -1) {
-        return (NPY_CASTING)-1;
-    }
-
-    Py_INCREF(given_descrs[0]);
-    loop_descrs[0] = given_descrs[0];
-    Py_INCREF(given_descrs[1]);
-    loop_descrs[1] = given_descrs[1];
-
-    PyArray_Descr *out_descr = NULL;
-
-    if (given_descrs[2] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                out_na_object, out_coerce);
-
-        if (out_descr == NULL) {
-            return (NPY_CASTING)-1;
-        }
-    }
-    else {
-        Py_INCREF(given_descrs[2]);
-        out_descr = given_descrs[2];
-    }
-
-    loop_descrs[2] = out_descr;
-
-    return NPY_NO_CASTING;
 }
 
 static int
@@ -1189,38 +1149,6 @@ fail:
 
 }
 
-static NPY_CASTING
-strip_whitespace_resolve_descriptors(
-        struct PyArrayMethodObject_tag *NPY_UNUSED(method),
-        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[]),
-        PyArray_Descr *const given_descrs[],
-        PyArray_Descr *loop_descrs[],
-        npy_intp *NPY_UNUSED(view_offset))
-{
-    Py_INCREF(given_descrs[0]);
-    loop_descrs[0] = given_descrs[0];
-
-    PyArray_Descr *out_descr = NULL;
-
-    if (given_descrs[1] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                ((PyArray_StringDTypeObject *)given_descrs[0])->na_object,
-                ((PyArray_StringDTypeObject *)given_descrs[0])->coerce);
-
-        if (out_descr == NULL) {
-            return (NPY_CASTING)-1;
-        }
-    }
-    else {
-        Py_INCREF(given_descrs[1]);
-        out_descr = given_descrs[1];
-    }
-
-    loop_descrs[1] = out_descr;
-
-    return NPY_NO_CASTING;
-}
-
 template <ENCODING enc>
 static int
 string_lrstrip_whitespace_strided_loop(
@@ -1330,50 +1258,6 @@ string_replace_promoter(PyObject *NPY_UNUSED(ufunc),
     new_op_dtypes[3] = NPY_DT_NewRef(&PyArray_Int64DType);
     new_op_dtypes[4] = NPY_DT_NewRef(&PyArray_StringDType);
     return 0;
-}
-
-static NPY_CASTING
-replace_resolve_descriptors(struct PyArrayMethodObject_tag *method,
-                            PyArray_DTypeMeta *const NPY_UNUSED(dtypes[]),
-                            PyArray_Descr *const given_descrs[],
-                            PyArray_Descr *loop_descrs[],
-                            npy_intp *NPY_UNUSED(view_offset))
-{
-    PyObject *out_na_object = NULL;
-    int out_coerce = 1;
-
-    if (stringdtype_common_na_coerce(method->nin, given_descrs,
-                                     &out_na_object, &out_coerce) == -1) {
-        return (NPY_CASTING)-1;
-    }
-
-    Py_INCREF(given_descrs[0]);
-    loop_descrs[0] = given_descrs[0];
-    Py_INCREF(given_descrs[1]);
-    loop_descrs[1] = given_descrs[1];
-    Py_INCREF(given_descrs[2]);
-    loop_descrs[2] = given_descrs[2];
-    Py_INCREF(given_descrs[3]);
-    loop_descrs[3] = given_descrs[3];
-
-    PyArray_Descr *out_descr = NULL;
-
-    if (given_descrs[4] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                out_na_object, out_coerce);
-
-        if (out_descr == NULL) {
-            return (NPY_CASTING)-1;
-        }
-    }
-    else {
-        Py_INCREF(given_descrs[4]);
-        out_descr = given_descrs[4];
-    }
-
-    loop_descrs[4] = out_descr;
-
-    return NPY_NO_CASTING;
 }
 
 
@@ -1552,36 +1436,6 @@ string_replace_strided_loop(
 }
 
 
-static NPY_CASTING expandtabs_resolve_descriptors(
-        struct PyArrayMethodObject_tag *NPY_UNUSED(method),
-        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[]),
-        PyArray_Descr *const given_descrs[],
-        PyArray_Descr *loop_descrs[],
-        npy_intp *NPY_UNUSED(view_offset))
-{
-    Py_INCREF(given_descrs[0]);
-    loop_descrs[0] = given_descrs[0];
-    Py_INCREF(given_descrs[1]);
-    loop_descrs[1] = given_descrs[1];
-    PyArray_Descr *out_descr = NULL;
-    PyArray_StringDTypeObject *idescr =
-            (PyArray_StringDTypeObject *)given_descrs[0];
-
-    if (given_descrs[2] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                idescr->na_object, idescr->coerce);
-        if (out_descr == NULL) {
-            return (NPY_CASTING)-1;
-        }
-    }
-    else {
-        Py_INCREF(given_descrs[2]);
-        out_descr = given_descrs[2];
-    }
-    loop_descrs[2] = out_descr;
-    return NPY_NO_CASTING;
-}
-
 
 static int
 string_expandtabs_strided_loop(PyArrayMethod_Context *context,
@@ -1684,47 +1538,6 @@ string_center_ljust_rjust_promoter(
     new_op_dtypes[2] = NPY_DT_NewRef(&PyArray_StringDType);
     new_op_dtypes[3] = NPY_DT_NewRef(&PyArray_StringDType);
     return 0;
-}
-
-static NPY_CASTING
-center_ljust_rjust_resolve_descriptors(
-        struct PyArrayMethodObject_tag *method,
-        PyArray_DTypeMeta *const dtypes[], PyArray_Descr *const given_descrs[],
-        PyArray_Descr *loop_descrs[], npy_intp *NPY_UNUSED(view_offset))
-{
-    PyObject *out_na_object = NULL;
-    int out_coerce = 1;
-
-    if (stringdtype_common_na_coerce(method->nin, given_descrs,
-                                     &out_na_object, &out_coerce) == -1) {
-        return (NPY_CASTING)-1;
-    }
-
-    Py_INCREF(given_descrs[0]);
-    loop_descrs[0] = given_descrs[0];
-    Py_INCREF(given_descrs[1]);
-    loop_descrs[1] = given_descrs[1];
-    Py_INCREF(given_descrs[2]);
-    loop_descrs[2] = given_descrs[2];
-
-    PyArray_Descr *out_descr = NULL;
-
-    if (given_descrs[3] == NULL) {
-        out_descr = (PyArray_Descr *)new_stringdtype_instance(
-                out_na_object, out_coerce);
-
-        if (out_descr == NULL) {
-            return (NPY_CASTING)-1;
-        }
-    }
-    else {
-        Py_INCREF(given_descrs[3]);
-        out_descr = given_descrs[3];
-    }
-
-    loop_descrs[3] = out_descr;
-
-    return NPY_NO_CASTING;
 }
 
 
@@ -2683,7 +2496,7 @@ add_promoter(PyObject *numpy, const char *ufunc_name,
         &string_dtype};                                                    \
                                                                            \
     if (init_ufunc(umath, "multiply", multiply_right_##shortname##_types,  \
-                   &multiply_resolve_descriptors,                          \
+                   &string_output_resolve_descriptors,                     \
                    &multiply_right_strided_loop<npy_##shortname>, 2, 1,    \
                    NPY_NO_CASTING, (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) { \
         return -1;                                                         \
@@ -2694,7 +2507,7 @@ add_promoter(PyObject *numpy, const char *ufunc_name,
             &string_dtype};                                                \
                                                                            \
     if (init_ufunc(umath, "multiply", multiply_left_##shortname##_types,   \
-                   &multiply_resolve_descriptors,                          \
+                   &string_output_resolve_descriptors,                     \
                    &multiply_left_strided_loop<npy_##shortname>, 2, 1,     \
                    NPY_NO_CASTING, (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) { \
         return -1;                                                         \
@@ -2867,7 +2680,7 @@ init_stringdtype_ufuncs(PyObject *umath)
 
     for (int i = 0; i < 2; i++) {
         if (init_ufunc(umath, minimum_maximum_names[i],
-                       binary_dtypes, binary_resolve_descriptors,
+                       binary_dtypes, string_output_resolve_descriptors,
                        &minimum_maximum_strided_loop, 2, 1, NPY_NO_CASTING,
                        (NPY_ARRAYMETHOD_FLAGS) 0,
                        &minimum_maximum_invert[i]) < 0) {
@@ -2875,7 +2688,7 @@ init_stringdtype_ufuncs(PyObject *umath)
         }
     }
 
-    if (init_ufunc(umath, "add", binary_dtypes, binary_resolve_descriptors,
+    if (init_ufunc(umath, "add", binary_dtypes, string_output_resolve_descriptors,
                    &add_strided_loop, 2, 1, NPY_NO_CASTING,
                    (NPY_ARRAYMETHOD_FLAGS) 0, NULL,
                    &add_get_reduction_initial) < 0) {
@@ -3003,7 +2816,7 @@ init_stringdtype_ufuncs(PyObject *umath)
 
     for (int i=0; i<3; i++) {
         if (init_ufunc(umath, strip_whitespace_names[i], strip_whitespace_dtypes,
-                       &strip_whitespace_resolve_descriptors,
+                       &string_output_resolve_descriptors,
                        &string_lrstrip_whitespace_strided_loop<ENCODING::UTF8>,
                        1, 1, NPY_NO_CASTING, (NPY_ARRAYMETHOD_FLAGS) 0,
                        &strip_types[i]) < 0) {
@@ -3021,7 +2834,7 @@ init_stringdtype_ufuncs(PyObject *umath)
 
     for (int i=0; i<3; i++) {
         if (init_ufunc(umath, strip_chars_names[i], strip_chars_dtypes,
-                       &binary_resolve_descriptors,
+                       &string_output_resolve_descriptors,
                        &string_lrstrip_chars_strided_loop,
                        2, 1, NPY_NO_CASTING, (NPY_ARRAYMETHOD_FLAGS) 0,
                        &strip_types[i]) < 0) {
@@ -3042,7 +2855,7 @@ init_stringdtype_ufuncs(PyObject *umath)
     };
 
     if (init_ufunc(umath, "_replace", replace_dtypes,
-                   &replace_resolve_descriptors,
+                   &string_output_resolve_descriptors,
                    &string_replace_strided_loop<ENCODING::UTF8>, 4, 1,
                    NPY_NO_CASTING,
                    (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) {
@@ -3066,7 +2879,7 @@ init_stringdtype_ufuncs(PyObject *umath)
     };
 
     if (init_ufunc(umath, "_expandtabs", expandtabs_dtypes,
-                   &expandtabs_resolve_descriptors,
+                   &string_output_resolve_descriptors,
                    &string_expandtabs_strided_loop, 2, 1,
                    NPY_NO_CASTING,
                    (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) {
@@ -3102,7 +2915,7 @@ init_stringdtype_ufuncs(PyObject *umath)
     for (int i=0; i<3; i++) {
         if (init_ufunc(umath, center_ljust_rjust_names[i],
                        center_ljust_rjust_dtypes,
-                       &center_ljust_rjust_resolve_descriptors,
+                       &string_output_resolve_descriptors,
                        &center_ljust_rjust_strided_loop, 3, 1, NPY_NO_CASTING,
                        (NPY_ARRAYMETHOD_FLAGS) 0, &positions[i]) < 0) {
             return -1;
@@ -3144,7 +2957,7 @@ init_stringdtype_ufuncs(PyObject *umath)
         &PyArray_StringDType,
     };
 
-    if (init_ufunc(umath, "_zfill", zfill_dtypes, multiply_resolve_descriptors,
+    if (init_ufunc(umath, "_zfill", zfill_dtypes, string_output_resolve_descriptors,
                    zfill_strided_loop, 2, 1, NPY_NO_CASTING,
                    (NPY_ARRAYMETHOD_FLAGS) 0, NULL) < 0) {
         return -1;

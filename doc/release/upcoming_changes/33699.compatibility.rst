@@ -1,0 +1,37 @@
+Stricter casting rules for ``StringDType``
+------------------------------------------
+
+* Adding or changing a missing value sentinel in ``StringDType`` now
+  requires ``casting="safe"`` or a less restrictive rule::
+
+      >>> from numpy.dtypes import StringDType
+      >>> a = np.array(["a", np.nan], dtype=StringDType(na_object=np.nan))
+      >>> dt = StringDType(na_object=None)
+      >>> a.astype(dt, casting="safe")
+      array(['a', None], dtype=StringDType(na_object=None))
+
+  Previously, these casts also worked with ``casting="no"``.
+
+* String ufuncs called with an ``out`` array now cast their results to
+  that array's dtype. If the inputs have a missing value sentinel but
+  ``out`` does not, the operation requires ``casting="unsafe"``::
+
+      >>> out = np.empty(2, dtype="T")
+      >>> np.add(a, a, out=out)
+      Traceback (most recent call last):
+          ...
+      numpy._core._exceptions._UFuncOutputCastingError: ...
+
+  Previously, this call left ``out`` in an inconsistent internal state.
+  With ``casting="unsafe"``, NumPy stores the string ``"nan"`` instead::
+
+      >>> np.add(a, a, out=out, casting="unsafe")
+      array(['aa', 'nan'], dtype=StringDType())
+
+  See :ref:`stringdtype-sentinel-casting` for details.
+
+* Casts from ``StringDType`` to booleans or unstructured voids now
+  require ``casting="unsafe"``. Previously, these casts also worked
+  with ``casting="same_kind"``. For void casts, pass an explicit width
+  to `numpy.can_cast`. Unlike `numpy.ndarray.astype`, it cannot infer
+  the width from the array values.
