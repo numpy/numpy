@@ -1872,6 +1872,16 @@ class TestDateTime:
     def test_timedelta_floor_divide(self, op1, op2, exp):
         assert_equal(op1 // op2, exp)
 
+    @pytest.mark.parametrize("values", [7, [7, 9]])
+    @pytest.mark.parametrize("quotient", [np.floor_divide, np.divmod])
+    def test_timedelta_quotient_dtype(self, values, quotient):
+        dividend = np.array(values, dtype="m8[s]")
+        divisor = np.timedelta64(4, "s")
+        result = quotient(dividend, divisor)
+        if quotient is np.divmod:
+            result = result[0]
+        assert result.dtype.type is np.int64
+
     @staticmethod
     def _simd_timedelta_operands():
         # Array larger than any SIMD width and not a multiple of it, so the
@@ -1897,7 +1907,7 @@ class TestDateTime:
 
     @pytest.mark.parametrize("d", [1, 2, 3, 7, -4, 999983])
     def test_timedelta_floor_divide_by_scalar_simd(self, d):
-        # m8 // m8 -> floor division (TIMEDELTA_mm_q_floor_divide)
+        # m8 // m8 -> floor division (TIMEDELTA_mm_k_floor_divide)
         imin = np.iinfo(np.int64).min
         vals = self._simd_timedelta_operands()
         with np.errstate(invalid='ignore'):

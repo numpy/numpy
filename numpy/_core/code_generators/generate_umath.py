@@ -412,7 +412,7 @@ defdict = {
           [TypeDescription('m', FullTypeDescr, 'mq', 'm', cfunc_alias='divide',
                            dispatch='loops_arithmetic_timedelta'),
            TypeDescription('m', FullTypeDescr, 'md', 'm'),
-           TypeDescription('m', FullTypeDescr, 'mm', 'q',
+           TypeDescription('m', FullTypeDescr, 'mm', int64,
                            dispatch='loops_arithmetic_timedelta'),
           ],
           TD(O, f='PyNumber_FloorDivide'),
@@ -1064,7 +1064,7 @@ defdict = {
           'PyUFunc_DivmodTypeResolver',
           TD(ints, dispatch=[('loops_modulo', ints)]),
           TD(flts),
-          [TypeDescription('m', FullTypeDescr, 'mm', 'qm')],
+          [TypeDescription('m', FullTypeDescr, 'mm', int64 + 'm')],
           # TD(O, f='PyNumber_Divmod'),  # gh-9730
           ),
 'hypot':

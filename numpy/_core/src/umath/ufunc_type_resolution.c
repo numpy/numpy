@@ -1409,7 +1409,7 @@ PyUFunc_DivisionTypeResolver(PyUFuncObject *ufunc,
              * TODO: split function into truediv and floordiv resolvers
              */
             if (strcmp(ufunc->name, "floor_divide") == 0) {
-                out_dtypes[2] = PyArray_DescrFromType(NPY_LONGLONG);
+                out_dtypes[2] = PyArray_DescrFromType(NPY_INT64);
             }
             else {
             out_dtypes[2] = PyArray_DescrFromType(NPY_DOUBLE);
@@ -2370,7 +2370,7 @@ PyUFunc_DivmodTypeResolver(PyUFuncObject *ufunc,
         }
         out_dtypes[1] = out_dtypes[0];
         Py_INCREF(out_dtypes[1]);
-        out_dtypes[2] = PyArray_DescrFromType(NPY_LONGLONG);
+        out_dtypes[2] = PyArray_DescrFromType(NPY_INT64);
         out_dtypes[3] = out_dtypes[0];
         Py_INCREF(out_dtypes[3]);
     }
