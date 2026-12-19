@@ -11,7 +11,6 @@
 #include <numpy/npy_math.h>
 
 #include "npy_import.h"
-#include "npy_pycompat.h"
 
 #include "abstractdtypes.h"
 #include "arraytypes.h"
@@ -1172,7 +1171,9 @@ object_common_dtype(
 
 /**
  * This function takes a PyArray_Descr and replaces its base class with
- * a newly created DType (a heap type subclass of ``PyArray_DTypeMeta``).
+ * a newly created DType.  Although we allocate the storage dynamically,
+ * the class behaves like a static type and lives for the process lifetime.
+ * This avoids contention on the DType refcount on free-threaded builds.
  *
  * @param descr The descriptor that should be wrapped.
  * @param name The name for the DType.
@@ -1222,35 +1223,43 @@ dtypemeta_wrap_legacy_descriptor(
     memset(dt_slots, '\0', sizeof(NPY_DType_Slots));
     dt_slots->get_constant = default_get_constant;
 
-    PyType_Slot type_slots[] = {
-        {Py_tp_new, (void *)legacy_dtype_default_new},
-        {Py_tp_base, dtype_super_class},
-        {0, NULL},
-    };
-    if (PyTypeNum_ISSTRING(descr->type_num)) {
-        /* string and unicode new supports the size explicitly. */
-        type_slots[0].pfunc = (void *)string_unicode_new;
-    }
-
-    PyType_Spec spec = {
-        .name = name,
-        .basicsize = sizeof(_PyArray_LegacyDescr),
-        .itemsize = 0,
-        .flags = Py_TPFLAGS_DEFAULT|Py_TPFLAGS_IMMUTABLETYPE,
-        .slots = type_slots,
-    };
-    PyArray_DTypeMeta *dtype_class = (PyArray_DTypeMeta *)PyType_FromMetaclass(
-            &PyArrayDTypeMeta_Type, NULL, &spec, NULL);
+    /*
+     * Keep a copy of tp_name with the static type.  For legacy user DTypes
+     * PyArray_RegisterDataType frees the temporary name after this call.
+     */
+    size_t name_size = strlen(name) + 1;
+    PyArray_DTypeMeta *dtype_class = PyMem_Malloc(
+            sizeof(PyArray_DTypeMeta) + name_size);
     if (dtype_class == NULL) {
         PyMem_Free(dt_slots);
+        PyErr_NoMemory();
         return NULL;
     }
+
+    /* Use the same object header as a statically defined type. */
+    static const PyArray_DTypeMeta prototype = {{{
+            PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
+            .tp_basicsize = sizeof(_PyArray_LegacyDescr),
+            .tp_flags = Py_TPFLAGS_DEFAULT,
+            .tp_new = (newfunc)legacy_dtype_default_new,
+        }},
+        .flags = NPY_DT_LEGACY,
+    };
+    memcpy(dtype_class, &prototype, sizeof(PyArray_DTypeMeta));
+    PyTypeObject *type = (PyTypeObject *)dtype_class;
+    type->tp_name = memcpy(dtype_class + 1, name, name_size);
+    type->tp_base = dtype_super_class;
+    if (PyTypeNum_ISSTRING(descr->type_num)) {
+        type->tp_new = (newfunc)string_unicode_new;
+    }
     dtype_class->dt_slots = dt_slots;
-    dtype_class->flags = NPY_DT_LEGACY;
+    if (PyType_Ready(type) < 0) {
+        return NULL;
+    }
 
     dt_slots->castingimpls = PyDict_New();
     if (dt_slots->castingimpls == NULL) {
-        goto fail;
+        return NULL;
     }
 
     /*
@@ -1341,7 +1350,7 @@ dtypemeta_wrap_legacy_descriptor(
 
     if (_PyArray_MapPyTypeToDType(dtype_class, descr->typeobj,
             PyTypeNum_ISUSERDEF(dtype_class->type_num)) < 0) {
-        goto fail;
+        return NULL;
     }
 
     /* Finally, replace the current class of the descr */
@@ -1352,26 +1361,23 @@ dtypemeta_wrap_legacy_descriptor(
         if (npy_cache_import_runtime(
                 "numpy.dtypes", "_add_dtype_helper",
                 &state->runtime_imports._add_dtype_helper) == -1) {
-            goto fail;
+            return NULL;
         }
 
         if (PyObject_CallFunction(
                 NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
                 "Os", (PyObject *)dtype_class, alias) == NULL) {
-            goto fail;
+            return NULL;
         }
     }
     else {
         // ensure the within dtype cast is populated for legacy user dtypes
         if (PyArray_GetCastingImpl(dtype_class, dtype_class) == NULL) {
-            goto fail;
+            return NULL;
         }
     }
 
     return dtype_class;
-  fail:
-    Py_DECREF(dtype_class);
-    return NULL;
 }
 
 
