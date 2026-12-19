@@ -588,3 +588,158 @@ class TestHalf:
         c = np.array(b)
         assert_(c.dtype == float16)
         assert_equal(a, c)
+
+    @pytest.mark.parametrize("ufunc", [np.sqrt, np.square, np.reciprocal])
+    def test_half_unary_exact_all_values(self, ufunc):
+        """Verify unary float16 ufuncs match float32 rounding on all 65536 values."""
+        all_f16, all_f32, _ = self._create_arrays_all()
+        with np.errstate(all="ignore"):
+            expected = ufunc(all_f32).astype(float16)
+            expected_nan = np.isnan(expected)
+            expected_bits = expected.view(uint16)
+
+            def check(got):
+                assert_equal(np.isnan(got), expected_nan)
+                assert_equal(got.view(uint16)[~expected_nan],
+                             expected_bits[~expected_nan])
+
+            check(ufunc(all_f16))
+
+            # In-place
+            buf = all_f16.copy()
+            ufunc(buf, out=buf)
+            check(buf)
+
+            # Strided and reversed
+            for sl in (slice(None, None, 3), slice(None, None, -1)):
+                got = ufunc(all_f16[sl])
+                exp = expected[sl]
+                exp_nan = np.isnan(exp)
+                assert_equal(np.isnan(got), exp_nan)
+                assert_equal(got.view(uint16)[~exp_nan], exp.view(uint16)[~exp_nan])
+
+            # Overlapping forward and backward slices
+            ov = all_f16[:200].copy()
+            ufunc(ov[1:], out=ov[:-1])
+            exp = expected[1:200]
+            exp_nan = np.isnan(exp)
+            assert_equal(np.isnan(ov[:-1]), exp_nan)
+            assert_equal(ov[:-1].view(uint16)[~exp_nan], exp.view(uint16)[~exp_nan])
+
+            ov = all_f16[:200].copy()
+            ufunc(ov[:-1], out=ov[1:])
+            exp = expected[:199]
+            exp_nan = np.isnan(exp)
+            assert_equal(np.isnan(ov[1:]), exp_nan)
+            assert_equal(ov[1:].view(uint16)[~exp_nan], exp.view(uint16)[~exp_nan])
+
+            # Tail and vector boundary lengths
+            for n in (0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 65):
+                got = ufunc(all_f16[1000:1000 + n])
+                exp = expected[1000:1000 + n]
+                exp_nan = np.isnan(exp)
+                assert_equal(np.isnan(got), exp_nan)
+                assert_equal(got.view(uint16)[~exp_nan], exp.view(uint16)[~exp_nan])
+
+    @pytest.mark.parametrize("ufunc", [np.add, np.subtract, np.multiply, np.divide])
+    def test_half_binary_exact_boundaries(self, ufunc):
+        """Verify binary float16 ufuncs across special values, broadcasts, and tails."""
+        vals = np.array([
+            0x0000, 0x8000, 0x0001, 0x8001, 0x03ff, 0x83ff,
+            0x0400, 0x8400, 0x0401, 0x8401, 0x0402, 0x8402,
+            0x3800, 0xb800, 0x3bff, 0x3c00, 0x3c01, 0xbc00,
+            0x4000, 0xc000, 0x6400, 0x6800, 0x7bfe, 0xfbfe,
+            0x7bff, 0xfbff, 0x7c00, 0xfc00, 0x7e00, 0xfe00,
+            0x7c01, 0x7fff,
+        ], dtype=uint16).view(float16)
+
+        a16 = np.repeat(vals, len(vals))
+        b16 = np.tile(vals, len(vals))
+        with np.errstate(all="ignore"):
+            a32 = a16.astype(float32)
+            b32 = b16.astype(float32)
+            expected = ufunc(a32, b32).astype(float16)
+
+            def check(got, exp):
+                exp_nan = np.isnan(exp)
+                assert_equal(np.isnan(got), exp_nan)
+                assert_equal(got.view(uint16)[~exp_nan], exp.view(uint16)[~exp_nan])
+
+            check(ufunc(a16, b16), expected)
+
+            # In-place
+            buf = a16.copy()
+            ufunc(buf, b16, out=buf)
+            check(buf, expected)
+
+            # Scalar-broadcast both sides
+            for s in vals[:16]:
+                s32 = s.astype(float32)
+                check(ufunc(s, vals), ufunc(s32, vals.astype(float32)).astype(float16))
+                check(ufunc(vals, s), ufunc(vals.astype(float32), s32).astype(float16))
+
+            # Overlapping and tail lengths
+            ov = a16[:130].copy()
+            ufunc(ov[1:], ov[:-1], out=ov[:-1])
+            check(ov[:-1], ufunc(a32[1:130], a32[:129]).astype(float16))
+
+            for n in (0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 65):
+                check(ufunc(a16[:n], b16[:n]), expected[:n])
+
+    @pytest.mark.skipif(platform.machine() == "armv5tel",
+                        reason="See gh-413.")
+    @pytest.mark.skipif(IS_WASM,
+                        reason="fp exceptions don't work in wasm.")
+    @pytest.mark.parametrize("n", [1, 5, 9, 17, 33, 65])
+    def test_half_fpe_vectorized(self, n):
+        """Verify FPE flags across SIMD vector and scalar tail array sizes."""
+        with np.errstate(all="raise"):
+            sx = np.full(n, 1e-4, dtype=float16)
+            bx = np.full(n, 1e4, dtype=float16)
+            ones = np.ones(n, dtype=float16)
+            zeros = np.zeros(n, dtype=float16)
+
+            assert_raises_fpe("underflow", np.multiply, sx, sx)
+            assert_raises_fpe("underflow", np.square, sx)
+            assert_raises_fpe("underflow", np.divide, sx, bx)
+            assert_raises_fpe(
+                "underflow",
+                np.divide,
+                np.full(n, 2.**-14 + 2**-24, dtype=float16),
+                np.full(n, 2, dtype=float16),
+            )
+            assert_raises_fpe("overflow", np.multiply, bx, bx)
+            assert_raises_fpe("overflow", np.square, bx)
+            assert_raises_fpe("overflow", np.divide, bx, sx)
+            assert_raises_fpe(
+                "overflow",
+                np.add,
+                np.full(n, 65504, dtype=float16),
+                np.full(n, 17, dtype=float16),
+            )
+            assert_raises_fpe("divide by zero", np.divide, ones, zeros)
+            assert_raises_fpe("divide by zero", np.reciprocal, zeros)
+            assert_raises_fpe("invalid", np.sqrt, np.full(n, -1.0, dtype=float16))
+            assert_raises_fpe(
+                "invalid",
+                np.divide,
+                np.full(n, np.inf, dtype=float16),
+                np.full(n, np.inf, dtype=float16),
+            )
+
+            # Exact subnormals / boundaries must not raise
+            np.add(
+                np.full(n, 65472, dtype=float16),
+                np.full(n, 32, dtype=float16),
+            )
+            np.divide(
+                np.full(n, 2**-14, dtype=float16),
+                np.full(n, 2**10, dtype=float16),
+            )
+            np.divide(
+                np.full(n, 2**-14 + 2**-23, dtype=float16),
+                np.full(n, 2, dtype=float16),
+            )
+            np.sqrt(ones)
+            np.add(ones, float16(2.0))
+            np.divide(float16(2.0), ones)

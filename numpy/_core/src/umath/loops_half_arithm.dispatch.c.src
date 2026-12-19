@@ -1,0 +1,373 @@
+#define _UMATHMODULE
+#define _MULTIARRAYMODULE
+#define NPY_NO_DEPRECATED_API NPY_API_VERSION
+
+#include "numpy/npy_math.h"
+#include "simd/simd.h"
+#include "loops_utils.h"
+#include "loops.h"
+#include "fast_loop_macros.h"
+
+/*
+ * SIMD-accelerated exact IEEE-754 float16 pointwise ufuncs:
+ *   add, subtract, multiply, divide, sqrt, square, reciprocal
+ *
+ * IEEE-754 correctness:
+ * - On targets with native FP16 vector arithmetic (ARMv8.2-A ASIMDHP on
+ *   AArch64 and x86-64 AVX512-FP16), operations execute directly in binary16
+ *   with hardware rounding and floating-point exception flags.
+ * - On targets with hardware FP16 <-> FP32 vector conversions (x86-64
+ *   AVX-512F+F16C, AVX2+F16C, and AArch64 ASIMD+NEON_FP16), inputs are
+ *   promoted to float32, operated on in float32, and demoted back to float16
+ *   with ties-to-even rounding and exceptions enabled (_MM_FROUND_TO_NEAREST_INT
+ *   on x86, vcvt_f16_f32 on AArch64). Because binary32 has 24 significand bits
+ *   versus binary16's 11 (>= 2*11 + 2), add, sub, mul, div, and sqrt suffer no
+ *   double rounding and produce bit-identical results and FPE flags.
+ * - Tail elements (< HALF_SIMD_LANES), overlapping buffers, and strided
+ *   inputs fall back to the scalar loop, avoiding spurious FPE flags from
+ *   masked/padded lanes.
+ */
+
+#if NPY_SIMD && defined(NPY_HAVE_AVX512_SPR)
+    #define HALF_SIMD_ENABLED 1
+    #define HALF_SIMD_LANES 32
+    typedef __m512h half_vec_t;
+
+    NPY_FINLINE half_vec_t half_vec_load(const npy_half *ptr) {
+        return _mm512_castsi512_ph(_mm512_loadu_si512((const void *)ptr));
+    }
+    NPY_FINLINE void half_vec_store(npy_half *ptr, half_vec_t v) {
+        _mm512_storeu_si512((void *)ptr, _mm512_castph_si512(v));
+    }
+    NPY_FINLINE half_vec_t half_vec_set1(npy_half h) {
+        return _mm512_castsi512_ph(_mm512_set1_epi16((short)h));
+    }
+    NPY_FINLINE half_vec_t half_vec_add(half_vec_t a, half_vec_t b) {
+        return _mm512_add_ph(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sub(half_vec_t a, half_vec_t b) {
+        return _mm512_sub_ph(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_mul(half_vec_t a, half_vec_t b) {
+        return _mm512_mul_ph(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_div(half_vec_t a, half_vec_t b) {
+        return _mm512_div_ph(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sqrt(half_vec_t a) {
+        return _mm512_sqrt_ph(a);
+    }
+    NPY_FINLINE half_vec_t half_vec_square(half_vec_t a) {
+        return _mm512_mul_ph(a, a);
+    }
+    NPY_FINLINE half_vec_t half_vec_reciprocal(half_vec_t a) {
+        return _mm512_div_ph(half_vec_set1(NPY_HALF_ONE), a);
+    }
+
+#elif NPY_SIMD && defined(NPY_HAVE_AVX512F) && defined(NPY_HAVE_F16C)
+    #define HALF_SIMD_ENABLED 1
+    #define HALF_SIMD_LANES 16
+    typedef __m512 half_vec_t;
+
+    NPY_FINLINE half_vec_t half_vec_load(const npy_half *ptr) {
+        return _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i *)ptr));
+    }
+    NPY_FINLINE void half_vec_store(npy_half *ptr, half_vec_t v) {
+        _mm256_storeu_si256(
+            (__m256i *)ptr,
+            _mm512_cvtps_ph(v, _MM_FROUND_TO_NEAREST_INT));
+    }
+    NPY_FINLINE half_vec_t half_vec_set1(npy_half h) {
+        return _mm512_set1_ps(npy_half_to_float(h));
+    }
+    NPY_FINLINE half_vec_t half_vec_add(half_vec_t a, half_vec_t b) {
+        return _mm512_add_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sub(half_vec_t a, half_vec_t b) {
+        return _mm512_sub_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_mul(half_vec_t a, half_vec_t b) {
+        return _mm512_mul_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_div(half_vec_t a, half_vec_t b) {
+        return _mm512_div_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sqrt(half_vec_t a) {
+        return _mm512_sqrt_ps(a);
+    }
+    NPY_FINLINE half_vec_t half_vec_square(half_vec_t a) {
+        return _mm512_mul_ps(a, a);
+    }
+    NPY_FINLINE half_vec_t half_vec_reciprocal(half_vec_t a) {
+        return _mm512_div_ps(_mm512_set1_ps(1.0f), a);
+    }
+
+#elif NPY_SIMD && defined(NPY_HAVE_AVX2) && defined(NPY_HAVE_F16C)
+    #define HALF_SIMD_ENABLED 1
+    #define HALF_SIMD_LANES 8
+    typedef __m256 half_vec_t;
+
+    NPY_FINLINE half_vec_t half_vec_load(const npy_half *ptr) {
+        return _mm256_cvtph_ps(_mm_loadu_si128((const __m128i *)ptr));
+    }
+    NPY_FINLINE void half_vec_store(npy_half *ptr, half_vec_t v) {
+        _mm_storeu_si128(
+            (__m128i *)ptr,
+            _mm256_cvtps_ph(v, _MM_FROUND_TO_NEAREST_INT));
+    }
+    NPY_FINLINE half_vec_t half_vec_set1(npy_half h) {
+        return _mm256_set1_ps(npy_half_to_float(h));
+    }
+    NPY_FINLINE half_vec_t half_vec_add(half_vec_t a, half_vec_t b) {
+        return _mm256_add_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sub(half_vec_t a, half_vec_t b) {
+        return _mm256_sub_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_mul(half_vec_t a, half_vec_t b) {
+        return _mm256_mul_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_div(half_vec_t a, half_vec_t b) {
+        return _mm256_div_ps(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sqrt(half_vec_t a) {
+        return _mm256_sqrt_ps(a);
+    }
+    NPY_FINLINE half_vec_t half_vec_square(half_vec_t a) {
+        return _mm256_mul_ps(a, a);
+    }
+    NPY_FINLINE half_vec_t half_vec_reciprocal(half_vec_t a) {
+        return _mm256_div_ps(_mm256_set1_ps(1.0f), a);
+    }
+
+#elif NPY_SIMD && defined(NPY_HAVE_ASIMDHP) && defined(__aarch64__)
+    #define HALF_SIMD_ENABLED 1
+    #define HALF_SIMD_LANES 8
+    typedef float16x8_t half_vec_t;
+
+    NPY_FINLINE half_vec_t half_vec_load(const npy_half *ptr) {
+        return vreinterpretq_f16_u16(vld1q_u16((const uint16_t *)ptr));
+    }
+    NPY_FINLINE void half_vec_store(npy_half *ptr, half_vec_t v) {
+        vst1q_u16((uint16_t *)ptr, vreinterpretq_u16_f16(v));
+    }
+    NPY_FINLINE half_vec_t half_vec_set1(npy_half h) {
+        return vreinterpretq_f16_u16(vdupq_n_u16((uint16_t)h));
+    }
+    NPY_FINLINE half_vec_t half_vec_add(half_vec_t a, half_vec_t b) {
+        return vaddq_f16(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sub(half_vec_t a, half_vec_t b) {
+        return vsubq_f16(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_mul(half_vec_t a, half_vec_t b) {
+        return vmulq_f16(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_div(half_vec_t a, half_vec_t b) {
+        return vdivq_f16(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sqrt(half_vec_t a) {
+        return vsqrtq_f16(a);
+    }
+    NPY_FINLINE half_vec_t half_vec_square(half_vec_t a) {
+        return vmulq_f16(a, a);
+    }
+    NPY_FINLINE half_vec_t half_vec_reciprocal(half_vec_t a) {
+        return vdivq_f16(half_vec_set1(NPY_HALF_ONE), a);
+    }
+
+#elif NPY_SIMD && defined(NPY_HAVE_ASIMD) && defined(NPY_HAVE_NEON_FP16) && defined(__aarch64__)
+    #define HALF_SIMD_ENABLED 1
+    #define HALF_SIMD_LANES 4
+    typedef float32x4_t half_vec_t;
+
+    NPY_FINLINE half_vec_t half_vec_load(const npy_half *ptr) {
+        return vcvt_f32_f16(vreinterpret_f16_u16(vld1_u16((const uint16_t *)ptr)));
+    }
+    NPY_FINLINE void half_vec_store(npy_half *ptr, half_vec_t v) {
+        vst1_u16((uint16_t *)ptr, vreinterpret_u16_f16(vcvt_f16_f32(v)));
+    }
+    NPY_FINLINE half_vec_t half_vec_set1(npy_half h) {
+        return vdupq_n_f32(npy_half_to_float(h));
+    }
+    NPY_FINLINE half_vec_t half_vec_add(half_vec_t a, half_vec_t b) {
+        return vaddq_f32(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sub(half_vec_t a, half_vec_t b) {
+        return vsubq_f32(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_mul(half_vec_t a, half_vec_t b) {
+        return vmulq_f32(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_div(half_vec_t a, half_vec_t b) {
+        return vdivq_f32(a, b);
+    }
+    NPY_FINLINE half_vec_t half_vec_sqrt(half_vec_t a) {
+        return vsqrtq_f32(a);
+    }
+    NPY_FINLINE half_vec_t half_vec_square(half_vec_t a) {
+        return vmulq_f32(a, a);
+    }
+    NPY_FINLINE half_vec_t half_vec_reciprocal(half_vec_t a) {
+        return vdivq_f32(vdupq_n_f32(1.0f), a);
+    }
+
+#else
+    #define HALF_SIMD_ENABLED 0
+#endif
+
+/**begin repeat
+ * Arithmetic
+ * # kind = add, subtract, multiply, divide#
+ * # intrin = add, sub, mul, div#
+ * # OP = +, -, *, /#
+ * # PW = 1, 0, 0, 0#
+ */
+NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(HALF_@kind@)
+(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
+{
+    if (IS_BINARY_REDUCE) {
+        char *iop1 = args[0];
+        float io1 = npy_half_to_float(*(npy_half *)iop1);
+#if @PW@
+        npy_intp n = dimensions[0];
+
+        io1 @OP@= HALF_pairwise_sum(args[1], n, steps[1]);
+#else
+        BINARY_REDUCE_LOOP_INNER {
+            io1 @OP@= npy_half_to_float(*(npy_half *)ip2);
+        }
+#endif
+        *((npy_half *)iop1) = npy_float_to_half(io1);
+        return;
+    }
+
+    npy_intp len = dimensions[0];
+    char *src0 = args[0], *src1 = args[1], *dst = args[2];
+    const npy_intp ssrc0 = steps[0], ssrc1 = steps[1], sdst = steps[2];
+
+#if HALF_SIMD_ENABLED
+    if (len >= HALF_SIMD_LANES &&
+        !is_mem_overlap(src0, ssrc0, dst, sdst, len) &&
+        !is_mem_overlap(src1, ssrc1, dst, sdst, len))
+    {
+        const npy_intp vstep = HALF_SIMD_LANES;
+        const npy_intp wstep = HALF_SIMD_LANES * 2;
+        const npy_intp vbytes = vstep * (npy_intp)sizeof(npy_half);
+        const npy_intp wbytes = wstep * (npy_intp)sizeof(npy_half);
+
+        if (ssrc0 == (npy_intp)sizeof(npy_half) &&
+            ssrc1 == (npy_intp)sizeof(npy_half) &&
+            sdst == (npy_intp)sizeof(npy_half))
+        {
+            for (; len >= wstep; len -= wstep, src0 += wbytes, src1 += wbytes, dst += wbytes) {
+                half_vec_t a0 = half_vec_load((const npy_half *)src0);
+                half_vec_t a1 = half_vec_load((const npy_half *)(src0 + vbytes));
+                half_vec_t b0 = half_vec_load((const npy_half *)src1);
+                half_vec_t b1 = half_vec_load((const npy_half *)(src1 + vbytes));
+                half_vec_t r0 = half_vec_@intrin@(a0, b0);
+                half_vec_t r1 = half_vec_@intrin@(a1, b1);
+                half_vec_store((npy_half *)dst, r0);
+                half_vec_store((npy_half *)(dst + vbytes), r1);
+            }
+            for (; len >= vstep; len -= vstep, src0 += vbytes, src1 += vbytes, dst += vbytes) {
+                half_vec_t a = half_vec_load((const npy_half *)src0);
+                half_vec_t b = half_vec_load((const npy_half *)src1);
+                half_vec_store((npy_half *)dst, half_vec_@intrin@(a, b));
+            }
+            npyv_cleanup();
+        }
+        else if (ssrc0 == 0 &&
+                 ssrc1 == (npy_intp)sizeof(npy_half) &&
+                 sdst == (npy_intp)sizeof(npy_half))
+        {
+            half_vec_t a = half_vec_set1(*(const npy_half *)src0);
+            for (; len >= wstep; len -= wstep, src1 += wbytes, dst += wbytes) {
+                half_vec_t b0 = half_vec_load((const npy_half *)src1);
+                half_vec_t b1 = half_vec_load((const npy_half *)(src1 + vbytes));
+                half_vec_t r0 = half_vec_@intrin@(a, b0);
+                half_vec_t r1 = half_vec_@intrin@(a, b1);
+                half_vec_store((npy_half *)dst, r0);
+                half_vec_store((npy_half *)(dst + vbytes), r1);
+            }
+            for (; len >= vstep; len -= vstep, src1 += vbytes, dst += vbytes) {
+                half_vec_t b = half_vec_load((const npy_half *)src1);
+                half_vec_store((npy_half *)dst, half_vec_@intrin@(a, b));
+            }
+            npyv_cleanup();
+        }
+        else if (ssrc1 == 0 &&
+                 ssrc0 == (npy_intp)sizeof(npy_half) &&
+                 sdst == (npy_intp)sizeof(npy_half))
+        {
+            half_vec_t b = half_vec_set1(*(const npy_half *)src1);
+            for (; len >= wstep; len -= wstep, src0 += wbytes, dst += wbytes) {
+                half_vec_t a0 = half_vec_load((const npy_half *)src0);
+                half_vec_t a1 = half_vec_load((const npy_half *)(src0 + vbytes));
+                half_vec_t r0 = half_vec_@intrin@(a0, b);
+                half_vec_t r1 = half_vec_@intrin@(a1, b);
+                half_vec_store((npy_half *)dst, r0);
+                half_vec_store((npy_half *)(dst + vbytes), r1);
+            }
+            for (; len >= vstep; len -= vstep, src0 += vbytes, dst += vbytes) {
+                half_vec_t a = half_vec_load((const npy_half *)src0);
+                half_vec_store((npy_half *)dst, half_vec_@intrin@(a, b));
+            }
+            npyv_cleanup();
+        }
+    }
+#endif
+
+    for (; len > 0; --len, src0 += ssrc0, src1 += ssrc1, dst += sdst) {
+        const float in1 = npy_half_to_float(*(const npy_half *)src0);
+        const float in2 = npy_half_to_float(*(const npy_half *)src1);
+        *((npy_half *)dst) = npy_float_to_half(in1 @OP@ in2);
+    }
+}
+/**end repeat**/
+
+/**begin repeat
+ * Unary exact arithmetic / sqrt
+ * # kind = sqrt, square, reciprocal#
+ * # scalar_expr = npy_sqrtf(in1), (in1 * in1), (1.0f / in1)#
+ */
+NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(HALF_@kind@)
+(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(data))
+{
+    npy_intp len = dimensions[0];
+    char *src = args[0], *dst = args[1];
+    const npy_intp ssrc = steps[0], sdst = steps[1];
+
+#if HALF_SIMD_ENABLED
+    if (len >= HALF_SIMD_LANES &&
+        ssrc == (npy_intp)sizeof(npy_half) &&
+        sdst == (npy_intp)sizeof(npy_half) &&
+        !is_mem_overlap(src, ssrc, dst, sdst, len))
+    {
+        const npy_intp vstep = HALF_SIMD_LANES;
+        const npy_intp wstep = HALF_SIMD_LANES * 2;
+        const npy_intp vbytes = vstep * (npy_intp)sizeof(npy_half);
+        const npy_intp wbytes = wstep * (npy_intp)sizeof(npy_half);
+
+        for (; len >= wstep; len -= wstep, src += wbytes, dst += wbytes) {
+            half_vec_t a0 = half_vec_load((const npy_half *)src);
+            half_vec_t a1 = half_vec_load((const npy_half *)(src + vbytes));
+            half_vec_t r0 = half_vec_@kind@(a0);
+            half_vec_t r1 = half_vec_@kind@(a1);
+            half_vec_store((npy_half *)dst, r0);
+            half_vec_store((npy_half *)(dst + vbytes), r1);
+        }
+        for (; len >= vstep; len -= vstep, src += vbytes, dst += vbytes) {
+            half_vec_t a = half_vec_load((const npy_half *)src);
+            half_vec_store((npy_half *)dst, half_vec_@kind@(a));
+        }
+        npyv_cleanup();
+    }
+#endif
+
+    for (; len > 0; --len, src += ssrc, dst += sdst) {
+        const float in1 = npy_half_to_float(*(const npy_half *)src);
+        *((npy_half *)dst) = npy_float_to_half(@scalar_expr@);
+    }
+}
+/**end repeat**/

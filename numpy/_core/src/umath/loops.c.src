@@ -1607,37 +1607,10 @@ LONGDOUBLE_ldexp(char **args, npy_intp const *dimensions, npy_intp const *steps,
 
 
 /**begin repeat
- * Arithmetic
+ * Arithmetic (indexed; non-indexed loops are in loops_half_arithm.dispatch.c.src)
  * # kind = add, subtract, multiply, divide#
  * # OP = +, -, *, /#
- * # PW = 1, 0, 0, 0#
  */
-NPY_NO_EXPORT void
-HALF_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
-{
-    if (IS_BINARY_REDUCE) {
-        char *iop1 = args[0];
-        float io1 = npy_half_to_float(*(npy_half *)iop1);
-#if @PW@
-        npy_intp n = dimensions[0];
-
-        io1 @OP@= HALF_pairwise_sum(args[1], n, steps[1]);
-#else
-        BINARY_REDUCE_LOOP_INNER {
-            io1 @OP@= npy_half_to_float(*(npy_half *)ip2);
-        }
-#endif
-        *((npy_half *)iop1) = npy_float_to_half(io1);
-    }
-    else {
-        BINARY_LOOP {
-            const float in1 = npy_half_to_float(*(npy_half *)ip1);
-            const float in2 = npy_half_to_float(*(npy_half *)ip2);
-            *((npy_half *)op1) = npy_float_to_half(in1 @OP@ in2);
-        }
-    }
-}
-
 NPY_NO_EXPORT int
 HALF_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
          char *const *args, npy_intp const *dimensions, npy_intp const *steps,
@@ -1936,23 +1909,7 @@ HALF_divmod(char **args, npy_intp const *dimensions, npy_intp const *steps, void
     }
 }
 
-NPY_NO_EXPORT void
-HALF_square(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(data))
-{
-    UNARY_LOOP {
-        const float in1 = npy_half_to_float(*(npy_half *)ip1);
-        *((npy_half *)op1) = npy_float_to_half(in1*in1);
-    }
-}
-
-NPY_NO_EXPORT void
-HALF_reciprocal(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(data))
-{
-    UNARY_LOOP {
-        const float in1 = npy_half_to_float(*(npy_half *)ip1);
-        *((npy_half *)op1) = npy_float_to_half(1/in1);
-    }
-}
+/* HALF_square and HALF_reciprocal are in loops_half_arithm.dispatch.c.src */
 
 NPY_NO_EXPORT void
 HALF__ones_like(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(data))

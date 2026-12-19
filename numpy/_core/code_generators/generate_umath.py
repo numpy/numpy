@@ -359,6 +359,7 @@ defdict = {
           TD('?', cfunc_alias='logical_or', dispatch=[('loops_logical', '?')]),
           TD(no_bool_times_obj, dispatch=[
               ('loops_arithm_fp', 'fdFD'),
+              ('loops_half_arithm', 'e'),
               ('loops_autovec', ints),
           ]),
           [TypeDescription('M', FullTypeDescr, 'Mm', 'M'),
@@ -374,6 +375,7 @@ defdict = {
           'PyUFunc_SubtractionTypeResolver',
           TD(no_bool_times_obj, dispatch=[
               ('loops_arithm_fp', 'fdFD'),
+              ('loops_half_arithm', 'e'),
               ('loops_autovec', ints),
           ]),
           [TypeDescription('M', FullTypeDescr, 'Mm', 'M'),
@@ -391,6 +393,7 @@ defdict = {
                   dispatch=[('loops_logical', '?')]),
           TD(no_bool_times_obj, dispatch=[
               ('loops_arithm_fp', 'fdFD'),
+              ('loops_half_arithm', 'e'),
               ('loops_autovec', ints),
           ]),
           [TypeDescription('m', FullTypeDescr, 'mq', 'm'),
@@ -422,7 +425,10 @@ defdict = {
     Ufunc(2, 1, None,  # One is only a unit to the right, not the left
           docstrings.get('numpy._core.umath.divide'),
           'PyUFunc_TrueDivisionTypeResolver',
-          TD(flts + cmplx, cfunc_alias='divide', dispatch=[('loops_arithm_fp', 'fd')]),
+          TD(flts + cmplx, cfunc_alias='divide', dispatch=[
+              ('loops_arithm_fp', 'fd'),
+              ('loops_half_arithm', 'e'),
+          ]),
           [TypeDescription('m', FullTypeDescr, 'mq', 'm', cfunc_alias='divide',
                            dispatch='loops_arithmetic_timedelta'),
            TypeDescription('m', FullTypeDescr, 'md', 'm', cfunc_alias='divide'),
@@ -457,6 +463,7 @@ defdict = {
           TD(ints + inexact, dispatch=[
               ('loops_unary_fp', 'fd'),
               ('loops_arithm_fp', 'FD'),
+              ('loops_half_arithm', 'e'),
               ('loops_autovec', ints),
           ]),
           TD(O, f='Py_square'),
@@ -467,6 +474,7 @@ defdict = {
           None,
           TD(ints + inexact, dispatch=[
               ('loops_unary_fp', 'fd'),
+              ('loops_half_arithm', 'e'),
               ('loops_autovec', ints),
           ]),
           TD(O, f='Py_reciprocal'),
@@ -980,7 +988,7 @@ defdict = {
     Ufunc(1, 1, None,
           docstrings.get('numpy._core.umath.sqrt'),
           None,
-          TD('e', f='sqrt', astype={'e': 'f'}),
+          TD('e', dispatch=[('loops_half_arithm', 'e')]),
           TD(inexactvec, dispatch=[('loops_unary_fp', 'fd')]),
           TD('fdg' + cmplx, f='sqrt'),
           TD(P, f='sqrt'),
