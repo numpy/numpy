@@ -4917,9 +4917,8 @@ try_unary_trivial_call(
     assert(ufunc->nin == 1 && ufunc->nout == 1 && !ufunc->core_enabled);
     ufunc_scalar_storage cin, cout;
     char *in = (char *)&cin;
-    int ret = -2;
     PyArrayObject *arr = NULL;
-    PyArray_Descr *dt;  /* Borrowed for arrays, owned for scalars. */
+    PyArray_Descr *dt;  /* Borrowed: the array's or a builtin singleton. */
 
     if (PyArray_CheckExact(obj)) {
         arr = (PyArrayObject *)obj;
@@ -4935,11 +4934,11 @@ try_unary_trivial_call(
     }
     else if (obj == Py_False || obj == Py_True) {
         *(npy_bool *)in = (obj == Py_True);
-        dt = PyArray_DescrFromType(NPY_BOOL);
+        dt = PyArray_BoolDType.singleton;
     }
     else if (PyFloat_CheckExact(obj)) {
         *(double *)in = PyFloat_AS_DOUBLE(obj);
-        dt = PyArray_DescrFromType(NPY_FLOAT64);
+        dt = PyArray_DoubleDType.singleton;
     }
     else if (PyLong_CheckExact(obj)) {
         int overflow;
@@ -4951,7 +4950,7 @@ try_unary_trivial_call(
             return -1;  // should never happen; pass on it if does.
         }
         *(npy_intp *)in = val;
-        dt = PyArray_DescrFromType(NPY_INTP);
+        dt = PyArray_IntpDType.singleton;
     }
     else if (PyComplex_CheckExact(obj)) {
         Py_complex oop = PyComplex_AsCComplex(obj);
@@ -4959,12 +4958,18 @@ try_unary_trivial_call(
             return -1;  // should never happen; pass on it if does.
         }
         cin.cdouble_ = npy_cpack(oop.real, oop.imag);
-        dt = PyArray_DescrFromType(NPY_COMPLEX128);
+        dt = PyArray_CDoubleDType.singleton;
     }
     else if (is_anyscalar_exact(obj)) {
         dt = PyArray_DescrFromScalar(obj);
-        if (!PyDataType_ISNUMBER(dt)) {
-            goto bail;
+        if (dt == NULL) {
+            return -1;
+        }
+        int is_number = PyDataType_ISNUMBER(dt);
+        /* Numeric descriptors are builtin singletons, which are never freed. */
+        Py_DECREF(dt);
+        if (!is_number) {
+            return -2;
         }
         in = scalar_value(obj, dt);
     }
@@ -4978,7 +4983,7 @@ try_unary_trivial_call(
     PyArrayMethodObject *method;
     PyArray_Descr *out_descr;
     if (get_unary_trivial_loop(ufunc, NPY_DTYPE(dt), &method, &out_descr) < 0) {
-        goto bail;
+        return -2;
     }
 
     PyArrayMethod_Context context;
@@ -4990,7 +4995,7 @@ try_unary_trivial_call(
     if (arr != NULL && PyArray_NDIM(arr) != 0) {
         /* The existing trivial loop handles layout, allocation and empties. */
         PyArrayObject *op[2] = {arr, NULL};
-        ret = try_trivial_single_output_loop(&context, op, NPY_KEEPORDER, NULL);
+        int ret = try_trivial_single_output_loop(&context, op, NPY_KEEPORDER, NULL);
         if (ret == 0) {
             *result = (PyObject *)op[1];
         }
@@ -5003,16 +5008,12 @@ try_unary_trivial_call(
     /* Scalars and 0-d arrays return a scalar without a temporary array. */
     char *data[2] = {in, (char *)&cout};
     npy_intp strides[2] = {0, 0};  // Use scalar math, not SIMD for half.
-    ret = execute_trivial_loop(&context, NULL, data, strides, 1, NULL);
+    int ret = execute_trivial_loop(&context, NULL, data, strides, 1, NULL);
     if (ret == 0) {
         *result = PyArray_Scalar(&cout, out_descr, NULL);
         if (*result == NULL) {
             ret = -1;
         }
-    }
-  bail:
-    if (arr == NULL) {
-        Py_DECREF(dt);
     }
     return ret;
 }
