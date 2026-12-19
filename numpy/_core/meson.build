@@ -1400,12 +1400,16 @@ endif
 
 unique_hash_so = static_library(
   'unique_hash',
-  ['src/multiarray/unique.cpp'],
+  [
+    'src/multiarray/unique.cpp',
+    'src/multiarray/unique_axis_hash.cpp',
+  ],
   c_args: c_args_common,
   cpp_args: unique_hash_cpp_args,
   include_directories: [
     'include',
     'src/common',
+    'src/multiarray',
     'src/npymath',
   ],
   dependencies: [
