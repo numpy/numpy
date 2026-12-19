@@ -1,0 +1,3 @@
+* Calling N-D FFTs with no axes to transform is deprecated.
+  `numpy.fft.irfftn` and `numpy.fft.irfft2` now raise
+  ``ValueError`` instead of ``IndexError`` in this case.

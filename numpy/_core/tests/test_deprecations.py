@@ -726,3 +726,14 @@ class TestRequireStringOfRequirements(_DeprecationTestCase):
     @pytest.mark.parametrize("requirements", ["C", "F_CONTIGUOUS", ["C", "A", "W"]])
     def test_not_deprecated(self, requirements):
         self.assert_not_deprecated(np.require, args=(np.ones(3), None, requirements))
+
+
+class TestFFTEmptyAxes(_DeprecationTestCase):
+    # Deprecated in NumPy 2.6, 2026-12
+    message = "N-D transforms with no axes to transform are deprecated"
+
+    @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn, np.fft.rfftn,
+                                     np.fft.fft2, np.fft.ifft2, np.fft.rfft2])
+    def test_deprecated(self, fft):
+        a = np.ones((2, 3))
+        self.assert_deprecated(fft, args=(a,), kwargs={"axes": ()})
