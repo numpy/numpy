@@ -22,6 +22,7 @@ from numpy.testing import (
     IS_64BIT,
     IS_PYPY,
     IS_WASM,
+    NOGIL_BUILD,
     assert_,
     assert_allclose,
     assert_array_equal,
@@ -1859,6 +1860,16 @@ class TestDTypeClasses:
             assert type(dtype)._parametric
             with assert_raises(TypeError):
                 type(dtype)()
+
+    @pytest.mark.skipif(
+        not NOGIL_BUILD or not hasattr(sys, "_is_immortal"),
+        reason="requires free-threaded CPython with sys._is_immortal",
+    )
+    def test_builtin_dtypes_immortal(self):
+        # gh-33739: array creation from lists touches the DType refcount
+        # for each element, causing contention between threads.
+        for code in np.typecodes["All"]:
+            assert sys._is_immortal(type(np.dtype(code)))
 
     def test_dtype_superclass(self):
         assert type(np.dtype) is not type
