@@ -12,6 +12,7 @@ import numpy as np
 import numpy.polynomial.polynomial as poly
 from numpy.testing import (
     assert_,
+    assert_allclose,
     assert_almost_equal,
     assert_array_equal,
     assert_equal,
@@ -587,6 +588,12 @@ class TestMisc:
             # Adapting the expected precision according to the root value,
             # to take into account numerical calculation error.
             assert_almost_equal(res, tgt, 14 - int(np.log10(i)))
+
+    @pytest.mark.parametrize("sign", [-1, 1])
+    def test_quadratic_roots_with_unequal_magnitudes(self, sign):
+        p = poly.Polynomial([-1, -sign * 4e7, 1])
+        expected = np.sort([-sign * 2.5e-8, sign * 4e7])
+        assert_allclose(p.roots(), expected, rtol=1e-12, atol=0)
 
     def test_polyfit(self):
         def f(x):

@@ -1600,11 +1600,20 @@ def polyroots(c):
 
     m = polycompanion(c)
     r = np.linalg.eigvals(m)
-    r.sort()
 
     # backwards compat: return real values if possible
     from numpy.linalg._linalg import _to_real_if_imag_zero
     r = _to_real_if_imag_zero(r, m)
+
+    if len(c) == 3 and r.dtype.kind == "f" and m[0, 1] != 0:
+        large = int(abs(r[1]) > abs(r[0]))
+        small = 1 - large
+        large_root = r[large].item()
+        if np.isfinite(large_root) and abs(r[small]) < 0.5 * abs(large_root):
+            # Vieta's product avoids cancellation in the smaller eigenvalue.
+            r[small] = -m[0, 1].item() / large_root
+
+    r.sort()
     return r
 
 
