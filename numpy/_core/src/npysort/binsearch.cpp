@@ -177,46 +177,39 @@ argbinsearch(const char *arr, const char *key, const char *sort, char *ret,
         return 0;
     }
 
-    npy_intp interval_length = arr_len;
-    npy_intp half = interval_length >> 1;
-    interval_length -= half; // length -> ceil(length / 2)
+    const npy_intp BATCH_SIZE = 256;
 
-    npy_intp base = 0;
-    npy_intp mid_idx = *(npy_intp *)(sort + (base + half) * sort_str);
-    if (mid_idx < 0 || mid_idx >= arr_len) {
+    const npy_intp first_half = arr_len - (arr_len >> 1);
+    const npy_intp first_mid_idx = *(const npy_intp *)(sort + (first_half - 1) * sort_str);
+    if (first_mid_idx < 0 || first_mid_idx >= arr_len) {
         return -1;
     }
-    const T mid_val = *(const T *)(arr + mid_idx * arr_str);
+    const T first_mid_val = *(const T *)(arr + first_mid_idx * arr_str);
 
-    for (npy_intp i = 0; i < key_len; ++i) {
-        const T key_val = *(const T *)(key + i * key_str);
-        *(npy_intp *)(ret + i * ret_str) = cmp(mid_val, key_val) * half;
-    }
+    for (npy_intp batch = 0; batch < key_len;) {
+        const npy_intp next_batch = batch + std::min(BATCH_SIZE, key_len - batch);
 
-    while (interval_length > 1) {
-        npy_intp half = interval_length >> 1;
-        interval_length -= half; // length -> ceil(length / 2)
-
-        for (npy_intp i = 0; i < key_len; ++i) {
-            npy_intp &base = *(npy_intp *)(ret + i * ret_str);
-            npy_intp mid_idx = *(npy_intp *)(sort + (base + half) * sort_str);
-            if (mid_idx < 0 || mid_idx >= arr_len) {
-                return -1;
-            }
-            const T mid_val = *(const T *)(arr + mid_idx * arr_str);
+        for (npy_intp i = batch; i < next_batch; ++i) {
             const T key_val = *(const T *)(key + i * key_str);
-            base += cmp(mid_val, key_val) * half;
+            *(npy_intp *)(ret + i * ret_str) = cmp(first_mid_val, key_val) * first_half;
         }
-    }
 
-    for (npy_intp i = 0; i < key_len; ++i) {
-        npy_intp &base = *(npy_intp *)(ret + i * ret_str);
-        npy_intp mid_idx = *(npy_intp *)(sort + base * sort_str);
-        if (mid_idx < 0 || mid_idx >= arr_len) {
-            return -1;
+        for (npy_intp len = arr_len >> 1; len > 0; len >>= 1) {
+            const npy_intp half = len - (len >> 1);  // ceil(len / 2)
+            const char *mid_offset = sort + (half - 1) * sort_str;
+            for (npy_intp i = batch; i < next_batch; ++i) {
+                npy_intp &base = *(npy_intp *)(ret + i * ret_str);
+                const npy_intp mid_idx = *(const npy_intp *)(base * sort_str + mid_offset);
+                if (mid_idx < 0 || mid_idx >= arr_len) {
+                    return -1;
+                }
+                const T mid_val = *(const T *)(arr + mid_idx * arr_str);
+                const T key_val = *(const T *)(key + i * key_str);
+                base += cmp(mid_val, key_val) * half;
+            }
         }
-        const T key_val = *(const T *)(key + i * key_str);
-        base += cmp(*(const T *)(arr + mid_idx * arr_str), key_val);
+
+        batch = next_batch;
     }
     return 0;
 }
