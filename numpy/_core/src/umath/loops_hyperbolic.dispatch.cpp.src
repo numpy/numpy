@@ -73,14 +73,14 @@ namespace hn = hwy::HWY_NAMESPACE;
  *
  */
 
-const hn::ScalableTag&lt;float&gt; f32;
+const hn::ScalableTag<float> f32;
 const hn::ScalableTag<int32_t> s32;
 const hn::ScalableTag<uint32_t> u32;
 using vec_f32 = hn::Vec<decltype(f32)>;
 using vec_s32 = hn::Vec<decltype(s32)>;
 using vec_u32 = hn::Vec<decltype(u32)>;
 
-const hn::ScalableTag&lt;double&gt; f64;
+const hn::ScalableTag<double> f64;
 const hn::ScalableTag<int64_t> s64;
 const hn::ScalableTag<uint64_t> u64;
 using vec_f64 = hn::Vec<decltype(f64)>;
@@ -90,7 +90,7 @@ using vec_u64 = hn::Vec<decltype(u64)>;
 template <typename vtype, typename type_t>
 HWY_ATTR NPY_FINLINE vtype
 load_vector(type_t* src, npy_intp ssrc, npy_intp len){
-    auto D = hn::DFromV&lt;vtype&gt;();
+    auto D = hn::DFromV<vtype>();
     using DI = hn::RebindToSigned<decltype(D)>;
     DI di;
     
@@ -117,7 +117,7 @@ load_vector(type_t* src, npy_intp ssrc, npy_intp len){
 template <typename vtype, typename type_t>
 HWY_ATTR NPY_FINLINE void
 store_vector(vtype vec, type_t* dst, npy_intp sdst, npy_intp len){
-    auto D = hn::DFromV&lt;vtype&gt;();
+    auto D = hn::DFromV<vtype>();
     using DI = hn::RebindToSigned<decltype(D)>;
     DI di;
     
