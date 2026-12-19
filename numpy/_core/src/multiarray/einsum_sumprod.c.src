@@ -20,6 +20,7 @@
 #include "simd/simd.h"
 #include "common.h"
 #include "npy_pycompat.h"
+#include "bfloat16/bfloat16_math.h"
 
 // ARM/Neon don't have instructions for aligned memory access
 #ifdef NPY_HAVE_NEON
@@ -1255,11 +1256,62 @@ static sum_of_products_fn _unspecialized_table[NPY_NTYPES_LEGACY][4] = {
 /**end repeat**/
 }; /* End of _unnspecialized_table */
 
+static void
+bfloat16_sum_of_products_outstride0(int nop, char **dataptr,
+                                    npy_intp const *strides, npy_intp count)
+{
+    char *data_out = dataptr[nop];
+    npy_bfloat16 cur;
+    memcpy(&cur, data_out, sizeof(cur));
+    float accum = npy_bfloat16_to_float(cur);
+    for (npy_intp i = 0; i < count; ++i) {
+        npy_bfloat16 v0;
+        memcpy(&v0, dataptr[0] + i * strides[0], sizeof(v0));
+        float temp = npy_bfloat16_to_float(v0);
+        for (int iop = 1; iop < nop; ++iop) {
+            npy_bfloat16 vi;
+            memcpy(&vi, dataptr[iop] + i * strides[iop], sizeof(vi));
+            temp *= npy_bfloat16_to_float(vi);
+        }
+        accum += temp;
+    }
+    npy_bfloat16 res = npy_float_to_bfloat16_checked(accum);
+    memcpy(data_out, &res, sizeof(res));
+}
+
+static void
+bfloat16_sum_of_products_general(int nop, char **dataptr,
+                                 npy_intp const *strides, npy_intp count)
+{
+    for (npy_intp i = 0; i < count; ++i) {
+        npy_bfloat16 v0;
+        memcpy(&v0, dataptr[0] + i * strides[0], sizeof(v0));
+        float temp = npy_bfloat16_to_float(v0);
+        for (int iop = 1; iop < nop; ++iop) {
+            npy_bfloat16 vi;
+            memcpy(&vi, dataptr[iop] + i * strides[iop], sizeof(vi));
+            temp *= npy_bfloat16_to_float(vi);
+        }
+        char *outp = dataptr[nop] + i * strides[nop];
+        npy_bfloat16 cur;
+        memcpy(&cur, outp, sizeof(cur));
+        npy_bfloat16 res = npy_float_to_bfloat16_checked(npy_bfloat16_to_float(cur) + temp);
+        memcpy(outp, &res, sizeof(res));
+    }
+}
+
 NPY_VISIBILITY_HIDDEN sum_of_products_fn
 get_sum_of_products_function(int nop, int type_num,
                              npy_intp itemsize, npy_intp const *fixed_strides)
 {
     int iop;
+
+    if (type_num == NPY_BFLOAT16) {
+        if (fixed_strides[nop] == 0) {
+            return bfloat16_sum_of_products_outstride0;
+        }
+        return bfloat16_sum_of_products_general;
+    }
 
     /* New-style DTypes have type_num -1 and no entry in the tables below */
     if (type_num < 0 || type_num >= NPY_NTYPES_LEGACY) {

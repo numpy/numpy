@@ -4,6 +4,7 @@ from typing import Final, Generic, Self, TypeVar, overload
 
 import numpy as np
 from numpy._typing import (
+    _BFloat16Codes,
     _CLongDoubleCodes,
     _Complex64Codes,
     _Complex128Codes,
@@ -95,6 +96,8 @@ class finfo(Generic[_FloatingT_co]):
     #
     @overload
     def __new__(cls, dtype: _FloatingT_co | _DTypeLike[_FloatingT_co]) -> Self: ...
+    @overload
+    def __new__(cls, dtype: _BFloat16Codes) -> finfo[np.bfloat16]: ...
     @overload
     def __new__(cls, dtype: _Float16Codes) -> finfo[np.float16]: ...
     @overload
