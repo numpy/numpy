@@ -1190,6 +1190,13 @@ typedef void (NpyIter_GetMultiIndexFunc)(NpyIter *iter,
 #define NPY_ITER_ARRAYMASK                  0x20000000
 /* Assume iterator order data access for COPY_IF_OVERLAP */
 #define NPY_ITER_OVERLAP_ASSUME_ELEMENTWISE 0x40000000
+#if defined(NPY_INTERNAL_BUILD) && NPY_INTERNAL_BUILD
+/*
+ * The caller initializes the operand. A copy is not filled from it, and a
+ * buffered iterator only copies if the cast back to the operand is not safe.
+ */
+#define NPY_ITER_ACCUMULATOR                0x80000000
+#endif
 
 #define NPY_ITER_GLOBAL_FLAGS               0x0000ffff
 #define NPY_ITER_PER_OP_FLAGS               0xffff0000

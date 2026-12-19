@@ -233,6 +233,8 @@ PyUFunc_ReduceWrapper(PyArrayMethod_Context *context,
 
     for (int i = 0; i < nout; i++) {
         op_flags[i] = NPY_ITER_READWRITE |
+                      NPY_ITER_UPDATEIFCOPY |
+                      NPY_ITER_ACCUMULATOR |
                       NPY_ITER_ALIGNED |
                       NPY_ITER_ALLOCATE |
                       NPY_ITER_NO_SUBTYPE;
