@@ -9,28 +9,19 @@
 namespace hn = hwy::HWY_NAMESPACE;
 
 /*
- * Vectorized approximate sine/cosine algorithms: The following code is a
- * vectorized version of the algorithm presented here:
- * https://stackoverflow.com/questions/30463616/payne-hanek-algorithm-implementation-in-c/30465751#30465751
- * (1) Load data in registers and generate mask for elements that are within
- * range [-71476.0625f, 71476.0625f] for cosine and [-117435.992f, 117435.992f]
- * for sine.
- * (2) For elements within range, perform range reduction using
- * Cody-Waite's method: x* = x - y*PI/2, where y = rint(x*2/PI). x* \in [-PI/4,
- * PI/4].
- * (3) Map cos(x) to (+/-)sine or (+/-)cosine of x* based on the
- * quadrant k = int(y).
- * (4) For elements outside that range, Cody-Waite
- * reduction performs poorly leading to catastrophic cancellation. We compute
- * cosine by calling glibc in a scalar fashion.
- * (5) Vectorized implementation
- * has a max ULP of 1.49 and performs at least 5-7x(x86) - 2.5-3x(Power) -
- * 1-2x(Arm) faster than scalar implementations when magnitude of all elements
- * in the array < 71476.0625f (117435.992f for sine).  Worst case performance
- * is when all the elements are large leading to about 1-2% reduction in
- * performance.
- * TODO: use vectorized version of Payne-Hanek style reduction for large
- * elements or when there's no native FUSED support instead of fallback to libc
+ * Vectorized sine/cosine for binary32 (float32):
+ * (1) Range-reduce modulo pi using Cody-Waite (3-part FP32 constant) for
+ *     |x| <= 2^17 (131072.0f), mapping both sin and cos to a single odd
+ *     degree-9 Horner polynomial on [-pi/2, pi/2] instead of evaluating both
+ *     sine and cosine polynomials and blending by quadrant.
+ * (2) Sign parity comes from the LSB of the rounded quotient index (and the
+ *     input sign bit for sin, preserving -0.0f).
+ * (3) Per-lane deterministic fallback for |x| > 2^17:
+ *       - 2^17 < |x| <= 2^27: vectorized FP64 modulo-pi path (when available)
+ *       - |x| > 2^27 (incl. +-inf): scalar npy_sinf / npy_cosf
+ *     Each lane selects the same path regardless of adjacent lanes or SIMD
+ *     width. NaN inputs are zeroed before arithmetic to avoid spurious FP
+ *     invalid exceptions and restored to NPY_NANF.
  */
 
 #if NPY_SIMD_FMA3  // native support
@@ -45,169 +36,205 @@ using vec_f32 = hn::Vec<decltype(f32)>;
 using vec_s32 = hn::Vec<decltype(s32)>;
 using opmask_t = hn::Mask<decltype(f32)>;
 
+static constexpr float TRIG_F32_MAX_ARG = 0x1p17f;  // 131,072
+static constexpr float TRIG_F64_MAX_ARG = 0x1p27f;  // 134,217,728
+
+template <bool IS_COS>
 HWY_INLINE HWY_ATTR vec_f32
-simd_range_reduction_f32(vec_f32 &x, vec_f32 &y, const vec_f32 &c1,
-                         const vec_f32 &c2, const vec_f32 &c3)
+simd_trig_fast_f32(vec_f32 x)
 {
-    vec_f32 reduced_x = hn::MulAdd(y, c1, x);
-    reduced_x = hn::MulAdd(y, c2, reduced_x);
-    reduced_x = hn::MulAdd(y, c3, reduced_x);
-    return reduced_x;
+    const vec_f32 inv_pi = hn::Set(f32, 0x1.45f306p-2f);
+    const vec_f32 magic = hn::Set(f32, 0x1.8p23f);
+    const vec_f32 half = hn::Set(f32, 0.5f);
+    const vec_f32 pi1 = hn::Set(f32, -0x1.921fb6p1f);
+    const vec_f32 pi2 = hn::Set(f32, 0x1.777a5cp-24f);
+    const vec_f32 pi3 = hn::Set(f32, 0x1.ee59dap-49f);
+
+    const vec_f32 ax = hn::Abs(x);
+    vec_f32 idx, n;
+    if constexpr (IS_COS) {
+        idx = hn::Add(hn::MulAdd(ax, inv_pi, half), magic);
+        n = hn::Sub(hn::Sub(idx, magic), half);
+    }
+    else {
+        idx = hn::MulAdd(ax, inv_pi, magic);
+        n = hn::Sub(idx, magic);
+    }
+
+    vec_f32 r = hn::MulAdd(n, pi1, ax);
+    r = hn::MulAdd(n, pi2, r);
+    r = hn::MulAdd(n, pi3, r);
+
+    const vec_f32 z = hn::Mul(r, r);
+    const vec_f32 c9 = hn::Set(f32, IS_COS ? 0x1.5b2e76p-19f : 0x1.5d38b6p-19f);
+    const vec_f32 c7 = hn::Set(f32, IS_COS ? -0x1.9f42eap-13f : -0x1.9f6446p-13f);
+    const vec_f32 c5 = hn::Set(f32, IS_COS ? 0x1.110df4p-7f : 0x1.110e7cp-7f);
+    const vec_f32 c3 = hn::Set(f32, -0x1.555548p-3f);
+
+    vec_f32 p = hn::MulAdd(c9, z, c7);
+    p = hn::MulAdd(p, z, c5);
+    p = hn::MulAdd(p, z, c3);
+    vec_f32 y = hn::MulAdd(hn::Mul(r, z), p, r);
+
+    vec_s32 parity = hn::ShiftLeft<31>(hn::BitCast(s32, idx));
+    if constexpr (!IS_COS) {
+        const vec_s32 sgn_m = hn::Set(s32, static_cast<int32_t>(0x80000000u));
+        parity = hn::Xor(parity, hn::And(hn::BitCast(s32, x), sgn_m));
+    }
+    return hn::BitCast(f32, hn::Xor(hn::BitCast(s32, y), parity));
 }
 
-HWY_INLINE HWY_ATTR vec_f32
-simd_cosine_poly_f32(vec_f32 &x2)
+#if HWY_HAVE_FLOAT64
+template <bool IS_COS, class D64>
+HWY_INLINE HWY_ATTR hn::Vec<D64>
+simd_trig_f64_vec(D64 d64, hn::Vec<D64> x)
 {
-    const vec_f32 invf8 = hn::Set(f32, 0x1.98e616p-16f);
-    const vec_f32 invf6 = hn::Set(f32, -0x1.6c06dcp-10f);
-    const vec_f32 invf4 = hn::Set(f32, 0x1.55553cp-05f);
-    const vec_f32 invf2 = hn::Set(f32, -0x1.000000p-01f);
-    const vec_f32 invf0 = hn::Set(f32, 0x1.000000p+00f);
+    using V64 = hn::Vec<D64>;
+    const hn::RebindToUnsigned<D64> u64;
+    const V64 inv_pi = hn::Set(d64, 0.31830988618379067154);
+    const V64 magic = hn::Set(d64, 0x1.8p52);
+    const V64 half = hn::Set(d64, 0.5);
+    const V64 pi1 = hn::Set(d64, -3.1415926535897931160e+00);
+    const V64 pi2 = hn::Set(d64, -1.2246467991473531772e-16);
 
-    vec_f32 r = hn::MulAdd(invf8, x2, invf6);
-    r = hn::MulAdd(r, x2, invf4);
-    r = hn::MulAdd(r, x2, invf2);
-    r = hn::MulAdd(r, x2, invf0);
-    return r;
+    const V64 ax = hn::Abs(x);
+    V64 idx, n;
+    if constexpr (IS_COS) {
+        idx = hn::Add(hn::MulAdd(ax, inv_pi, half), magic);
+        n = hn::Sub(hn::Sub(idx, magic), half);
+    }
+    else {
+        idx = hn::MulAdd(ax, inv_pi, magic);
+        n = hn::Sub(idx, magic);
+    }
+
+    V64 r = hn::MulAdd(n, pi1, ax);
+    r = hn::MulAdd(n, pi2, r);
+    const V64 z = hn::Mul(r, r);
+    const V64 p = hn::MulAdd(hn::Set(d64, 8.33301855357311549e-03), z,
+                             hn::Set(d64, -1.66666572699356724e-01));
+    const V64 q = hn::MulAdd(hn::Set(d64, 2.59983053702040608e-06), z,
+                             hn::Set(d64, -1.98065859015858020e-04));
+    const V64 corr = hn::MulAdd(q, hn::Mul(z, z), p);
+    const V64 y = hn::MulAdd(hn::Mul(r, z), corr, r);
+
+    auto parity = hn::ShiftLeft<63>(hn::BitCast(u64, idx));
+    if constexpr (!IS_COS) {
+        const auto sgn_m = hn::Set(u64, 0x8000000000000000ULL);
+        parity = hn::Xor(parity, hn::And(hn::BitCast(u64, x), sgn_m));
+    }
+    return hn::BitCast(d64, hn::Xor(hn::BitCast(u64, y), parity));
 }
-/*
- * Approximate sine algorithm for x \in [-PI/4, PI/4]
- * Maximum ULP across all 32-bit floats = 0.647
- * Polynomial approximation based on unpublished work by T. Myklebust
- */
-HWY_INLINE HWY_ATTR vec_f32
-simd_sine_poly_f32(vec_f32 &x, vec_f32 &x2)
-{
-    const vec_f32 invf9 = hn::Set(f32, 0x1.7d3bbcp-19f);
-    const vec_f32 invf7 = hn::Set(f32, -0x1.a06bbap-13f);
-    const vec_f32 invf5 = hn::Set(f32, 0x1.11119ap-07f);
-    const vec_f32 invf3 = hn::Set(f32, -0x1.555556p-03f);
 
-    vec_f32 r = hn::MulAdd(invf9, x2, invf7);
-    r = hn::MulAdd(r, x2, invf5);
-    r = hn::MulAdd(r, x2, invf3);
-    r = hn::MulAdd(r, x2, hn::Zero(f32));
-    r = hn::MulAdd(r, x, x);
-    return r;
+template <bool IS_COS>
+HWY_INLINE HWY_ATTR vec_f32
+simd_trig_f64_f32(vec_f32 x)
+{
+    const hn::Repartition<double, decltype(f32)> d64;
+    const auto lo = simd_trig_f64_vec<IS_COS>(d64, hn::PromoteLowerTo(d64, x));
+    const auto hi = simd_trig_f64_vec<IS_COS>(d64, hn::PromoteUpperTo(d64, x));
+    const hn::Half<decltype(f32)> hf32;
+    return hn::Combine(f32, hn::DemoteTo(hf32, hi), hn::DemoteTo(hf32, lo));
+}
+#endif  // HWY_HAVE_FLOAT64
+
+template <bool IS_COS>
+static HWY_NOINLINE HWY_ATTR vec_f32
+simd_trig_fallback_f32(vec_f32 x_in, opmask_t oob)
+{
+    const vec_f32 zerosf = hn::Zero(f32);
+    const vec_f32 ax = hn::Abs(x_in);
+#if HWY_HAVE_FLOAT64
+    const opmask_t huge = hn::Gt(ax, hn::Set(f32, TRIG_F64_MAX_ARG));
+    const opmask_t mid = hn::AndNot(huge, oob);
+    if (hn::AllTrue(f32, mid)) {
+        return simd_trig_f64_f32<IS_COS>(x_in);
+    }
+#else
+    const opmask_t huge = oob;
+#endif
+
+    vec_f32 y = zerosf;
+    if (!hn::AllTrue(f32, oob)) {
+        y = simd_trig_fast_f32<IS_COS>(hn::IfThenElseZero(hn::Not(oob), x_in));
+    }
+#if HWY_HAVE_FLOAT64
+    if (!hn::AllFalse(f32, mid)) {
+        const vec_f32 safe = hn::IfThenElseZero(mid, x_in);
+        y = hn::IfThenElse(mid, simd_trig_f64_f32<IS_COS>(safe), y);
+    }
+#endif
+    if (!hn::AllFalse(f32, huge)) {
+        static_assert(hn::MaxLanes(f32) <= 64,
+                      "Fallback supports SIMD widths up to 2048 bits.");
+        float NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) in_buf[hn::MaxLanes(f32)];
+        float NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) out_buf[hn::MaxLanes(f32)];
+        npy_uint64 huge_bits = 0;
+        hn::StoreMaskBits(f32, huge, reinterpret_cast<uint8_t *>(&huge_bits));
+#if HWY_IS_BIG_ENDIAN
+        static_assert(hn::MaxLanes(f32) <= 8,
+                      "Big-endian mask extraction limited to 256-bit SIMD.");
+        huge_bits = reinterpret_cast<uint8_t *>(&huge_bits)[0];
+#endif
+        hn::Store(x_in, f32, in_buf);
+        hn::Store(y, f32, out_buf);
+        for (size_t i = 0; i < hn::Lanes(f32); ++i) {
+            if ((huge_bits >> i) & 1ULL) {
+                out_buf[i] = IS_COS ? npy_cosf(in_buf[i]) : npy_sinf(in_buf[i]);
+            }
+        }
+        y = hn::Load(f32, out_buf);
+    }
+    return y;
+}
+
+template <bool IS_COS>
+static void HWY_ATTR SIMD_MSVC_NOINLINE
+simd_sincos_f32_impl(const float *src, npy_intp ssrc, float *dst,
+                     npy_intp sdst, npy_intp len)
+{
+    const vec_f32 zerosf = hn::Zero(f32);
+    const vec_f32 nanf = hn::Set(f32, NPY_NANF);
+    const vec_f32 max_f32 = hn::Set(f32, TRIG_F32_MAX_ARG);
+
+    const npy_intp lanes = hn::Lanes(f32);
+    const vec_s32 src_index = hn::Mul(hn::Iota(s32, 0), hn::Set(s32, ssrc));
+    const vec_s32 dst_index = hn::Mul(hn::Iota(s32, 0), hn::Set(s32, sdst));
+
+    for (; len > 0; len -= lanes, src += ssrc * lanes, dst += sdst * lanes) {
+        vec_f32 x_in = (ssrc == 1)
+                ? hn::LoadN(f32, src, len)
+                : hn::GatherIndexN(f32, src, src_index, len);
+
+        const opmask_t nnan_mask = hn::Not(hn::IsNaN(x_in));
+        // Zero NaN lanes before arithmetic to avoid spurious FP invalid flags.
+        const vec_f32 x_safe = hn::IfThenElse(nnan_mask, x_in, zerosf);
+        const opmask_t oob = hn::Gt(hn::Abs(x_safe), max_f32);
+
+        vec_f32 y = HWY_LIKELY(hn::AllFalse(f32, oob))
+                ? simd_trig_fast_f32<IS_COS>(x_safe)
+                : simd_trig_fallback_f32<IS_COS>(x_safe, oob);
+        y = hn::IfThenElse(nnan_mask, y, nanf);
+
+        if (sdst == 1) {
+            hn::StoreN(y, f32, dst, len);
+        }
+        else {
+            hn::ScatterIndexN(y, f32, dst, dst_index, len);
+        }
+        npyv_cleanup();
+    }
 }
 
 static void HWY_ATTR SIMD_MSVC_NOINLINE
 simd_sincos_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst,
                 npy_intp len, SIMD_TRIG_OP trig_op)
 {
-    // Load up frequently used constants
-    const vec_f32 zerosf = hn::Zero(f32);
-    const vec_s32 ones = hn::Set(s32, 1);
-    const vec_s32 twos = hn::Set(s32, 2);
-    const vec_f32 two_over_pi = hn::Set(f32, 0x1.45f306p-1f);
-    const vec_f32 codyw_pio2_highf = hn::Set(f32, -0x1.921fb0p+00f);
-    const vec_f32 codyw_pio2_medf = hn::Set(f32, -0x1.5110b4p-22f);
-    const vec_f32 codyw_pio2_lowf = hn::Set(f32, -0x1.846988p-48f);
-    const vec_f32 rint_cvt_magic = hn::Set(f32, 0x1.800000p+23f);
-    // Cody-Waite's range
-    float max_codi = 117435.992f;
     if (trig_op == SIMD_COMPUTE_COS) {
-        max_codi = 71476.0625f;
+        simd_sincos_f32_impl<true>(src, ssrc, dst, sdst, len);
     }
-    const vec_f32 max_cody = hn::Set(f32, max_codi);
-
-    const int lanes = hn::Lanes(f32);
-    const vec_s32 src_index = hn::Mul(hn::Iota(s32, 0), hn::Set(s32, ssrc));
-    const vec_s32 dst_index = hn::Mul(hn::Iota(s32, 0), hn::Set(s32, sdst));
-
-    for (; len > 0; len -= lanes, src += ssrc * lanes, dst += sdst * lanes) {
-        vec_f32 x_in;
-        if (ssrc == 1) {
-            x_in = hn::LoadN(f32, src, len);
-        }
-        else {
-            x_in = hn::GatherIndexN(f32, src, src_index, len);
-        }
-        opmask_t nnan_mask = hn::Not(hn::IsNaN(x_in));
-        // Eliminate NaN to avoid FP invalid exception
-        x_in = hn::IfThenElse(nnan_mask, x_in, zerosf);
-        opmask_t simd_mask = hn::Le(hn::Abs(x_in), max_cody);
-        /*
-         * For elements outside of this range, Cody-Waite's range reduction
-         * becomes inaccurate and we will call libc to compute cosine for
-         * these numbers
-         */
-        if (!hn::AllFalse(f32, simd_mask)) {
-            vec_f32 x = hn::IfThenElse(hn::And(nnan_mask, simd_mask), x_in,
-                                       zerosf);
-
-            vec_f32 quadrant = hn::Mul(x, two_over_pi);
-            // round to nearest, -0.0f -> +0.0f, and |a| must be <= 0x1.0p+22
-            quadrant = hn::Add(quadrant, rint_cvt_magic);
-            quadrant = hn::Sub(quadrant, rint_cvt_magic);
-
-            // Cody-Waite's range reduction algorithm
-            vec_f32 reduced_x =
-                    simd_range_reduction_f32(x, quadrant, codyw_pio2_highf,
-                                             codyw_pio2_medf, codyw_pio2_lowf);
-            vec_f32 reduced_x2 = hn::Mul(reduced_x, reduced_x);
-
-            // compute cosine and sine
-            vec_f32 cos = simd_cosine_poly_f32(reduced_x2);
-            vec_f32 sin = simd_sine_poly_f32(reduced_x, reduced_x2);
-
-            vec_s32 iquadrant = hn::NearestInt(quadrant);
-            if (trig_op == SIMD_COMPUTE_COS) {
-                iquadrant = hn::Add(iquadrant, ones);
-            }
-            // blend sin and cos based on the quadrant
-            opmask_t sine_mask = hn::RebindMask(
-                    f32, hn::Eq(hn::And(iquadrant, ones), hn::Zero(s32)));
-            cos = hn::IfThenElse(sine_mask, sin, cos);
-
-            // multiply by -1 for appropriate elements
-            opmask_t negate_mask = hn::RebindMask(
-                    f32, hn::Eq(hn::And(iquadrant, twos), twos));
-            cos = hn::MaskedSubOr(cos, negate_mask, zerosf, cos);
-            cos = hn::IfThenElse(nnan_mask, cos, hn::Set(f32, NPY_NANF));
-
-            if (sdst == 1) {
-                hn::StoreN(cos, f32, dst, len);
-            }
-            else {
-                hn::ScatterIndexN(cos, f32, dst, dst_index, len);
-            }
-        }
-        if (!hn::AllTrue(f32, simd_mask)) {
-            static_assert(hn::MaxLanes(f32) <= 64,
-                          "The following fallback is not applicable for "
-                          "SIMD widths larger than 2048 bits, or for scalable "
-                          "SIMD in general.");
-            npy_uint64 simd_maski;
-            hn::StoreMaskBits(f32, simd_mask, (uint8_t *)&simd_maski);
-#if HWY_IS_BIG_ENDIAN
-            static_assert(hn::MaxLanes(f32) <= 8,
-                          "This conversion is not supported for SIMD widths "
-                          "larger than 256 bits.");
-            simd_maski = ((uint8_t *)&simd_maski)[0];
-#endif
-            float NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) ip_fback[hn::MaxLanes(f32)];
-            hn::Store(x_in, f32, ip_fback);
-
-            // process elements using libc for large elements
-            if (trig_op == SIMD_COMPUTE_COS) {
-                for (unsigned i = 0; i < hn::Lanes(f32); ++i) {
-                    if ((simd_maski >> i) & 1) {
-                        continue;
-                    }
-                    dst[sdst * i] = npy_cosf(ip_fback[i]);
-                }
-            }
-            else {
-                for (unsigned i = 0; i < hn::Lanes(f32); ++i) {
-                    if ((simd_maski >> i) & 1) {
-                        continue;
-                    }
-                    dst[sdst * i] = npy_sinf(ip_fback[i]);
-                }
-            }
-        }
-        npyv_cleanup();
+    else {
+        simd_sincos_f32_impl<false>(src, ssrc, dst, sdst, len);
     }
 }
 #endif  // NPY_SIMD_FMA3
