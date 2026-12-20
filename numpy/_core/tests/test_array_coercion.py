@@ -79,6 +79,22 @@ def arraylikes():
     return params
 
 
+def test_array_struct_preserves_descr_flag_for_structured_dtype():
+    class ArrayStruct:
+        def __init__(self, array):
+            self.array = array
+
+        @property
+        def __array_struct__(self):
+            return self.array.__array_struct__
+
+    source = np.zeros(2, dtype=[("a", "i4"), ("b", "f4")])
+    result = np.asarray(ArrayStruct(source))
+
+    assert result.dtype == source.dtype
+    assert result.flags.writeable
+
+
 def scalar_instances(times=True, extended_precision=True, user_dtype=True):
     # Hard-coded list of scalar instances.
     # Floats:
