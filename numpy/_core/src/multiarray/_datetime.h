@@ -56,8 +56,9 @@ datetime_type_promotion(PyArray_Descr *type1, PyArray_Descr *type2);
  * Extracts the month number, within the current year,
  * from a 'datetime64[D]' value. January is 1, etc.
  */
-NPY_NO_EXPORT int
+NPY_NO_EXPORT npy_int64
 days_to_month_number(npy_datetime days);
+
 
 /*
  * Parses the metadata string into the metadata C structure.

@@ -209,13 +209,14 @@ days_to_yearsdays(npy_int64 *days_)
 }
 
 /* Extracts the month number from a 'datetime64[D]' value */
-NPY_NO_EXPORT int
+NPY_NO_EXPORT npy_int64
 days_to_month_number(npy_datetime days)
 {
     npy_datetimestruct dts;
     set_datetimestruct_days(days, &dts);
-    return dts.month;
+    return dts.year * 12 + dts.month;
 }
+
 
 /*
  * Fills in the year, month, day in 'dts' based on the days
