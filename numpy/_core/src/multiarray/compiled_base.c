@@ -35,16 +35,19 @@ minmax(const npy_intp *data, npy_intp data_len, npy_intp *mn, npy_intp *mx)
     npy_intp max = data[0];
     npy_intp i = 1;
 
-    /* Order each pair, then compare its smaller with min and larger with max */
-    for (; i + 1 < data_len; i += 2) {
+    /* Find the smallest and largest of each three, then compare with min and max */
+    for (; i + 2 < data_len; i += 3) {
         npy_intp a = data[i];
         npy_intp b = data[i + 1];
+        npy_intp c = data[i + 2];
         npy_intp lo = a < b ? a : b;
         npy_intp hi = a < b ? b : a;
+        lo = c < lo ? c : lo;
+        hi = c > hi ? c : hi;
         min = lo < min ? lo : min;
         max = hi > max ? hi : max;
     }
-    if (i < data_len) {
+    for (; i < data_len; i++) {
         min = data[i] < min ? data[i] : min;
         max = data[i] > max ? data[i] : max;
     }
