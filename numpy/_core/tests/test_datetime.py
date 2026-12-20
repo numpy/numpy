@@ -2786,6 +2786,18 @@ class TestDateTime:
         assert_equal(
                 np.busday_offset('2010-10-16', 0, roll='modifiedpreceding'),
                 np.datetime64('2010-10-15'))
+                # Check modifiedfollowing across different years
+        holidays = np.arange(
+            "2024-01-08", "2025-01-08", dtype="datetime64[D]"
+        )
+        assert_equal(
+                np.busday_offset(
+                "2024-01-08", 0,
+                roll="modifiedfollowing",
+                holidays=holidays,
+                            ),
+                np.datetime64("2024-01-05"),
+        )
         # roll='raise' by default
         assert_raises(ValueError, np.busday_offset, '2011-06-04', 0)
 
