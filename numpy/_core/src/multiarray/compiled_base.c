@@ -39,25 +39,14 @@ minmax(const npy_intp *data, npy_intp data_len, npy_intp *mn, npy_intp *mx)
     for (; i + 1 < data_len; i += 2) {
         npy_intp a = data[i];
         npy_intp b = data[i + 1];
-        if (a > b) {
-            npy_intp tmp = a;
-            a = b;
-            b = tmp;
-        }
-        if (a < min) {
-            min = a;
-        }
-        if (b > max) {
-            max = b;
-        }
+        npy_intp lo = a < b ? a : b;
+        npy_intp hi = a < b ? b : a;
+        min = lo < min ? lo : min;
+        max = hi > max ? hi : max;
     }
     if (i < data_len) {
-        if (data[i] < min) {
-            min = data[i];
-        }
-        if (data[i] > max) {
-            max = data[i];
-        }
+        min = data[i] < min ? data[i] : min;
+        max = data[i] > max ? data[i] : max;
     }
 
     *mn = min;
