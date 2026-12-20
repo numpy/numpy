@@ -31,16 +31,32 @@ typedef enum {
 static void
 minmax(const npy_intp *data, npy_intp data_len, npy_intp *mn, npy_intp *mx)
 {
-    npy_intp min = *data;
-    npy_intp max = *data;
+    npy_intp min = data[0];
+    npy_intp max = data[0];
+    npy_intp i = 1;
 
-    while (--data_len) {
-        const npy_intp val = *(++data);
-        if (val < min) {
-            min = val;
+    /* Order each pair, then compare its smaller with min and larger with max */
+    for (; i + 1 < data_len; i += 2) {
+        npy_intp a = data[i];
+        npy_intp b = data[i + 1];
+        if (a > b) {
+            npy_intp tmp = a;
+            a = b;
+            b = tmp;
         }
-        else if (val > max) {
-            max = val;
+        if (a < min) {
+            min = a;
+        }
+        if (b > max) {
+            max = b;
+        }
+    }
+    if (i < data_len) {
+        if (data[i] < min) {
+            min = data[i];
+        }
+        if (data[i] > max) {
+            max = data[i];
         }
     }
 
@@ -159,7 +175,9 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
     ans_size = minlength;
     if (len > 0) {
         npy_intp mn, mx;
+        NPY_BEGIN_ALLOW_THREADS;
         minmax(numbers, len, &mn, &mx);
+        NPY_END_ALLOW_THREADS;
         if (mn < 0 && !unsigned_input) {
             PyErr_SetString(PyExc_ValueError,
                     "'list' argument must have no negative elements");
