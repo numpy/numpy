@@ -820,6 +820,13 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
         np.can_cast(weights.dtype, complex)
     )
 
+    # Float16 rounding can move a value by more than the one bin
+    # corrected below. Use the returned edges instead of scaling indices.
+    # Without weights, sorting the samples is faster than searching per item.
+    half_edges = bin_edges.dtype == np.float16
+    if half_edges and weights is None:
+        uniform_bins = None
+
     if uniform_bins is not None and simple_weights:
         # Fast algorithm for equal bins
         # We now convert values of a to bin indices, under the assumption of
@@ -830,8 +837,9 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
         n = np.zeros(n_equal_bins, ntype)
 
         # Pre-compute histogram scaling factor
-        norm_numerator = n_equal_bins
-        norm_denom = _unsigned_subtract(last_edge, first_edge)
+        if not half_edges:
+            norm_numerator = n_equal_bins
+            norm_denom = _unsigned_subtract(last_edge, first_edge)
 
         # We iterate over blocks here for two reasons: the first is that for
         # large arrays, it is actually faster (for example for a 10^8 array it
@@ -857,21 +865,25 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
             # like gh-8123.
             tmp_a = tmp_a.astype(bin_edges.dtype, copy=False)
 
-            # Compute the bin indices, and for values that lie exactly on
-            # last_edge we need to subtract one
-            f_indices = ((_unsigned_subtract(tmp_a, first_edge) / norm_denom)
-                         * norm_numerator)
-            indices = f_indices.astype(np.intp)
-            indices[indices == n_equal_bins] -= 1
+            if half_edges:
+                # Omitting the outer edges includes the right endpoint.
+                indices = bin_edges[1:-1].searchsorted(tmp_a, side='right')
+            else:
+                # Compute the bin indices, and for values that lie exactly on
+                # last_edge we need to subtract one
+                f_indices = (_unsigned_subtract(tmp_a, first_edge)
+                             / norm_denom * norm_numerator)
+                indices = f_indices.astype(np.intp)
+                indices[indices == n_equal_bins] -= 1
 
-            # The index computation is not guaranteed to give exactly
-            # consistent results within ~1 ULP of the bin edges.
-            decrement = tmp_a < bin_edges[indices]
-            indices[decrement] -= 1
-            # The last bin includes the right edge. The other bins do not.
-            increment = ((tmp_a >= bin_edges[indices + 1])
-                         & (indices != n_equal_bins - 1))
-            indices[increment] += 1
+                # The index computation is not guaranteed to give exactly
+                # consistent results within ~1 ULP of the bin edges.
+                decrement = tmp_a < bin_edges[indices]
+                indices[decrement] -= 1
+                # The last bin includes the right edge. The other bins do not.
+                increment = ((tmp_a >= bin_edges[indices + 1])
+                             & (indices != n_equal_bins - 1))
+                indices[increment] += 1
 
             # We now compute the histogram using bincount
             if ntype.kind == 'c':

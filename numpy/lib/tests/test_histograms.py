@@ -36,6 +36,17 @@ class TestHistogram:
         (a, b) = histogram(np.linspace(0, 10, 100))
         assert_array_equal(a, 10)
 
+    @pytest.mark.parametrize("weights", [None, [1, 2, 3]])
+    def test_float16_bin_indices(self, weights):
+        # Rounding in float16 can move the estimated index by two bins.
+        a = np.array([-1, 0.9077, 1], dtype=np.float16)
+        counts, edges = histogram(a, bins=1100, weights=weights)
+        assert_equal(edges.dtype, np.float16)
+        assert edges[1048] <= a[1] < edges[1049]
+        expected = np.zeros(1100, dtype=np.intp)
+        expected[[0, 1048, -1]] = 1 if weights is None else weights
+        assert_array_equal(counts, expected)
+
     def test_one_bin(self):
         # Ticket 632
         hist, edges = histogram([1, 2, 3, 4], [1, 2])
