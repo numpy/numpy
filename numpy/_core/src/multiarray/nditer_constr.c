@@ -197,6 +197,7 @@ NpyIter_AdvancedNew(int nop, PyArrayObject **op_in, npy_uint32 flags,
     iter = (NpyIter*)
                 PyMem_Malloc(NIT_SIZEOF_ITERATOR(itflags, ndim, nop));
     if (iter == NULL) {
+        PyErr_NoMemory();
         return NULL;
     }
 
