@@ -2,348 +2,249 @@
 How does the CPU dispatcher work?
 *********************************
 
-NumPy dispatcher is based on multi-source compiling, which means taking
-a certain source and compiling it multiple times with different compiler
-flags and also with different **C** definitions that affect the code
-paths. This enables certain instruction-sets for each compiled object
-depending on the required optimizations and ends with linking the
-returned objects together.
+NumPy's dispatcher is based on multi-source compiling: a dispatch-able source is
+compiled several times, each time with different compiler flags and different
+**C** definitions that select a code path. The resulting objects are linked into
+the same library, and at runtime the dispatcher calls the one built for the best
+CPU features the machine supports, falling back to the baseline build.
 
-.. figure:: ../figures/opt-infra.png
-
-This mechanism should support all compilers and it doesn't require any
-compiler-specific extension, but at the same time it adds a few steps to
-normal compilation that are explained as follows.
+The mechanism is implemented by the CPU dispatcher Meson script,
+``meson_cpu/meson.build``, together with the ``features`` Meson module that
+provides ``mod_features.multi_targets()``. It works with every supported compiler
+and needs no compiler-specific extension, but it adds a few steps to a normal
+compile:
 
 1- Configuration
 ~~~~~~~~~~~~~~~~
 
-Configuring the required optimization by the user before starting to build the
-source files via the two command arguments as explained above:
+The optimization sets are chosen with Meson build options, which replace the
+``--cpu-baseline``/``--cpu-dispatch`` arguments of the retired
+``numpy.distutils`` build:
 
--  ``--cpu-baseline``: minimal set of required optimizations.
+.. code:: bash
 
--  ``--cpu-dispatch``: dispatched set of additional optimizations.
+   # build for the local machine, dispatching to everything the compiler supports
+   python -m build --wheel \
+       -Csetup-args=-Dcpu-baseline="native" \
+       -Csetup-args=-Dcpu-dispatch="max"
 
+-  ``cpu-baseline``: the minimal set of CPU features every user of the build is
+   assumed to have.
+
+-  ``cpu-dispatch``: the additional set of CPU features to compile and dispatch
+   to at runtime.
+
+-  ``cpu-baseline-detect``: derive the baseline from a global architecture flag
+   (``-march``, ``-mcpu``, ``-xhost``) already present in the compiler
+   arguments.
+
+-  ``disable-optimization``: compile every source once, with no dispatch at all.
+
+:ref:`cpu-build-options` documents the accepted names, the per-architecture
+groups and the special options such as ``native``, ``min``, ``max`` and the
+``-<feature>`` subtraction form.
 
 2- Discovering the environment
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In this part, we check the compiler and platform architecture
-and cache some of the intermediary results to speed up rebuilding.
+``meson_cpu/meson.build`` reads the two options, folds in any detected
+architecture flag, and loads the feature groups for the target architecture from
+``meson_cpu/<arch>/meson.build`` (``x86``, ``arm``, ``ppc64``, ``s390x``,
+``riscv64``, ``loongarch64``). Each group declares its compiler flags, the
+features it implies, and the CPU feature NumPy probes for at runtime.
 
-3- Validating the requested optimizations
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+On ``x86`` the groups are ``X86_V2``, ``X86_V3``, ``X86_V4``, ``AVX512_ICL`` and
+``AVX512_SPR``. The older feature names are aliases onto them — ``SSE`` through
+``SSE42`` and ``FMA4`` belong to ``X86_V2``; ``FMA3``, ``AVX``, ``F16C``,
+``AVX512F`` and ``AVX512CD`` to ``X86_V3``; ``AVX512_SKX``, ``AVX512_CLX`` and
+``AVX512_CNL`` to ``X86_V4`` — so ``-Dcpu-baseline=X86_V3`` and
+``-Dcpu-baseline=FMA3`` describe the same requirement.
 
-By testing them against the compiler, and seeing what the compiler can
-support according to the requested optimizations.
+3- Validating the requested features
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every requested feature is tested against the compiler — flags first, then a
+small ``compiles()`` check — and features the compiler cannot support are dropped
+from the set, with the reason logged. Only validated features reach the next
+step, so a build never contains a code path the compiler silently ignored.
+
+Disabling optimization takes a separate route: ``meson_cpu`` adds
+``-DNPY_DISABLE_OPTIMIZATION`` to every compilation, sets the baseline and the
+dispatch set to ``none``, and each dispatch-able source is compiled once, as an
+ordinary source.
 
 4- Generating the main configuration header
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The generated header ``_cpu_dispatch.h`` contains all the definitions and
-headers of instruction-sets for the required optimizations that have been
-validated during the previous step.
+``npy_cpu_dispatch_config.h`` is generated from ``meson_cpu/main_config.h.in``
+and included by ``numpy/_core/src/common/npy_cpu_dispatch.h``. It contains:
 
-It also contains extra C definitions that are used for defining NumPy's
-Python-level module attributes ``__cpu_baseline__`` and ``__cpu_dispatch__``.
+-  ``NPY_WITH_CPU_BASELINE`` and ``NPY_WITH_CPU_DISPATCH``: the enabled feature
+   names as single space-separated strings, and their ``_N`` counts.
 
-**What is in this header?**
+-  ``NPY_WITH_CPU_BASELINE_CALL`` and ``NPY_WITH_CPU_DISPATCH_CALL``:
+   preprocessor callbacks invoked once per enabled feature, used for reporting.
 
-The example header was dynamically generated by gcc on an X86 machine.
-The compiler supports ``--cpu-baseline="sse sse2 sse3"`` and
-``--cpu-dispatch="ssse3 sse41"``, and the result is below.
+-  The runtime dispatching macros ``NPY_CPU_DISPATCH_DECLARE``,
+   ``NPY_CPU_DISPATCH_DECLARE_XB``, ``NPY_CPU_DISPATCH_CALL``,
+   ``NPY_CPU_DISPATCH_CALL_XB``, ``NPY_CPU_DISPATCH_CURFX`` and
+   ``NPY_CPU_DISPATCH_INFO``.
 
-.. code:: c
+The macros in the last group are placeholders in this header. They are completed
+by the per-source configuration header described in step 6, which is why any
+source using them includes that header first.
 
-   // The header should be located at numpy/numpy/_core/src/common/_cpu_dispatch.h
-   /**NOTE
-    ** C definitions prefixed with "NPY_HAVE_" represent
-    ** the required optimizations.
-    **
-    ** C definitions prefixed with 'NPY__CPU_TARGET_' are protected and
-    ** shouldn't be used by any NumPy C sources.
-    */
-   /******* baseline features *******/
-   /** SSE **/
-   #define NPY_HAVE_SSE 1
-   #include <xmmintrin.h>
-   /** SSE2 **/
-   #define NPY_HAVE_SSE2 1
-   #include <emmintrin.h>
-   /** SSE3 **/
-   #define NPY_HAVE_SSE3 1
-   #include <pmmintrin.h>
-
-   /******* dispatch-able features *******/
-   #ifdef NPY__CPU_TARGET_SSSE3
-     /** SSSE3 **/
-     #define NPY_HAVE_SSSE3 1
-     #include <tmmintrin.h>
-   #endif
-   #ifdef NPY__CPU_TARGET_SSE41
-     /** SSE41 **/
-     #define NPY_HAVE_SSE41 1
-     #include <smmintrin.h>
-   #endif
-
-**Baseline features** are the minimal set of required optimizations configured
-via ``--cpu-baseline``. They have no preprocessor guards and they're
-always on, which means they can be used in any source.
-
-Does this mean NumPy's infrastructure passes the compiler's flags of
-baseline features to all sources?
-
-Definitely, yes. But the :ref:`dispatch-able sources <dispatchable-sources>` are
-treated differently.
-
-What if the user specifies certain **baseline features** during the
-build but at runtime the machine doesn't support even these
-features? Will the compiled code be called via one of these definitions, or
-maybe the compiler itself auto-generated/vectorized certain piece of code
-based on the provided command line compiler flags?
-
-During the loading of the NumPy module, there's a validation step
-which detects this behavior. It will raise a Python runtime error to inform the
-user. This is to prevent the CPU reaching an illegal instruction error causing
-a segfault.
-
-**Dispatch-able features** are our dispatched set of additional optimizations
-that were configured via ``--cpu-dispatch``. They are not activated by
-default and are always guarded by other C definitions prefixed with
-``NPY__CPU_TARGET_``. C definitions ``NPY__CPU_TARGET_`` are only
-enabled within **dispatch-able sources**.
+The same header backs the module attributes
+``numpy._core._multiarray_umath.__cpu_baseline__`` and ``__cpu_dispatch__``,
+which report the enabled sets without compiling anything extra.
 
 .. _dispatchable-sources:
 
-5- Dispatch-able sources and configuration statements
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+5- Dispatch-able sources
+~~~~~~~~~~~~~~~~~~~~~~~~
 
-Dispatch-able sources are special **C** files that can be compiled multiple
-times with different compiler flags and also with different **C**
-definitions. These affect code paths to enable certain
-instruction-sets for each compiled object according to "**the
-configuration statements**" that must be declared between a **C**
-comment\ ``(/**/)`` and start with a special mark **@targets** at the
-top of each dispatch-able source. At the same time, dispatch-able
-sources will be treated as normal **C** sources if the optimization was
-disabled by the command argument ``--disable-optimization`` .
+Dispatch-able sources are **C** or **C++** sources that can be compiled multiple
+times. They are recognised by name:
 
-**What are configuration statements?**
+-  ``*.dispatch.c`` for C, and ``*.dispatch.c.src`` when the source is also fed
+   through NumPy's source templates.
 
-Configuration statements are sort of keywords combined together to
-determine the required optimization for the dispatch-able source.
+-  ``*.dispatch.cpp`` for C++ — the sort kernels under
+   ``numpy/_core/src/npysort`` are registered this way.
 
-Example:
+A dispatch-able source declares nothing about its targets. That is a property of
+how the source is registered in Meson, using the ``dispatch`` argument of
+``mod_features.multi_targets()``:
+
+.. code:: meson
+
+    mtargets = mod_features.multi_targets(
+      'argfunc.dispatch.h',                      # generated config header (step 6)
+      multiarray_gen_headers + gen_mtargets[1],  # sources to compile
+      dispatch: [
+        X86_V4, X86_V3, X86_V2,
+        VSX2,
+        ASIMD, NEON,
+        VXE, VX
+      ],
+      baseline: CPU_BASELINE,
+      prefix: 'NPY_',
+      dependencies: [py_dep, np_core_dep],
+      c_args: c_args_common + max_opt,
+      cpp_args: cpp_args_common + max_opt,
+      include_directories: [...]
+    )
+
+Each entry of ``dispatch:`` is a feature group object, so the same call plugs in
+the groups that exist for the current architecture and ignores the rest.
+
+For every target, the source is compiled once more with that target's flags, with
+``NPY_HAVE_<FEATURE>`` defined for each feature the group implies, and with
+``NPY_MTARGETS_CURRENT`` set to the target name. The baseline build is one
+additional compilation with neither. A source with three dispatch targets
+therefore produces four objects, and each one exports the same function under a
+different symbol:
 
 .. code:: c
 
-   /*@targets avx2 avx512f vsx2 vsx3 asimd asimdhp */
-   // C code
+   // arithmetic.dispatch.c
+   void NPY_CPU_DISPATCH_CURFX(add)(const int *src0, const int *src1, int *dst)
+   {
+   #ifdef NPY_HAVE_AVX512F
+       // AVX512 build
+   #elif defined(NPY_HAVE_AVX2)
+       // AVX2 build
+   #elif defined(NPY_HAVE_SSE3)
+       // SSE3 build
+   #else
+       // fallback build
+   #endif
+   }
 
-The keywords mainly represent the additional optimizations configured
-through ``--cpu-dispatch``, but it can also represent other options such as:
+``NPY_CPU_DISPATCH_CURFX(NAME)`` appends ``_<target>`` while a dispatch target is
+being compiled and expands to plain ``NAME`` for the baseline build, so one body
+produces ``add_AVX512_SKX``, ``add_AVX2``, ``add_SSE3`` and ``add`` without manual
+name juggling.
 
-- Target groups: pre-configured configuration statements used for
-  managing the required optimizations from outside the dispatch-able source.
+6- The generated per-source configuration header
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- Policies: collections of options used for changing the default
-  behaviors or forcing the compilers to perform certain things.
+``mod_features.multi_targets()`` also writes the header named by its first
+argument — ``argfunc.dispatch.h`` above — somewhere reachable from every source
+in the tree. That header supplies the two placeholders left open by the main
+configuration header:
 
-- "baseline": a unique keyword represents the minimal optimizations
-  that configured through ``--cpu-baseline``
+-  ``NPY_MTARGETS_CONF_DISPATCH(TEST_FEATURE_CB, CB, ...)``: one expansion per
+   dispatch target, in ``dispatch:`` order, passing the runtime feature checks
+   and the target name to the callback.
 
-**Numpy's infrastructure handles dispatch-able sources in four steps**:
+-  ``NPY_MTARGETS_CONF_BASELINE(CB, ...)``: the baseline expansion, when the
+   source was registered with a baseline.
 
-- **(A) Recognition**: Just like source templates and F2PY, the
-  dispatch-able sources requires a special extension ``*.dispatch.c``
-  to mark C dispatch-able source files, and for C++
-  ``*.dispatch.cpp`` or ``*.dispatch.cxx``
-  **NOTE**: C++ not supported yet.
+Which is why the dispatching macros need that header in scope: it is what turns
+``dispatch:`` into executable code.
 
-- **(B) Parsing and validating**: In this step, the
-  dispatch-able sources that had been filtered by the previous step
-  are parsed and validated by the configuration statements for each one
-  of them one by one in order to determine the required optimizations.
+7- Runtime dispatching
+~~~~~~~~~~~~~~~~~~~~~~
 
-- **(C) Wrapping**: This is the approach taken by NumPy's
-  infrastructure, which has proved to be sufficiently flexible in order
-  to compile a single source multiple times with different **C**
-  definitions and flags that affect the code paths. The process is
-  achieved by creating a temporary **C** source for each required
-  optimization that related to the additional optimization, which
-  contains the declarations of the **C** definitions and includes the
-  involved source via the **C** directive **#include**. For more
-  clarification take a look at the following code for AVX512F :
+A source that wants the best available variant includes the generated header and
+lets the macros emit both the declarations and the checks:
 
-  .. code:: c
+.. code:: c
 
-      /*
-       * this definition is used by NumPy utilities as suffixes for the
-       * exported symbols
-       */
-      #define NPY__CPU_TARGET_CURRENT AVX512F
-      /*
-       * The following definitions enable
-       * definitions of the dispatch-able features that are defined within the main
-       * configuration header. These are definitions for the implied features.
-       */
-      #define NPY__CPU_TARGET_SSE
-      #define NPY__CPU_TARGET_SSE2
-      #define NPY__CPU_TARGET_SSE3
-      #define NPY__CPU_TARGET_SSSE3
-      #define NPY__CPU_TARGET_SSE41
-      #define NPY__CPU_TARGET_POPCNT
-      #define NPY__CPU_TARGET_SSE42
-      #define NPY__CPU_TARGET_AVX
-      #define NPY__CPU_TARGET_F16C
-      #define NPY__CPU_TARGET_FMA3
-      #define NPY__CPU_TARGET_AVX2
-      #define NPY__CPU_TARGET_AVX512F
-      // our dispatch-able source
-      #include "/the/absolute/path/of/hello.dispatch.c"
+   #include "arithmetic.dispatch.h"
 
-- **(D) Dispatch-able configuration header**: The infrastructure
-  generates a config header for each dispatch-able source, this header
-  mainly contains two abstract **C** macros used for identifying the
-  generated objects, so they can be used for runtime dispatching
-  certain symbols from the generated objects by any **C** source. It is
-  also used for forward declarations.
+   NPY_CPU_DISPATCH_DECLARE(void add, (const int *src0, const int *src1, int *dst))
 
-  The generated header takes the name of the dispatch-able source after
-  excluding the extension and replace it with ``.h``, for example
-  assume we have a dispatch-able source called ``hello.dispatch.c`` and
-  contains the following:
+   void dispatch_add(const int *src0, const int *src1, int *dst)
+   {
+       NPY_CPU_DISPATCH_CALL(add, (src0, src1, dst));
+   }
 
-  .. code:: c
+``NPY_CPU_DISPATCH_DECLARE`` declares every variant with the same suffix rule as
+the definitions, so the prototypes cannot drift from the objects that are linked
+in. ``NPY_CPU_DISPATCH_CALL`` expands to a chain of ``NPY_CPU_HAVE`` tests, in
+``dispatch:`` order, ending at the baseline call — so the first target the
+running machine supports wins:
 
-      // hello.dispatch.c
-      /*@targets baseline sse42 avx512f */
-      #include <stdio.h>
-      #include "numpy/utils.h" // NPY_CAT, NPY_TOSTR
+.. code:: c
 
-      #ifndef NPY__CPU_TARGET_CURRENT
-        // wrapping the dispatch-able source only happens to the additional optimizations
-        // but if the keyword 'baseline' provided within the configuration statements,
-        // the infrastructure will add extra compiling for the dispatch-able source by
-        // passing it as-is to the compiler without any changes.
-        #define CURRENT_TARGET(X) X
-        #define NPY__CPU_TARGET_CURRENT baseline // for printing only
-      #else
-        // since we reach to this point, that's mean we're dealing with
-          // the additional optimizations, so it could be SSE42 or AVX512F
-        #define CURRENT_TARGET(X) NPY_CAT(NPY_CAT(X, _), NPY__CPU_TARGET_CURRENT)
-      #endif
-      // Macro 'CURRENT_TARGET' adding the current target as suffix to the exported symbols,
-      // to avoid linking duplications, NumPy already has a macro called
-      // 'NPY_CPU_DISPATCH_CURFX' similar to it, located at
-      // numpy/numpy/_core/src/common/npy_cpu_dispatch.h
-      // NOTE: we tend to not adding suffixes to the baseline exported symbols
-      void CURRENT_TARGET(simd_whoami)(const char *extra_info)
-      {
-          printf("I'm " NPY_TOSTR(NPY__CPU_TARGET_CURRENT) ", %s\n", extra_info);
-      }
+   // unwrapped, for a build whose dispatch list was [AVX512_SKX, AVX2]
+   NPY_CPU_HAVE(AVX512_SKX) ? add_AVX512_SKX(src0, src1, dst) :
+       (NPY_CPU_HAVE(AVX2) ? add_AVX2(src0, src1, dst) :
+           add(src0, src1, dst));
 
-  Now assume you attached **hello.dispatch.c** to the source tree, then
-  the infrastructure should generate a temporary config header called
-  **hello.dispatch.h** that can be reached by any source in the source
-  tree, and it should contain the following code :
+``NPY_CPU_HAVE`` comes from ``numpy/_core/src/common/npy_cpu_features.h``, which
+probes the CPU once at import and caches the result.
+``NPY_CPU_DISPATCH_CALL_XB`` and ``NPY_CPU_DISPATCH_DECLARE_XB`` are the same
+macros without the baseline fallback, for sources compiled only for dispatch
+targets.
 
-  .. code:: c
+Because the baseline build is always linked in, a build stays usable on any CPU
+that satisfies ``cpu-baseline``. If the machine does not even meet the baseline,
+importing NumPy raises a ``RuntimeError`` naming the missing features instead of
+executing an illegal instruction. The environment variables
+``NPY_ENABLE_CPU_FEATURES`` and ``NPY_DISABLE_CPU_FEATURES`` restrict the
+dispatched set at runtime without rebuilding.
 
-      #ifndef NPY__CPU_DISPATCH_EXPAND_
-        // To expand the macro calls in this header
-          #define NPY__CPU_DISPATCH_EXPAND_(X) X
-      #endif
-      // Undefining the following macros, due to the possibility of including config headers
-      // multiple times within the same source and since each config header represents
-      // different required optimizations according to the specified configuration
-      // statements in the dispatch-able source that derived from it.
-      #undef NPY__CPU_DISPATCH_BASELINE_CALL
-      #undef NPY__CPU_DISPATCH_CALL
-      // nothing strange here, just a normal preprocessor callback
-      // enabled only if 'baseline' specified within the configuration statements
-      #define NPY__CPU_DISPATCH_BASELINE_CALL(CB, ...) \
-        NPY__CPU_DISPATCH_EXPAND_(CB(__VA_ARGS__))
-      // 'NPY__CPU_DISPATCH_CALL' is an abstract macro is used for dispatching
-      // the required optimizations that specified within the configuration statements.
-      //
-      // @param CHK, Expected a macro that can be used to detect CPU features
-      // in runtime, which takes a CPU feature name without string quotes and
-      // returns the testing result in a shape of boolean value.
-      // NumPy already has macro called "NPY_CPU_HAVE", which fits this requirement.
-      //
-      // @param CB, a callback macro that expected to be called multiple times depending
-      // on the required optimizations, the callback should receive the following arguments:
-      //  1- The pending calls of @param CHK filled up with the required CPU features,
-      //     that need to be tested first in runtime before executing call belong to
-      //     the compiled object.
-      //  2- The required optimization name, same as in 'NPY__CPU_TARGET_CURRENT'
-      //  3- Extra arguments in the macro itself
-      //
-      // By default the callback calls are sorted depending on the highest interest
-      // unless the policy "$keep_sort" was in place within the configuration statements
-      // see "Dive into the CPU dispatcher" for more clarification.
-      #define NPY__CPU_DISPATCH_CALL(CHK, CB, ...) \
-        NPY__CPU_DISPATCH_EXPAND_(CB((CHK(AVX512F)), AVX512F, __VA_ARGS__)) \
-        NPY__CPU_DISPATCH_EXPAND_(CB((CHK(SSE)&&CHK(SSE2)&&CHK(SSE3)&&CHK(SSSE3)&&CHK(SSE41)), SSE41, __VA_ARGS__))
+8- Seeing what a build actually dispatched
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-  An example of using the config header in light of the above:
+``NPY_CPU_DISPATCH_TRACE`` records, per function and signature, the target chosen
+at runtime and the targets that were available:
 
-  .. code:: c
+.. code:: c
 
-      // NOTE: The following macros are only defined for demonstration purposes only.
-      // NumPy already has a collections of macros located at
-      // numpy/numpy/_core/src/common/npy_cpu_dispatch.h, that covers all dispatching
-      // and declarations scenarios.
+   #include "arithmetic.dispatch.h"
+   NPY_CPU_DISPATCH_CALL(result = add, (src0, src1, dst));
+   NPY_CPU_DISPATCH_TRACE("add", "iii");
 
-      #include "numpy/npy_cpu_features.h" // NPY_CPU_HAVE
-      #include "numpy/utils.h" // NPY_CAT, NPY_EXPAND
+Python can then read the trace back, and report the enabled sets directly:
 
-      // An example for setting a macro that calls all the exported symbols at once
-      // after checking if they're supported by the running machine.
-      #define DISPATCH_CALL_ALL(FN, ARGS) \
-          NPY__CPU_DISPATCH_CALL(NPY_CPU_HAVE, DISPATCH_CALL_ALL_CB, FN, ARGS) \
-          NPY__CPU_DISPATCH_BASELINE_CALL(DISPATCH_CALL_BASELINE_ALL_CB, FN, ARGS)
-      // The preprocessor callbacks.
-      // The same suffixes as we define it in the dispatch-able source.
-      #define DISPATCH_CALL_ALL_CB(CHECK, TARGET_NAME, FN, ARGS) \
-        if (CHECK) { NPY_CAT(NPY_CAT(FN, _), TARGET_NAME) ARGS; }
-      #define DISPATCH_CALL_BASELINE_ALL_CB(FN, ARGS) \
-        FN NPY_EXPAND(ARGS);
+.. code:: python
 
-      // An example for setting a macro that calls the exported symbols of highest
-      // interest optimization, after checking if they're supported by the running machine.
-      #define DISPATCH_CALL_HIGH(FN, ARGS) \
-        if (0) {} \
-          NPY__CPU_DISPATCH_CALL(NPY_CPU_HAVE, DISPATCH_CALL_HIGH_CB, FN, ARGS) \
-          NPY__CPU_DISPATCH_BASELINE_CALL(DISPATCH_CALL_BASELINE_HIGH_CB, FN, ARGS)
-      // The preprocessor callbacks
-      // The same suffixes as we define it in the dispatch-able source.
-      #define DISPATCH_CALL_HIGH_CB(CHECK, TARGET_NAME, FN, ARGS) \
-        else if (CHECK) { NPY_CAT(NPY_CAT(FN, _), TARGET_NAME) ARGS; }
-      #define DISPATCH_CALL_BASELINE_HIGH_CB(FN, ARGS) \
-        else { FN NPY_EXPAND(ARGS); }
+   import numpy as np
 
-      // NumPy has a macro called 'NPY_CPU_DISPATCH_DECLARE' can be used
-      // for forward declarations any kind of prototypes based on
-      // 'NPY__CPU_DISPATCH_CALL' and 'NPY__CPU_DISPATCH_BASELINE_CALL'.
-      // However in this example, we just handle it manually.
-      void simd_whoami(const char *extra_info);
-      void simd_whoami_AVX512F(const char *extra_info);
-      void simd_whoami_SSE41(const char *extra_info);
-
-      void trigger_me(void)
-      {
-          // bring the auto-generated config header
-          // which contains config macros 'NPY__CPU_DISPATCH_CALL' and
-          // 'NPY__CPU_DISPATCH_BASELINE_CALL'.
-          // it is highly recommended to include the config header before executing
-        // the dispatching macros in case if there's another header in the scope.
-          #include "hello.dispatch.h"
-          DISPATCH_CALL_ALL(simd_whoami, ("all"))
-          DISPATCH_CALL_HIGH(simd_whoami, ("the highest interest"))
-          // An example of including multiple config headers in the same source
-          // #include "hello2.dispatch.h"
-          // DISPATCH_CALL_HIGH(another_function, ("the highest interest"))
-      }
+   np.lib.introspect.opt_func_info(func_name="add")
+   np._core._multiarray_umath.__cpu_baseline__
+   np._core._multiarray_umath.__cpu_dispatch__
