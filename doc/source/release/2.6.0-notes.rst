@@ -341,18 +341,16 @@ C API changes
 
   (`gh-33328 <https://github.com/numpy/numpy/pull/33328>`__)
 
-NumPy DTypes are heap-allocated and can use ``PyType_FromMetaType``
--------------------------------------------------------------------
-Most of NumPy DType classes, except ``np.dtype`` itself, are now
-heap-allocated types and downstream DTypes can now create their own
-DType classes using ``PyType_FromMetaType``.
+Downstream DTypes can use ``PyType_FromMetaclass``
+--------------------------------------------------
+Downstream DTypes can now create heap-allocated DType classes
+using ``PyType_FromMetaclass`` with ``&PyArrayDTypeMeta_Type`` as the
+metaclass.
+Note, however, that as of Python 3.15, DTypes created this way cannot be
+immortalized. This can lead to extreme reference counting contention
+under free-threaded Python.
 
-DType authors using ``PyArrayInitDTypeMeta_FromSpec`` may notice this if the
-DType has incorrect reference counting, since DTypes are no longer immortal.
-In theory this also means that you cannot subclass abstract DTypes anymore
-unless converting your DType to a heap-allocated type itself.
-
-(`gh-31364 <https://github.com/numpy/numpy/pull/31364>`__)
+(`gh-31364 <https://github.com/numpy/numpy/pull/31364>`__, `gh-33763 <https://github.com/numpy/numpy/pull/33763>`__)
 
 ``PyArray_StringDTypeObject`` is opaque under the abi3t stable ABI
 ------------------------------------------------------------------
@@ -485,10 +483,6 @@ truncates entries that do not fit.
 
 Improvements
 ============
-
-
-
-(`gh-32497 <https://github.com/numpy/numpy/pull/32497>`__)
 
 * StringDType comparisons now correctly handle embedded NULL bytes.
 
