@@ -401,7 +401,7 @@ nanosecond units and converts to an integer count of nanoseconds since 1970.
     1598921413386840000
 
 For dates in Python's supported range, convert to microseconds first to get
-a `datetime.datetime`. This discards any sub-microsecond precision.
+a `datetime.datetime`. The cast truncates any fractional microsecond.
 
 .. try_examples::
 
