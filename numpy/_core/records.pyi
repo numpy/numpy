@@ -22,6 +22,7 @@ from numpy._typing import (
     NDArray,
     _AnyShape,
     _ArrayLikeVoid_co,
+    _DTypeLike,
     _DTypeLikeVoid,
     _NestedSequence,
     _Shape,
@@ -64,6 +65,8 @@ class record(np.void):  # type: ignore[misc]
     def __new__(cls, length: int | np.integer, /, dtype: None = None) -> Self: ...
     @overload
     def __new__(cls, data: bytes | np.void | np.bool_, /, dtype: None = None) -> np.void: ...  # type:ignore[misc]
+    @overload
+    def __new__[VoidT: np.void](cls, length_or_data: object, /, dtype: _DTypeLike[VoidT]) -> VoidT: ...  # type:ignore[misc]
     @overload
     def __new__(cls, length_or_data: object, /, dtype: _DTypeLikeVoid | str) -> np.void: ...  # type:ignore[misc]
 
