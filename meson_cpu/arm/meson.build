@@ -20,10 +20,11 @@ ASIMD = mod_features.new(
 )
 cpu_family = host_machine.cpu_family()
 if cpu_family == 'aarch64'
-  # hardware baseline
-  NEON.update(implies: [NEON_FP16, NEON_VFPV4, ASIMD])
-  NEON_FP16.update(implies: [NEON, NEON_VFPV4, ASIMD])
-  NEON_VFPV4.update(implies: [NEON, NEON_FP16, ASIMD])
+  # hardware baseline, so NEON, NEON_FP16 and NEON_VFPV4 are aliases of ASIMD
+  ASIMD.update(implies: [], group: ['NEON', 'NEON_FP16', 'NEON_VFPV4'], detect: 'ASIMD')
+  NEON = ASIMD
+  NEON_FP16 = ASIMD
+  NEON_VFPV4 = ASIMD
 elif cpu_family == 'arm'
   NEON.update(args: '-mfpu=neon')
   NEON_FP16.update(args: ['-mfp16-format=ieee', {'val': '-mfpu=neon-fp16', 'match': '-mfpu=.*'}])
