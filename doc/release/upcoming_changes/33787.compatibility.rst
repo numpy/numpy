@@ -1,0 +1,22 @@
+``Generator.integers`` now validates ``size`` against ``low`` and ``high``
+--------------------------------------------------------------------------
+`numpy.random.Generator.integers` and `numpy.random.RandomState.randint` now
+raise a ``ValueError`` when ``size`` is not compatible with the broadcast
+shape of ``low`` and ``high``, which `numpy.random.Generator.uniform` and
+`numpy.random.Generator.normal` already did.
+
+Before, a ``size`` holding fewer elements than the inputs was accepted and
+only the first value of ``low`` was used::
+
+    >>> rng = np.random.default_rng()
+    >>> rng.integers(np.arange(3), 10, size=())
+    array(8)
+
+With an empty ``low`` the fill loop read past the end of the array, so the
+result was whatever happened to be in memory and differed on every call::
+
+    >>> rng.integers(np.array([], dtype=np.int64), 10, size=())
+    array(-6696823939839135050)
+
+Both now raise. Code that relied on the old behaviour should pass a ``size``
+matching the broadcast shape of ``low`` and ``high``, or omit it.

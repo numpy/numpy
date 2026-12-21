@@ -713,9 +713,7 @@ class TestIntegers:
             assert_equal(random.integers(10, 10, size=0).shape, (0,))
 
     def test_size_shape_mismatch(self, endpoint):
-        # gh-33786: `size` was not checked against the shapes of `low` and
-        # `high` when the output held fewer elements than the inputs, which
-        # let the fill loop read past the end of `low`
+        # See gh-33786
         for dt in self.itype:
             with pytest.raises(ValueError, match="not compatible with"):
                 self.rfunc(np.zeros(3, dtype=np.int64), 1, size=(),
