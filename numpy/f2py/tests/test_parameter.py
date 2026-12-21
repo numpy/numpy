@@ -119,3 +119,11 @@ class TestParameters(util.F2PyTest):
     def test_constant_array_delims(self):
         x = self.module.foo_array_delims()
         assert x == 9
+
+    def test_constant_array_brackets(self):
+        # F2003 array constructors use [...] instead of (/.../)
+        x = np.arange(3, dtype=np.float64)
+        y = self.module.foo_array_brackets(x)
+        assert np.allclose(x, [0.0, 20.0, 40.0])
+        assert np.allclose(y, [2.0, 2.0])
+        assert self.module.array_brackets.bracketarray.tolist() == [7, 8, 9]
