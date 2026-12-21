@@ -452,6 +452,19 @@ class TestRandint:
             assert_(not hasattr(sample, 'dtype'))
             assert_equal(type(sample), dt)
 
+    def test_size_shape_mismatch(self):
+        # gh-33786: see TestIntegers.test_size_shape_mismatch
+        rng = np.random.RandomState()
+
+        for dt in self.itype:
+            with pytest.raises(ValueError, match="not compatible with"):
+                rng.randint(np.zeros(3, dtype=np.int64), 1, size=(), dtype=dt)
+            with pytest.raises(ValueError, match="not compatible with"):
+                rng.randint(np.array([], dtype=np.int64), 1, size=(), dtype=dt)
+            with pytest.raises(ValueError, match="shape mismatch"):
+                rng.randint(np.zeros(3, dtype=np.int64), 1, size=(0,),
+                            dtype=dt)
+
 
 class TestRandomDist:
     # Make sure the random distribution returns the correct value for a

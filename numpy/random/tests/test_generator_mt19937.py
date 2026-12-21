@@ -712,6 +712,21 @@ class TestIntegers:
             assert_equal(random.integers(0, -10, size=0).shape, (0,))
             assert_equal(random.integers(10, 10, size=0).shape, (0,))
 
+    def test_size_shape_mismatch(self, endpoint):
+        # gh-33786: `size` was not checked against the shapes of `low` and
+        # `high` when the output held fewer elements than the inputs, which
+        # let the fill loop read past the end of `low`
+        for dt in self.itype:
+            with pytest.raises(ValueError, match="not compatible with"):
+                self.rfunc(np.zeros(3, dtype=np.int64), 1, size=(),
+                           endpoint=endpoint, dtype=dt)
+            with pytest.raises(ValueError, match="not compatible with"):
+                self.rfunc(np.array([], dtype=np.int64), 1, size=(),
+                           endpoint=endpoint, dtype=dt)
+            with pytest.raises(ValueError, match="shape mismatch"):
+                self.rfunc(np.zeros(3, dtype=np.int64), 1, size=(0,),
+                           endpoint=endpoint, dtype=dt)
+
     def test_error_byteorder(self):
         other_byteord_dt = '<i4' if sys.byteorder == 'big' else '>i4'
         with pytest.raises(ValueError):

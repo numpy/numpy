@@ -4,6 +4,8 @@
 import numpy as np
 cimport numpy as np
 
+from ._common cimport validate_output_shape
+
 __all__ = []
 
 np.import_array()
@@ -130,6 +132,7 @@ cdef object _rand_{{nptype}}_broadcast(np.ndarray low, np.ndarray high, object s
         out_arr = <np.ndarray>np.empty(it.shape, np.{{otype}})
 
     it = np.PyArray_MultiIterNew3(low_arr, high_arr, out_arr)
+    validate_output_shape(it.shape, out_arr)
     out_data = <{{utype}}_t *>np.PyArray_DATA(out_arr)
     cnt = np.PyArray_SIZE(out_arr)
     mask = last_rng = 0
@@ -243,6 +246,7 @@ cdef object _rand_{{nptype}}_broadcast(object low, object high, object size,
         out_arr = <np.ndarray>np.empty(it.shape, np.{{otype}})
 
     it = np.PyArray_MultiIterNew3(low_arr, high_arr, out_arr)
+    validate_output_shape(it.shape, out_arr)
     out_data = <uint64_t *>np.PyArray_DATA(out_arr)
     n = np.PyArray_SIZE(out_arr)
     mask = last_rng = 0
@@ -330,15 +334,14 @@ cdef object _rand_{{nptype}}(object low, object high, object size,
     cdef {{utype}}_t *out_data
     cdef np.npy_intp i, n, cnt
 
-    if size is not None:
-        if (np.prod(size) == 0):
-            return np.empty(size, dtype=np.{{otype}})
-
     low_arr = <np.ndarray>np.asarray(low)
     high_arr = <np.ndarray>np.asarray(high)
     low_ndim = np.PyArray_NDIM(low_arr)
     high_ndim = np.PyArray_NDIM(high_arr)
     if low_ndim == 0 and high_ndim == 0:
+        if size is not None and np.prod(size) == 0:
+            return np.empty(size, dtype=np.{{otype}})
+
         low = int(low_arr)
         high = int(high_arr)
         # Subtract 1 since internal generator produces on closed interval [low, high]
