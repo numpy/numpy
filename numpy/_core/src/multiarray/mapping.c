@@ -1507,6 +1507,28 @@ array_subscript(PyArrayObject *self, PyObject *op)
         }
     }
 
+    /* A matching leading-axis mask selects whole rows like take on axis 0. */
+    if (PyArray_CheckExact(op) && PyArray_CheckExact(self)) {
+        PyArrayObject *mask = (PyArrayObject *)op;
+        int type = PyArray_TYPE(self);
+        if (PyArray_TYPE(mask) == NPY_BOOL
+                && PyArray_NDIM(mask) == 1 && PyArray_NDIM(self) >= 2
+                && PyArray_DIM(mask, 0) == PyArray_DIM(self, 0)
+                && PyArray_IS_C_CONTIGUOUS(mask)
+                && PyArray_IS_C_CONTIGUOUS(self)
+                && PyArray_ISALIGNED(self) && PyArray_ISNOTSWAPPED(self)
+                && type >= NPY_BOOL && type <= NPY_CLONGDOUBLE) {
+            PyObject *where = PyArray_Nonzero(mask);
+            if (where == NULL) {
+                return NULL;
+            }
+            PyObject *out = PyArray_TakeFrom(
+                    self, PyTuple_GET_ITEM(where, 0), 0, NULL, NPY_RAISE);
+            Py_DECREF(where);
+            return out;
+        }
+    }
+
     /* Prepare the indices */
     index_type = prepare_index(self, op, indices, &index_num,
                                &ndim, &fancy_ndim, 1);

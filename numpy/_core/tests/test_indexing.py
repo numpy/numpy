@@ -301,6 +301,26 @@ class TestIndexing:
                          [4, 0, 6],
                          [0, 8, 0]])
 
+    @pytest.mark.parametrize("shape", [(0, 3), (4, 0), (5, 3), (5, 3, 2)])
+    @pytest.mark.parametrize("dtype", [np.bool_, np.int32, np.float64, np.complex128])
+    def test_leading_axis_boolean_mask(self, shape, dtype):
+        array = np.arange(np.prod(shape)).reshape(shape).astype(dtype)
+        nrows = shape[0]
+        for mask in (np.arange(nrows) % 2 == 0, np.ones(nrows, dtype=bool),
+                     np.zeros(nrows, dtype=bool)):
+            result = array[mask]
+            expected = array.take(np.flatnonzero(mask), axis=0)
+            assert_array_equal(result, expected)
+            assert_equal(result.dtype, array.dtype)
+            assert result.flags.c_contiguous
+            assert result.flags.owndata
+
+    def test_leading_axis_boolean_mask_fallbacks(self):
+        array = np.arange(48.0).reshape(8, 6)
+        mask = np.arange(8) % 3 == 0
+        for view in (array[::-1], np.asfortranarray(array), array.astype(object)):
+            assert_array_equal(view[mask], view.take(np.flatnonzero(mask), axis=0))
+
     def test_boolean_indexing_list(self):
         # Regression test for #13715. It's a use-after-free bug which the
         # test won't directly catch, but it will show up in valgrind.
