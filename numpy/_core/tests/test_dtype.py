@@ -363,6 +363,29 @@ class TestRecord:
         with pytest.raises(ValueError, match=".*and not string"):
             a.names = ["f0", b"not a unicode name"]
 
+    def test_mutate_error_bad_sequence(self):
+        a = np.dtype("i,i")
+
+        class BadSeq:
+            def __len__(self):
+                return 2
+
+            def __getitem__(self, i):
+                raise RuntimeError("getitem failed")
+
+        with pytest.raises(RuntimeError, match="getitem failed"):
+            a.names = BadSeq()
+
+        class BadLen:
+            def __len__(self):
+                raise RuntimeError("len failed")
+
+            def __getitem__(self, i):
+                return "f0"
+
+        with pytest.raises(RuntimeError, match="len failed"):
+            a.names = BadLen()
+
     def test_not_lists(self):
         """Test if an appropriate exception is raised when passing bad values to
         the dtype constructor.

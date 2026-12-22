@@ -2484,8 +2484,18 @@ arraydescr_names_set(
     }
 
     N = PyTuple_GET_SIZE(self->names);
-    if (!PySequence_Check(val) || PyObject_Size((PyObject *)val) != N) {
+    if (!PySequence_Check(val)) {
         /* Should be a TypeError, but this should be deprecated anyway. */
+        PyErr_Format(PyExc_ValueError,
+                "must replace all names at once with a sequence of length %d",
+                N);
+        return -1;
+    }
+    Py_ssize_t size = PyObject_Size((PyObject *)val);
+    if (size < 0) {
+        return -1;
+    }
+    if (size != N) {
         PyErr_Format(PyExc_ValueError,
                 "must replace all names at once with a sequence of length %d",
                 N);
@@ -2496,6 +2506,9 @@ arraydescr_names_set(
         PyObject *item;
         int valid;
         item = PySequence_GetItem(val, i);
+        if (item == NULL) {
+            return -1;
+        }
         valid = PyUnicode_Check(item);
         if (!valid) {
             PyErr_Format(PyExc_ValueError,
