@@ -440,11 +440,7 @@ npy_tokenizer_init(tokenizer_state *ts, parser_config *config)
     ts->pos = nullptr;
     ts->end = nullptr;
 
-    ts->field_buffer = nullptr;
-    ts->field_buffer_length = 0;
     ts->fields = nullptr;
-    ts->fields_size = 0;
-
     ts->field_buffer = (Py_UCS4 *)PyMem_Malloc(32 * sizeof(Py_UCS4));
     if (ts->field_buffer == nullptr) {
         PyErr_NoMemory();
