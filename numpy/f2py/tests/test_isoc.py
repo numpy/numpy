@@ -57,6 +57,14 @@ class TestISOC(util.F2PyTest):
         assert_allclose(out, exp_out)
         assert out.dtype == exp_out.dtype
 
+    def test_c_bool(self):
+        c = np.array([1, 0, 1], dtype=np.uint8)
+        assert self.module.coddity.not_cbool(True, c) == 0
+        assert self.module.coddity.not_cbool(False, c) == 1
+        assert c.tolist() == [1, 0, 1]  # inverted twice
+        assert self.module.coddity.is_positive_cbool(3) == 1
+        assert self.module.coddity.is_positive_cbool(-3) == 0
+
 
 def test_process_f2cmap_dict():
     from numpy.f2py.auxfuncs import process_f2cmap_dict
