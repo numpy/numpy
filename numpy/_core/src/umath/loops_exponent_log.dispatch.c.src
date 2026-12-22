@@ -1273,6 +1273,20 @@ AVX512_SKX_frexp_@TYPE@(char **args, npy_intp const *dimensions, npy_intp const 
 /********************************************************************************
  ** Defining ufunc inner functions
  ********************************************************************************/
+#if NPY_SIMD
+/*
+ * Vectorized ldexp with Highway, see loops_ldexp.dispatch.cpp. The kernels
+ * only exist for the dispatch targets of that file, so the dispatch calls
+ * below expand to nothing on CPUs without them and the scalar loops are used
+ * instead.
+ */
+#include "loops_ldexp.dispatch.h"
+NPY_CPU_DISPATCH_DECLARE_XB(int npy_hwy_ldexp_f32,
+        (char **args, npy_intp len, npy_intp const *steps))
+NPY_CPU_DISPATCH_DECLARE_XB(int npy_hwy_ldexp_f64,
+        (char **args, npy_intp len, npy_intp const *steps))
+#endif
+
 /**begin repeat
  * #func = exp, log#
  * #scalarf = npy_expf, npy_logf#
@@ -1381,6 +1395,22 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_ldexp)
         (!is_mem_overlap(args[1], steps[1], args[2], steps[2], dimensions[0]))) {
         AVX512_SKX_ldexp_@TYPE@(args, dimensions, steps);
         return;
+    }
+#endif
+#if NPY_SIMD
+    /* gathering the inputs costs more than the kernel saves, so strided
+     * inputs keep the scalar loop */
+    if ((steps[0] == sizeof(@type@)) &&
+        ((steps[1] == sizeof(int)) || (steps[1] == 0)) &&
+        (npyv_storable_stride_@suffix@(steps[2])) &&
+        (!is_mem_overlap(args[0], steps[0], args[2], steps[2], dimensions[0])) &&
+        (!is_mem_overlap(args[1], steps[1], args[2], steps[2], dimensions[0]))) {
+        int handled = 0;
+        NPY_CPU_DISPATCH_CALL_XB(handled = npy_hwy_ldexp_@suffix@,
+                                 (args, dimensions[0], steps));
+        if (handled) {
+            return;
+        }
     }
 #endif
     BINARY_LOOP {
