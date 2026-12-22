@@ -303,8 +303,12 @@ assert_type(np.object_({"spam": "food", "ham": "food"}), dict[str, str])
 @type_check_only
 class subvoid(np.void): ...  # type:ignore[misc]
 
+_subvoid_dtype: np.dtype[subvoid]
+
 assert_type(subvoid(0), subvoid)
 assert_type(np.record(0), np.record)
+assert_type(np.void(None, _subvoid_dtype), subvoid)
+assert_type(np.record(None, _subvoid_dtype), subvoid)
 
 # the following only fail in mypy; pyright/pyrefly/ty correctly infer `np.void`:
 assert_type(subvoid(0, dtype=[("x", np.int8)]), np.void)  # type:ignore[assert-type]
