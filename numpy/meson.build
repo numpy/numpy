@@ -157,6 +157,26 @@ endif
 have_blas = blas.found()
 if have_blas
   _args_blas = ['-DHAVE_CBLAS']  # note: used for C and C++ via `blas_dep` below
+  if (blas.name() == 'accelerate' and host_machine.system() == 'darwin' and
+      host_machine.cpu_family() == 'aarch64')
+    if cc.links(
+        '''
+        #include <Accelerate/Accelerate.h>
+        #if !TARGET_OS_OSX
+        #error Requires macOS
+        #endif
+        int main(void) {
+            float a[4] = {0}, b[4];
+            vDSP_mtrans(a, 1, b, 1, 2, 2);
+            return 0;
+        }
+        ''',
+        dependencies: blas,
+        name: 'Accelerate vDSP_mtrans'
+    )
+      _args_blas += ['-DNPY_HAVE_VDSP_MTRANS']
+    endif
+  endif
   if use_ilp64
     _args_blas += ['-DHAVE_BLAS_ILP64']
     if 'openblas' in blas.name()

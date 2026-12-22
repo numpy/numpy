@@ -29,6 +29,10 @@
 
 #include "umathmodule.h"
 
+#if defined(NPY_HAVE_VDSP_MTRANS) && defined(__arm64__)
+    #include <Accelerate/Accelerate.h>
+#endif
+
 #define NPY_ALIGNED_CASTING_FLAG 1
 
 /*
@@ -117,6 +121,28 @@ raw_array_assign_array(int ndim, npy_intp const *shape,
         src_strides_it[0] = -src_strides_it[0];
         dst_strides_it[0] = -dst_strides_it[0];
     }
+
+#if defined(NPY_HAVE_VDSP_MTRANS) && defined(__arm64__)
+    /*
+     * Dense copies between opposite orders are transposes in memory.
+     * Raw iteration puts the fastest destination axis first and may
+     * have coalesced axes. The caller already handled overlap.
+     * Limit both axes to the measured range before computing strides.
+     */
+    if (ndim == 2 && aligned && !same_value_cast && src_dtype == dst_dtype &&
+            src_dtype->type_num == NPY_FLOAT && PyDataType_ISNOTSWAPPED(src_dtype) &&
+            sizeof(float) == 4 && src_dtype->elsize == 4 &&
+            shape_it[0] >= 64 && shape_it[0] <= 4096 &&
+            shape_it[1] >= 64 && shape_it[1] <= 4096 &&
+            dst_strides_it[0] == 4 && dst_strides_it[1] == 4 * shape_it[0] &&
+            src_strides_it[1] == 4 && src_strides_it[0] == 4 * shape_it[1]) {
+        NPY_BEGIN_THREADS_THRESHOLDED(shape_it[0] * shape_it[1]);
+        vDSP_mtrans((const float *)src_data, 1, (float *)dst_data, 1,
+                    (vDSP_Length)shape_it[1], (vDSP_Length)shape_it[0]);
+        NPY_END_THREADS;
+        return 0;
+    }
+#endif
 
     /* Get the function to do the casting */
     NPY_cast_info cast_info;

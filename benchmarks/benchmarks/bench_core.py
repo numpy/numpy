@@ -3,6 +3,22 @@ import numpy as np
 from .common import Benchmark
 
 
+class CopyOppositeOrder(Benchmark):
+    params = [[(32, 32), (65, 79), (768, 768), (768, 3072), (4096, 64)],
+              ["C", "F"]]
+    param_names = ["shape", "order"]
+
+    def setup(self, shape, order):
+        self.src = np.ones(shape, dtype=np.float32, order=order)
+        self.dst = np.empty_like(self.src, order="F" if order == "C" else "C")
+
+    def time_copyto(self, shape, order):
+        np.copyto(self.dst, self.src)
+
+    def time_copy(self, shape, order):
+        self.src.copy(order="F" if order == "C" else "C")
+
+
 class IsSubDType(Benchmark):
     params = [[np.dtype('f8'), np.float64, np.floating]] * 2
     param_names = ['arg1', 'arg2']
