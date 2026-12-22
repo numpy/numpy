@@ -85,6 +85,9 @@ PyArray_Type and PyArrayObject
    As of NumPy 1.20, the size of this struct is not considered part of
    the NumPy ABI (see note at the end of the member list).
 
+   When targeting ``abi3t``, this struct is opaque. Use accessors such as
+   :c:func:`PyArray_NDIM` and :c:func:`PyArray_DATA` to access array properties.
+
    .. code-block:: c
 
       typedef struct PyArrayObject {
@@ -255,6 +258,8 @@ PyArrayDescr_Type and PyArray_Descr
 
    See the note in :c:func:`PyArray_RegisterDataType` for details.
 
+   This type is not available when targeting ``abi3t``.
+
 .. c:type:: PyArray_Descr
 
    The :c:type:`PyArray_Descr` structure lies at the heart of the
@@ -267,6 +272,9 @@ PyArrayDescr_Type and PyArray_Descr
    - Never declare a non-pointer instance of the struct
    - Never perform pointer arithmetic
    - Never use ``sizeof(PyArray_Descr)``
+
+   When targeting ``abi3t``, this struct is opaque. Use accessors such as
+   :c:func:`PyDataType_ELSIZE` to access descriptor properties.
 
    It has the following structure:
 
@@ -989,6 +997,8 @@ PyUFunc_Type and PyUFuncObject
    - Never perform pointer arithmetic
    - Never use ``sizeof(PyUFuncObject)``
 
+   When targeting ``abi3t``, this struct is opaque.
+
    It has the following structure:
 
    .. code-block:: c
@@ -1228,6 +1238,9 @@ PyArrayIter_Type and PyArrayIterObject
    information about an array. This can be adjusted as needed for
    "broadcasting," or to loop over only specific dimensions.
 
+   When targeting ``abi3t``, this struct is opaque. Use accessors such as
+   :c:func:`PyArray_ITER_DATA` to access the current item.
+
    .. code-block:: c
 
       typedef struct {
@@ -1327,6 +1340,9 @@ PyArrayMultiIter_Type and PyArrayMultiIterObject
 
 .. c:type:: PyArrayMultiIterObject
 
+   When targeting ``abi3t``, this struct is opaque. Use accessors such as
+   :c:func:`PyArray_MultiIter_DATA` to access the current item.
+
    .. code-block:: c
 
       typedef struct {
@@ -1384,6 +1400,8 @@ PyArrayNeighborhoodIter_Type and PyArrayNeighborhoodIterObject
    :c:data:`PyArrayNeighborhoodIter_Type` is the
    :c:type:`PyArrayNeighborhoodIterObject`.
 
+   When targeting ``abi3t``, this struct is opaque.
+
    .. code-block:: c
 
       typedef struct {
@@ -1433,6 +1451,7 @@ of these scalar objects is not exposed to C-code. The function
 value from the array scalar and the function :c:func:`PyArray_Scalar`
 (...) can be used to construct an array scalar from a C-value.
 
+When targeting ``abi3t``, the scalar struct are opaque. 
 
 Other C-structures
 ==================
@@ -1482,6 +1501,8 @@ PyArray_Chunk
    == :c:data:`NPY_SIZEOF_INTP`), the len member also matches an equivalent
    member of the buffer object. It is useful to represent a generic
    single-segment chunk of memory.
+
+   This type is not available when targeting ``abi3t``.
 
    .. code-block:: c
 
