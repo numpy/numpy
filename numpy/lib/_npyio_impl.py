@@ -2457,13 +2457,19 @@ def genfromtxt(fname, dtype=float, comments='#', delimiter=None,
                 else:
                     mdtype = bool
                 outputmask = np.array(masks, dtype=mdtype)
-    # Try to take care of the missing data we missed
+    # Also match equivalent values with different spellings, e.g. -9 and -9.0.
     names = output.dtype.names
     if usemask and names:
         for (name, conv) in zip(names, converters):
-            missing_values = [conv(_) for _ in conv.missing_values
-                              if _ != '']
-            for mval in missing_values:
+            for marker in conv.missing_values:
+                if marker == '':
+                    continue
+                # Calling conv directly would substitute the fill value for
+                # unparseable markers and mask valid data equal to it.
+                try:
+                    mval = conv.func(marker)
+                except ValueError:
+                    continue
                 outputmask[name] |= (output[name] == mval)
     # Construct the final array
     if usemask:
