@@ -1167,6 +1167,12 @@ array_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds)
 
     itemsize = descr->elsize;
 
+    if (buffer.ptr != NULL && offset < 0) {
+        PyErr_SetString(PyExc_ValueError,
+                        "offset must be non-negative");
+        goto fail;
+    }
+
     if (strides.len != -1) {
         npy_intp nb, off;
         if (strides.len != dims.len) {

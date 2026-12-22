@@ -1514,6 +1514,25 @@ class TestCreation:
         with pytest.raises(ValueError, match="object too deep for desired array"):
             np.array(data, ndmax=1, dtype=object)
 
+    @pytest.mark.parametrize("offset", [-1, -8, -2**62])
+    @pytest.mark.parametrize("kwargs", [
+        pytest.param({"shape": (2,)}, id="shape"),
+        pytest.param({"shape": (-1,)}, id="infer-shape"),
+        pytest.param({"shape": (2,), "strides": (8,)}, id="strides"),
+    ])
+    def test_buffer_negative_offset(self, offset, kwargs):
+        # gh-33801: a negative offset used to point before the buffer
+        buf = np.arange(4, dtype=np.int64).tobytes()
+        with pytest.raises(ValueError, match="offset must be non-negative"):
+            np.ndarray(dtype=np.int64, buffer=buf, offset=offset, **kwargs)
+
+    def test_buffer_zero_offset(self):
+        buf = np.arange(4, dtype=np.int64).tobytes()
+        arr = np.ndarray((4,), dtype=np.int64, buffer=buf, offset=0)
+        assert_array_equal(arr, np.frombuffer(buf, dtype=np.int64))
+        arr = np.ndarray((2,), dtype=np.int64, buffer=buf, offset=16)
+        assert_array_equal(arr, [2, 3])
+
 
 class TestStructured:
     def test_subarray_field_access(self):
