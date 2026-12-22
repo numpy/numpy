@@ -1452,6 +1452,21 @@ class TestCreation:
         assert arr.shape == (2, 2)
         assert arr.dtype == object
 
+    def test_ndmax_dtype_object_does_not_convert(self):
+        # gh-28651, objects at depth ndmax are stored as is
+        class ArrayLike:
+            def __array__(self, dtype=None, copy=None):
+                raise AssertionError("should not be called")
+
+        obj = ArrayLike()
+        arr = np.array([[1, obj], [obj, 2]], dtype=object, ndmax=2)
+        assert arr.shape == (2, 2)
+        assert arr[0, 1] is obj and arr[1, 0] is obj
+
+        arr = np.array([[obj], 1], dtype=object, ndmax=2)
+        assert arr.shape == (2,)
+        assert arr[0][0] is obj
+
     def test_ndmax_equal_to_actual_dims(self):
         data = [[1, 2], [3, 4]]
         arr = np.array(data, ndmax=2)

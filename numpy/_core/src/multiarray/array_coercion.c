@@ -967,6 +967,7 @@ PyArray_AdaptDescriptorToArray(
  * @param obj The current (possibly nested) object
  * @param curr_dims The current depth, i.e. initially 0 and increasing.
  * @param max_dims Maximum number of dimensions, modified during discovery.
+ * @param leaf_depth Depth at which objects are stored as is, or -1.
  * @param out_descr dtype instance (or NULL) to promoted and update.
  * @param out_shape The current shape (updated)
  * @param coercion_cache_tail_ptr The tail of the linked list of coercion
@@ -983,14 +984,20 @@ PyArray_AdaptDescriptorToArray(
  */
 NPY_NO_EXPORT int
 PyArray_DiscoverDTypeAndShape_Recursive(
-        PyObject *obj, int curr_dims, int max_dims, PyArray_Descr**out_descr,
-        npy_intp out_shape[NPY_MAXDIMS],
+        PyObject *obj, int curr_dims, int max_dims, int leaf_depth,
+        PyArray_Descr**out_descr, npy_intp out_shape[NPY_MAXDIMS],
         coercion_cache_obj ***coercion_cache_tail_ptr,
         PyArray_DTypeMeta *fixed_DType, enum _dtype_discovery_flags *flags,
         int copy)
 {
     PyArrayObject *arr = NULL;
     PyObject *seq;
+
+    if (curr_dims == leaf_depth) {
+        return handle_scalar(
+                obj, curr_dims, &max_dims, out_descr, out_shape, fixed_DType,
+                flags, NULL);
+    }
 
     /*
      * The first step is to find the DType class if it was not provided,
@@ -1209,7 +1216,7 @@ PyArray_DiscoverDTypeAndShape_Recursive(
     /* Recursive call for each sequence item */
     for (Py_ssize_t i = 0; i < size; i++) {
         max_dims = PyArray_DiscoverDTypeAndShape_Recursive(
-                objects[i], curr_dims + 1, max_dims,
+                objects[i], curr_dims + 1, max_dims, leaf_depth,
                 out_descr, out_shape, coercion_cache_tail_ptr, fixed_DType,
                 flags, copy);
 
@@ -1319,9 +1326,15 @@ PyArray_DiscoverDTypeAndShape(
         }
     }
 
+    int leaf_depth = -1;
+    if (fixed_DType != NULL && fixed_DType->type_num == NPY_OBJECT &&
+            max_dims > 0) {
+        leaf_depth = max_dims;
+    }
+
     int ndim = PyArray_DiscoverDTypeAndShape_Recursive(
-            obj, 0, max_dims, out_descr, out_shape, &coercion_cache,
-            fixed_DType, &flags, copy);
+            obj, 0, max_dims, leaf_depth, out_descr, out_shape,
+            &coercion_cache, fixed_DType, &flags, copy);
     if (ndim < 0) {
         goto fail;
     }
