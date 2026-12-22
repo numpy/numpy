@@ -322,8 +322,9 @@ PyArray_RemoveSmallest(PyArrayMultiIterObject *multi)
 /* Returns an array scalar holding the element desired */
 
 static PyObject *
-arrayiter_next(PyArrayIterObject *it)
+arrayiter_next(PyObject *it_obj)
 {
+    PyArrayIterObject *it = (PyArrayIterObject *)it_obj;
     PyObject *ret;
 
     if (it->index < it->size) {
@@ -1102,7 +1103,7 @@ NPY_NO_EXPORT PyTypeObject PyArrayIter_Type = {
     .tp_as_mapping = &iter_as_mapping,
     .tp_flags = Py_TPFLAGS_DEFAULT,
     .tp_richcompare = (richcmpfunc)iter_richcompare,
-    .tp_iternext = (iternextfunc)arrayiter_next,
+    .tp_iternext = arrayiter_next,
     .tp_methods = iter_methods,
     .tp_members = iter_members,
     .tp_getset = iter_getsets,

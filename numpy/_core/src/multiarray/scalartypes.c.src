@@ -95,7 +95,7 @@ gentype_dealloc(PyObject *v)
 }
 
 static void
-gentype_free(PyObject *v)
+gentype_free(void *v)
 {
     /*
      * have an explicit tp_free to enforce inheritance from it.
@@ -4787,7 +4787,7 @@ initialize_numeric_types(void)
     PyGenericArrType_Type.tp_getset = gentype_getsets;
     PyGenericArrType_Type.tp_new = NULL;
     PyGenericArrType_Type.tp_alloc = PyType_GenericAlloc;
-    PyGenericArrType_Type.tp_free = (freefunc)gentype_free;
+    PyGenericArrType_Type.tp_free = gentype_free;
     PyGenericArrType_Type.tp_richcompare = gentype_richcompare;
     PyGenericArrType_Type.tp_as_buffer = &gentype_arrtype_as_buffer;
 
