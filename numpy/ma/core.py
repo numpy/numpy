@@ -7117,7 +7117,7 @@ def minmax(obj, axis=None, out=None, fill_value=None, keepdims=np._NoValue):
     out : tuple of array_like, optional
         A tuple ``(min, max)`` of alternative output arrays in which to place
         the result.  Must be of the same shape and buffer length as the
-        expected output.
+        expected output, and the two arrays must not share memory.
     fill_value : scalar or None, optional
         Value used to fill in the masked values.
         If None, use the output of `minimum_fill_value` for the minimum and of
