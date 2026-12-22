@@ -315,7 +315,8 @@ PyArray_AssignArray(PyArrayObject *dst, PyArrayObject *src,
                     PyArrayObject *wheremask,
                     NPY_CASTING casting)
 {
-    int copied_src = 0;
+    int ret = -1;
+    PyArrayObject *tmp = NULL;
     PyArrayObject *mask_copy = NULL;
     npy_intp src_strides[NPY_MAXDIMS];
 
@@ -359,7 +360,7 @@ PyArray_AssignArray(PyArrayObject *dst, PyArrayObject *src,
     }
 
     if (PyArray_FailUnlessWriteable(dst, "assignment destination") < 0) {
-        goto fail;
+        goto finish;
     }
 
     /* Check the casting rule */
@@ -367,105 +368,78 @@ PyArray_AssignArray(PyArrayObject *dst, PyArrayObject *src,
                                 PyArray_DESCR(dst), casting)) {
         npy_set_invalid_cast_error(
                 PyArray_DESCR(src), PyArray_DESCR(dst), casting, NPY_FALSE);
-        goto fail;
+        goto finish;
     }
 
-    int src_crosses_dst = 0;
-    int src_axis = PyArray_NDIM(src) - 1;
-    int dst_is_1d = PyArray_NDIM(dst) == 1;
     /* Equal strides keep the distance between paired elements constant. */
-    if (dst_is_1d && PyArray_STRIDE(dst, 0) != PyArray_STRIDE(src, src_axis) &&
-            PyArray_DIM(dst, 0) > 1 &&
-            PyArray_DIM(src, src_axis) == PyArray_DIM(dst, 0)) {
-        npy_uintp last = PyArray_DIM(dst, 0) - 1;
-        npy_uintp src_first = (npy_uintp)PyArray_DATA(src);
-        npy_uintp dst_first = (npy_uintp)PyArray_DATA(dst);
-        npy_uintp src_last = src_first + last * PyArray_STRIDE(src, src_axis);
-        npy_uintp dst_last = dst_first + last * PyArray_STRIDE(dst, 0);
+    int src_axis = PyArray_NDIM(src) - 1;
+    npy_intp src_stride = PyArray_STRIDE(src, src_axis);
+    npy_intp dst_stride = PyArray_NDIM(dst) == 1 ? PyArray_STRIDE(dst, 0) : 0;
+    int needs_copy = 0;
+    int copy_mask = 0;
+    if (PyArray_NDIM(dst) > 1 || PyArray_HASFIELDS(dst) ||
+            (src_stride < 0 && dst_stride > 0) ||
+            (src_stride > 0 && dst_stride < 0)) {
+        needs_copy = arrays_overlap(src, dst);
+    }
+    else if (PyArray_NDIM(dst) == 1 && src_stride != dst_stride &&
+            PyArray_DIM(src, src_axis) == PyArray_DIM(dst, 0) &&
+            PyArray_SIZE(src) == PyArray_DIM(dst, 0) &&
+            solve_may_share_memory(src, dst, 1) != 0) {
         /*
-         * The inner loop starts at the low end of dst and reverses if
-         * src is below dst there.
+         * The inner loop reverses if src starts below dst in memory.
+         * A temporary is needed if this order flips at the other end.
          */
-        if (PyArray_STRIDE(dst, 0) < 0) {
-            src_crosses_dst = src_last < dst_last ?
-                    src_first > dst_first : src_first < dst_first;
+        npy_uintp last = PyArray_DIM(dst, 0) - 1;
+        npy_uintp low = dst_stride < 0 ? last : 0;
+        npy_uintp high = last - low;
+        npy_uintp src_data = (npy_uintp)PyArray_DATA(src);
+        npy_uintp dst_data = (npy_uintp)PyArray_DATA(dst);
+        int reverse = src_data + low * src_stride < dst_data + low * dst_stride;
+        npy_uintp src_end = src_data + high * src_stride;
+        npy_uintp dst_end = dst_data + high * dst_stride;
+        needs_copy = reverse ? src_end > dst_end : src_end < dst_end;
+
+        /* Keep the selection stable across passes and writes to dst. */
+        copy_mask = wheremask != NULL &&
+                (needs_copy || solve_may_share_memory(dst, wheremask, 1) != 0);
+    }
+
+    if (copy_mask) {
+        npy_intp stride;
+        if (broadcast_strides(1, PyArray_DIMS(dst), PyArray_NDIM(wheremask),
+                PyArray_DIMS(wheremask), PyArray_STRIDES(wheremask),
+                "where mask", &stride) < 0) {
+            goto finish;
+        }
+        if (stride != 0) {
+            mask_copy = (PyArrayObject *)PyArray_FromArray(wheremask, NULL,
+                    NPY_ARRAY_ENSURECOPY | NPY_ARRAY_ENSUREARRAY);
+            if (mask_copy == NULL) {
+                goto finish;
+            }
+            wheremask = mask_copy;
+        }
+        else if (*(npy_bool *)PyArray_DATA(wheremask)) {
+            wheremask = NULL;  /* Broadcast True selects everything. */
         }
         else {
-            src_crosses_dst = src_first < dst_first ?
-                    src_last > dst_last : src_last < dst_last;
+            needs_copy = 0;  /* Broadcast False writes nothing. */
         }
     }
 
-    /*
-     * When ndim is 1 and the strides point in the same direction,
-     * the lower-level inner loop handles copying
-     * of overlapping data. For bigger ndim and opposite-strided 1D
-     * data, we make a temporary copy of 'src' if 'src' and 'dst' overlap.
-     * Compare the starts of paired source and destination elements. If their
-     * order changes between the first and last pair, also take the temporary
-     * when the arrays may overlap.
-     */
-    int needs_copy = ((dst_is_1d && PyArray_NDIM(src) >= 1 &&
-                    PyArray_STRIDES(dst)[0] *
-                            PyArray_STRIDES(src)[PyArray_NDIM(src) - 1] < 0) ||
-                    PyArray_NDIM(dst) > 1 || PyArray_HASFIELDS(dst)) &&
-                    arrays_overlap(src, dst);
-    if (needs_copy || (src_crosses_dst &&
-            PyArray_SIZE(src) == PyArray_DIM(dst, 0) &&
-            solve_may_share_memory(src, dst, 1) != 0)) {
-        PyArrayObject *tmp;
-
-        if (!needs_copy && wheremask != NULL) {
-            if (PyArray_NDIM(wheremask) == 0 &&
-                    PyArray_TYPE(wheremask) == NPY_BOOL) {
-                if (!*(npy_bool *)PyArray_DATA(wheremask)) {
-                    return 0;
-                }
-                wheremask = NULL;
-            }
-            else {
-                npy_intp mask_stride;
-                if (broadcast_strides(1, PyArray_DIMS(dst),
-                        PyArray_NDIM(wheremask), PyArray_DIMS(wheremask),
-                        PyArray_STRIDES(wheremask), "where mask",
-                        &mask_stride) < 0) {
-                    goto fail;
-                }
-                /* Both passes must use the same selection, even if a
-                 * conversion callback changes the caller's mask. */
-                mask_copy = (PyArrayObject *)PyArray_FromArray(wheremask,
-                        NULL, NPY_ARRAY_ENSURECOPY | NPY_ARRAY_ENSUREARRAY);
-                if (mask_copy == NULL) {
-                    goto fail;
-                }
-                wheremask = mask_copy;
-                if (PyArray_SIZE(mask_copy) == 1 &&
-                        !*(npy_bool *)PyArray_DATA(mask_copy)) {
-                    /* Keep cast setup even though no elements are selected. */
-                    goto broadcast_src;
-                }
-            }
-        }
-
-        /*
-         * Allocate a temporary copy array.
-         */
-        tmp = (PyArrayObject *)PyArray_NewLikeArray(dst,
-                                        NPY_KEEPORDER, NULL, 0);
+    if (needs_copy) {
+        /* Cast into a temporary before writing to dst. */
+        tmp = (PyArrayObject *)PyArray_NewLikeArray(dst, NPY_KEEPORDER, NULL, 0);
         if (tmp == NULL) {
-            goto fail;
+            goto finish;
         }
-
         if (PyArray_AssignArray(tmp, src, mask_copy, NPY_UNSAFE_CASTING) < 0) {
-            Py_DECREF(tmp);
-            goto fail;
+            goto finish;
         }
-
         src = tmp;
-        copied_src = 1;
     }
 
-broadcast_src:
     /* Broadcast 'src' to 'dst' for raw iteration */
     if (PyArray_NDIM(src) > PyArray_NDIM(dst)) {
         int ndim_tmp = PyArray_NDIM(src);
@@ -485,7 +459,7 @@ broadcast_src:
                     ndim_tmp, src_shape_tmp,
                     src_strides_tmp, "input array",
                     src_strides) < 0) {
-            goto fail;
+            goto finish;
         }
     }
     else {
@@ -493,7 +467,7 @@ broadcast_src:
                     PyArray_NDIM(src), PyArray_DIMS(src),
                     PyArray_STRIDES(src), "input array",
                     src_strides) < 0) {
-            goto fail;
+            goto finish;
         }
     }
 
@@ -508,10 +482,8 @@ broadcast_src:
         }
         else {
             /* where=False copies nothing */
-            if (copied_src) {
-                Py_DECREF(src);
-            }
-            return 0;
+            ret = 0;
+            goto finish;
         }
     }
 
@@ -525,13 +497,9 @@ broadcast_src:
     }
 
     if (wheremask == NULL) {
-        /* A straightforward value assignment */
-        /* Do the assignment with raw array iteration */
-        if (raw_array_assign_array(PyArray_NDIM(dst), PyArray_DIMS(dst),
+        ret = raw_array_assign_array(PyArray_NDIM(dst), PyArray_DIMS(dst),
                 PyArray_DESCR(dst), PyArray_DATA(dst), PyArray_STRIDES(dst),
-                PyArray_DESCR(src), PyArray_DATA(src), src_strides, flags) < 0){
-            goto fail;
-        }
+                PyArray_DESCR(src), PyArray_DATA(src), src_strides, flags);
     }
     else {
         npy_intp wheremask_strides[NPY_MAXDIMS];
@@ -541,31 +509,19 @@ broadcast_src:
                     PyArray_NDIM(wheremask), PyArray_DIMS(wheremask),
                     PyArray_STRIDES(wheremask), "where mask",
                     wheremask_strides) < 0) {
-            goto fail;
+            goto finish;
         }
 
-        /* A straightforward where-masked assignment */
-         /* Do the masked assignment with raw array iteration */
-        if (raw_array_wheremasked_assign_array(
+        ret = raw_array_wheremasked_assign_array(
                 PyArray_NDIM(dst), PyArray_DIMS(dst),
                 PyArray_DESCR(dst), PyArray_DATA(dst), PyArray_STRIDES(dst),
                 PyArray_DESCR(src), PyArray_DATA(src), src_strides,
                 PyArray_DESCR(wheremask), PyArray_DATA(wheremask),
-                        wheremask_strides, flags) < 0) {
-            goto fail;
-        }
+                wheremask_strides, flags);
     }
 
-    if (copied_src) {
-        Py_DECREF(src);
-    }
+finish:
+    Py_XDECREF(tmp);
     Py_XDECREF(mask_copy);
-    return 0;
-
-fail:
-    Py_XDECREF(mask_copy);
-    if (copied_src) {
-        Py_DECREF(src);
-    }
-    return -1;
+    return ret;
 }

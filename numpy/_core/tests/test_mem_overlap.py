@@ -98,13 +98,15 @@ def test_overlapping_flat_assignment(use_setter):
     assert_array_equal(x, expected)
 
 
-def test_empty_flat_slice_does_not_copy_source():
+def test_empty_flat_index_does_not_copy_source():
     class NoCopy(np.ndarray):
         def __array_finalize__(self, obj):
             assert not self.flags.owndata
 
     a = np.arange(5).view(NoCopy)
     a.flat[:0] = a
+    a.flat[np.array([], dtype=int)] = a
+    a.flat[np.array([], dtype=bool)] = a
 
 
 def test_copyto_overlapping_where_mask():
@@ -115,6 +117,11 @@ def test_copyto_overlapping_where_mask():
     np.copyto(expected[::2], s.copy(), where=mask.copy())
     np.copyto(a[::2], s, where=mask)
     assert_array_equal(a, expected)
+
+    # The source can be read in place, but the first write changes the mask.
+    a = np.array([False, True, True, False])
+    np.copyto(a[1::2], a[:2], where=a[3:0:-2])
+    assert_array_equal(a, [False, True, True, True])
 
 
 def test_copyto_overlapping_masked_cast():
