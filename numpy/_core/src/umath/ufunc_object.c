@@ -2376,9 +2376,23 @@ reducelike_promote_and_resolve_multi(PyUFuncObject *ufunc,
         return NULL;
     }
 
+    /*
+     * For each accumulator with the input's DType, infer its descriptor
+     * from the inputs as in the single-output case.  Keep the original
+     * operands for validate_casting().
+     */
+    PyArrayObject *resolve_ops[NPY_MAXARGS];
+    memcpy(resolve_ops, ops, fwd_nargs * sizeof(*ops));
+    for (int i = nin; i < fwd_nargs; i++) {
+        if (fwd_signature[i] == stream_DType) {
+            resolve_ops[i] = NULL;
+        }
+    }
+
     PyArray_Descr *fwd_descrs[NPY_MAXARGS];
     int res = resolve_descriptors(fwd_nargs, ufunc, ufuncimpl,
-            ops, fwd_descrs, fwd_signature, operation_DTypes, NULL, casting);
+            resolve_ops, fwd_descrs, fwd_signature, operation_DTypes,
+            NULL, casting);
     if (res < 0) {
         return NULL;
     }
@@ -2534,6 +2548,17 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
     }
 
     /*
+     * If `arr` already has the accumulator's DType, one of its elements is a
+     * valid accumulator.  Resolve with its descriptor rather than the one of
+     * `out`, so that `out` is only a destination for the result.
+     */
+    PyArrayObject *resolve_ops[3] = {ops[0], arr, _out};
+    if (NPY_DTYPE(PyArray_DESCR(arr)) == signature[0]) {
+        resolve_ops[0] = arr;
+        resolve_ops[2] = NULL;
+    }
+
+    /*
      * Find the correct descriptors for the operation.  We use unsafe casting
      * for historic reasons: The logic ufuncs required it to cast everything to
      * boolean.  However, we now special case the logical ufuncs, so that the
@@ -2541,7 +2566,7 @@ reducelike_promote_and_resolve(PyUFuncObject *ufunc,
      * (although this should possibly happen through a deprecation)
      */
     int res = resolve_descriptors(3, ufunc, ufuncimpl,
-            ops, out_descrs, signature, operation_DTypes, NULL, casting);
+            resolve_ops, out_descrs, signature, operation_DTypes, NULL, casting);
     if (res < 0) {
         return NULL;
     }
@@ -3238,6 +3263,7 @@ PyUFunc_Accumulate(PyUFuncObject *ufunc, PyArrayObject *arr,
     /* The per-operand flags for the outer loop */
     for (int i = 0; i < nout; i++) {
         op_flags[i] = NPY_ITER_READWRITE |
+                      NPY_ITER_ACCUMULATOR |
                       NPY_ITER_NO_BROADCAST |
                       NPY_ITER_ALLOCATE |
                       NPY_ITER_NO_SUBTYPE;
@@ -3764,6 +3790,7 @@ PyUFunc_Reduceat(PyUFuncObject *ufunc, PyArrayObject *arr, PyArrayObject *ind,
                           NPY_ITER_ALLOCATE|
                           NPY_ITER_NO_SUBTYPE|
                           NPY_ITER_UPDATEIFCOPY|
+                          NPY_ITER_ACCUMULATOR|
                           NPY_ITER_ALIGNED;
         }
         op_flags[nout] = NPY_ITER_READONLY|
