@@ -122,7 +122,7 @@ raw_array_assign_array(int ndim, npy_intp const *shape,
         dst_strides_it[0] = -dst_strides_it[0];
     }
 
-#if defined(NPY_HAVE_VDSP_MTRANS) && defined(__arm64__)
+#if defined(NPY_HAVE_VDSP_MTRANS) && defined(__arm64__) && TARGET_OS_OSX
     /*
      * Dense copies between opposite orders are transposes in memory.
      * Raw iteration puts the fastest destination axis first and may
