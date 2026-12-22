@@ -153,6 +153,25 @@ This version replaces the ASCII string (which in practice was latin1) with
 a utf8-encoded string, so supports structured types with any unicode field
 names.
 
+Container format
+----------------
+
+The ``.npz`` format is a ZIP archive containing one ``.npy`` file
+for each array. The member names are formed by appending
+``.npy`` to the array keys.
+
+For :func:`numpy.savez`, arrays are stored without compression
+(``ZIP_STORED``). For :func:`numpy.savez_compressed`, arrays are
+compressed using DEFLATE (``ZIP_DEFLATED``).
+
+Keyword arguments are written first, in insertion order,
+followed by positional arguments named ``arr_0``, ``arr_1``,
+and so on.
+
+ZIP64 is requested for each archive member.
+
+
+
 Notes
 -----
 The ``.npy`` format, including motivation for creating it and a comparison of
