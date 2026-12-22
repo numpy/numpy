@@ -3503,7 +3503,8 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
         multiple axes, instead of a single axis or all the axes as before.
     out : tuple of ndarray, optional
         A tuple ``(min, max)`` of two arrays in which to place the result.
-        Must be of the same shape and buffer length as the expected output.
+        Must be of the same shape and buffer length as the expected output,
+        and the two arrays must not share memory.
         See :ref:`ufuncs-output-type` for more details.
     keepdims : bool, optional
         If this is set to True, the axes which are reduced are left
@@ -3554,6 +3555,17 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     (array([0, 2]), array([1, 3]))
 
     """
+    if (type(out) is tuple and len(out) == 2
+            and out[0] is not None and out[1] is not None):
+        # max_work=1 bounds the solver, which is exponential in the worst
+        # case, as in the iterator's overlap check. It still decides common
+        # layouts; undecided ones are not rejected.
+        try:
+            shared = np.shares_memory(out[0], out[1], max_work=1)
+        except np.exceptions.TooHardError:
+            shared = False
+        if shared:
+            raise ValueError("the two outputs of minmax must not share memory")
     if (type(a) is not mu.ndarray and not hasattr(a, 'minmax')
             and _overrides_min_max(a)):
         return _minmax_separate(a, axis, out, keepdims, initial, where)
