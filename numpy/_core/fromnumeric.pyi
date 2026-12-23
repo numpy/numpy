@@ -169,7 +169,6 @@ class _CanArray[ArrayT: np.ndarray](Protocol):
     def __array__(self, /) -> ArrayT: ...
 
 type _ArrayLike1D = _CanArray[Array1D[Any]] | Sequence[_ScalarLike_co]
-type _ArrayLikeInt1D = _CanArray[Array1D[np.integer]] | Sequence[int | np.integer]
 
 type _ToInt0D = _IntLike_co | np.ndarray[_0D, np.dtype[np.integer | np.bool]]
 type _ToInt1D = _ToArray1D2[np.integer | np.bool, _IntLike_co]
@@ -1320,42 +1319,42 @@ def searchsorted[ShapeT: _Shape](
     a: _ArrayLike1D,
     v: np.ndarray[ShapeT, np.dtype[Any]],
     side: _SortSide = "left",
-    sorter: _ArrayLikeInt1D | None = None,
+    sorter: _ArrayLikeInt_co | None = None,
 ) -> np.ndarray[ShapeT, np.dtype[np.intp]]: ...
 @overload  # 0d
 def searchsorted(
     a: _ArrayLike1D,
     v: complex | str | np.generic,
     side: _SortSide = "left",
-    sorter: _ArrayLikeInt1D | None = None,
+    sorter: _ArrayLikeInt_co | None = None,
 ) -> np.intp: ...
 @overload  # 1d  (`str <; Sequence[str]`, hence the `list[str]`)
 def searchsorted(
     a: _ArrayLike1D,
     v: Sequence[complex | np.generic] | list[str],
     side: _SortSide = "left",
-    sorter: _ArrayLikeInt1D | None = None,
+    sorter: _ArrayLikeInt_co | None = None,
 ) -> Array1D[np.intp]: ...
 @overload  # 2d
 def searchsorted(
     a: _ArrayLike1D,
     v: Sequence[Sequence[complex | np.generic]] | Sequence[list[str]],
     side: _SortSide = "left",
-    sorter: _ArrayLikeInt1D | None = None,
+    sorter: _ArrayLikeInt_co | None = None,
 ) -> Array2D[np.intp]: ...
 @overload  # 3d
 def searchsorted(
     a: _ArrayLike1D,
     v: Sequence[Sequence[Sequence[complex | np.generic]]] | Sequence[Sequence[list[str]]],
     side: _SortSide = "left",
-    sorter: _ArrayLikeInt1D | None = None,
+    sorter: _ArrayLikeInt_co | None = None,
 ) -> Array3D[np.intp]: ...
 @overload  # fallback  (overlaps with 1st overload)
 def searchsorted(
-    a: _ArrayLike1D,
+    a: ArrayLike,
     v: ArrayLike,
     side: _SortSide = "left",
-    sorter: _ArrayLikeInt1D | None = None,
+    sorter: _ArrayLikeInt_co | None = None,
 ) -> NDArray[np.intp] | Any: ...
 
 # keep in sync with `ma.core.resize`
