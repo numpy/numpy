@@ -1,0 +1,115 @@
+name: Coverage
+
+# Measures Python and C coverage, and reports on the lines a pull request
+# changes:
+#   - uncovered changed lines are annotated in the "Files changed" view
+#   - the full diff-coverage report goes into the job summary
+# Both of those are workflow commands, so this workflow needs no write
+# permissions and works for pull requests from forks. The whole-project
+# reports are uploaded as artifacts for anyone who wants to dig further.
+#
+# This lives in its own file (rather than in linux.yml) so that it can be run
+# on its own with `gh workflow run coverage.yml --ref <branch>` while iterating
+# on the coverage setup itself.
+
+on:
+  pull_request:
+    branches:
+      - main
+      - maintenance/**
+    paths-ignore:
+      - '**.pyi'
+      - '**.md'
+      - '**.rst'
+      - 'tools/stubtest/**'
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # to fetch code (actions/checkout)
+
+env:
+  APT_TIMEOUT_MINUTES: 15
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        submodules: recursive
+        # diff-cover diffs against the base branch, so it needs the history
+        fetch-depth: 0
+        fetch-tags: true
+        persist-credentials: false
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.13'
+    - name: Install build and test dependencies from PyPI
+      run: |
+        pip install --group dev-cli --group test
+        pip install diff-cover
+    - name: Install gfortran, gcovr and setup OpenBLAS 32 bits
+      timeout-minutes: ${{ fromJSON(env.APT_TIMEOUT_MINUTES) }}
+      run: |
+        set -xe
+        sudo apt update
+        sudo apt install gfortran libgfortran5 gcovr
+        python -m pip install --group openblas32
+    - name: Build with coverage instrumentation
+      env:
+        PKG_CONFIG_PATH: ${{ github.workspace }}/.openblas
+      run: |
+        # The `#line` directives that `conv_template.py` emits point back into
+        # the `.src` templates, which leaves the generated sources with
+        # functions that appear to end before they start. GCC makes that an
+        # error under `--coverage` by default, so turn it off for this build.
+        spin build --with-scipy-openblas 32 --gcov -- \
+          -Dc_args=-Wno-coverage-invalid-line-number \
+          -Dcpp_args=-Wno-coverage-invalid-line-number
+    - name: Run test suite with coverage
+      env:
+        PKG_CONFIG_PATH: ${{ github.workspace }}/.openblas
+      run: |
+        spin test --gcov --gcov-format text --coverage -- \
+          --cov-report markdown:/tmp/cov.md \
+          --cov-report xml:/tmp/cov.xml \
+          --timeout=600 --durations=10
+    - name: Report coverage of changed lines
+      # Report whatever was measured, even if some tests failed
+      if: always()
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        if [ ! -f /tmp/cov.xml ]; then
+          echo "No coverage data was produced, skipping the report."
+          exit 0
+        fi
+        # pytest-cov records the installed package, point the paths at the
+        # source tree so that diff-cover can match them against the diff.
+        sed -i "s|<source>.*site-packages/numpy</source>|<source>${GITHUB_WORKSPACE}/numpy</source>|g" /tmp/cov.xml
+        # `github-annotations` marks every uncovered changed line in the diff;
+        # GitHub caps how many annotations it displays per step, so the
+        # markdown report below is the complete version of the same data.
+        diff-cover /tmp/cov.xml \
+          --compare-branch="origin/${BASE_REF:-main}" \
+          --format "github-annotations:warning,markdown:/tmp/diff.md"
+        # Job summaries are limited to 1 MiB per step
+        head -c 900000 /tmp/diff.md >> "${GITHUB_STEP_SUMMARY}"
+    - name: Upload whole-project coverage reports
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: coverage-reports
+        path: |
+          /tmp/cov.md
+          /tmp/diff.md
+          build/meson-logs/coverage.txt
+        if-no-files-found: warn
