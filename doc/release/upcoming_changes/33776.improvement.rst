@@ -1,0 +1,6 @@
+Datetime arithmetic with object arrays
+--------------------------------------
+Addition, subtraction, multiplication and remainder now use object
+arithmetic when one operand has dtype ``datetime64`` or ``timedelta64``
+and the other is an ``object`` array. This works in either operand order
+when the underlying Python objects support the operation.
