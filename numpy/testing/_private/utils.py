@@ -2828,13 +2828,43 @@ _glibcver = _get_glibc_version()
 _glibc_older_than = lambda x: (_glibcver != '0.0' and _glibcver < x)
 
 
+_THREAD_SWITCH_INTERVAL = 1e-5
+_thread_switch_lock = threading.Lock()
+_thread_switch_active_calls = 0
+_thread_switch_old_interval = sys.getswitchinterval()
+
+
+@contextlib.contextmanager
+def _short_thread_switch_interval():
+    global _thread_switch_active_calls, _thread_switch_old_interval
+
+    with _thread_switch_lock:
+        if _thread_switch_active_calls == 0:
+            _thread_switch_old_interval = sys.getswitchinterval()
+            sys.setswitchinterval(_THREAD_SWITCH_INTERVAL)
+        _thread_switch_active_calls += 1
+
+    try:
+        yield
+    finally:
+        with _thread_switch_lock:
+            _thread_switch_active_calls -= 1
+            if _thread_switch_active_calls == 0:
+                sys.setswitchinterval(_thread_switch_old_interval)
+
+
+@_short_thread_switch_interval()
 def run_threaded(func, max_workers=8, pass_count=False,
                  pass_barrier=False, outer_iterations=1,
                  prepare_args=None):
-    """Runs a function many times in parallel"""
+    """Runs a function many times in parallel.
+
+    Temporarily use a short thread switch interval to encourage
+    thread interleaving on GIL-enabled Python builds.
+    """
     for _ in range(outer_iterations):
-        with (concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)
-              as tpe):
+        tpe = concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)
+        with tpe:
             if prepare_args is None:
                 args = []
             else:
