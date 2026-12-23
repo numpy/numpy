@@ -1,0 +1,4 @@
+* `numpy.minmax` now raises a ``ValueError`` when the two arrays passed as
+  ``out`` share memory. Previously this raised a misleading "assignment
+  destination is read-only" error or, for dtypes without a fused min/max loop
+  silently stored the minimum in both outputs.
