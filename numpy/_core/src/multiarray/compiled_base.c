@@ -27,25 +27,29 @@ typedef enum {
     PACK_ORDER_BIG
 } PACK_ORDER;
 
-/* Find the minimum and maximum of an integer array */
-static void
-minmax(const npy_intp *data, npy_intp data_len, npy_intp *mn, npy_intp *mx)
+/*
+ * Find the maximum of an integer array viewed as unsigned, so that any
+ * negative value comes out larger than NPY_MAX_INTP.
+ */
+static npy_uintp
+bincount_max(const npy_intp *data, npy_intp data_len)
 {
-    npy_intp min = *data;
-    npy_intp max = *data;
+    npy_uintp mx = 0;
+    npy_intp i = 0;
 
-    while (--data_len) {
-        const npy_intp val = *(++data);
-        if (val < min) {
-            min = val;
-        }
-        else if (val > max) {
-            max = val;
-        }
+    /* Find the largest of each three, then compare it with mx */
+    for (; i + 2 < data_len; i += 3) {
+        npy_uintp a = (npy_uintp)data[i];
+        npy_uintp b = (npy_uintp)data[i + 1];
+        npy_uintp c = (npy_uintp)data[i + 2];
+        npy_uintp hi = PyArray_MAX(a, b);
+        hi = PyArray_MAX(hi, c);
+        mx = PyArray_MAX(mx, hi);
     }
-
-    *mn = min;
-    *mx = max;
+    for (; i < data_len; i++) {
+        mx = PyArray_MAX(mx, (npy_uintp)data[i]);
+    }
+    return mx;
 }
 
 /*
@@ -72,6 +76,7 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
     npy_intp i;
     double *weights , *dans;
     int unsigned_input = 0;
+    NPY_BEGIN_THREADS_DEF;
 
     NPY_PREPARE_ARGPARSER;
     if (npy_parse_arguments("bincount", args, len_args, kwnames,
@@ -158,20 +163,22 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
     numbers = (npy_intp *)PyArray_DATA(lst);
     ans_size = minlength;
     if (len > 0) {
-        npy_intp mn, mx;
-        minmax(numbers, len, &mn, &mx);
-        if (mn < 0 && !unsigned_input) {
+        npy_uintp mx;
+        NPY_BEGIN_THREADS_THRESHOLDED(len);
+        mx = bincount_max(numbers, len);
+        NPY_END_THREADS;
+        if (mx > (npy_uintp)NPY_MAX_INTP && !unsigned_input) {
             PyErr_SetString(PyExc_ValueError,
                     "'list' argument must have no negative elements");
             goto fail;
         }
         /* A large unsigned value can become negative when cast to intp. */
-        if (mn < 0 || mx == NPY_MAX_INTP) {
+        if (mx >= (npy_uintp)NPY_MAX_INTP) {
             PyErr_SetString(PyExc_ValueError,
                     "'list' argument contains a value too large for bincount");
             goto fail;
         }
-        ans_size = PyArray_MAX(mx + 1, minlength);
+        ans_size = PyArray_MAX((npy_intp)mx + 1, minlength);
     }
 
     if (weight == Py_None) {
@@ -180,10 +187,10 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
             goto fail;
         }
         ians = (npy_intp *)PyArray_DATA(ans);
-        NPY_BEGIN_ALLOW_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED(len);
         for (i = 0; i < len; i++)
             ians[numbers[i]] += 1;
-        NPY_END_ALLOW_THREADS;
+        NPY_END_THREADS;
         Py_DECREF(lst);
     }
     else {
@@ -203,11 +210,11 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
             goto fail;
         }
         dans = (double *)PyArray_DATA(ans);
-        NPY_BEGIN_ALLOW_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED(len);
         for (i = 0; i < len; i++) {
             dans[numbers[i]] += weights[i];
         }
-        NPY_END_ALLOW_THREADS;
+        NPY_END_THREADS;
         Py_DECREF(lst);
         Py_DECREF(wts);
     }
