@@ -119,7 +119,7 @@ PyArray_GetStridedCopySwapPairFn(int aligned,
  * For information on the 'aligned', 'src_stride' and 'dst_stride' parameters
  * see above.
  *
- * Returns NPY_SUCCEED or NPY_FAIL
+ * Returns 0 on success, -1 on failure.
  */
 NPY_NO_EXPORT int
 PyArray_GetStridedZeroPadCopyFn(int aligned, int unicode_swap,
@@ -193,7 +193,7 @@ PyArray_GetDTypeCopySwapFn(int aligned,
  *          first destination reference will get the value and all the rest
  *          will get NULL.
  *
- * Returns NPY_SUCCEED or NPY_FAIL.
+ * Returns 0 on success, -1 on failure.
  */
 NPY_NO_EXPORT int
 PyArray_GetDTypeTransferFunction(int aligned,
@@ -253,7 +253,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
  * 'src_dtype' to 'dst' with 'dst_dtype'. See
  * PyArray_GetDTypeTransferFunction for more details.
  *
- * Returns NPY_SUCCEED or NPY_FAIL.
+ * Returns 0 on success, -1 on failure.
  */
 NPY_NO_EXPORT int
 PyArray_CastRawArrays(npy_intp count,

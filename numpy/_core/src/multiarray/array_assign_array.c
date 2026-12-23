@@ -125,7 +125,7 @@ raw_array_assign_array(int ndim, npy_intp const *shape,
                         src_strides_it[0], dst_strides_it[0],
                         src_dtype, dst_dtype,
                         0,
-                        &cast_info, &method_flags) != NPY_SUCCEED) {
+                        &cast_info, &method_flags) < 0) {
         return -1;
     }
 
@@ -240,7 +240,7 @@ raw_array_wheremasked_assign_array(int ndim, npy_intp const *shape,
                         wheremask_strides_it[0],
                         src_dtype, dst_dtype, wheremask_dtype,
                         0,
-                        &cast_info, &method_flags) != NPY_SUCCEED) {
+                        &cast_info, &method_flags) < 0) {
         return -1;
     }
     if (same_value_cast) {

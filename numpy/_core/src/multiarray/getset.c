@@ -691,7 +691,7 @@ array_flat_set(PyArrayObject *self, PyObject *val, void *NPY_UNUSED(ignored))
                 IsUintAligned(self) && IsUintAligned(arr),
                 itemsize, itemsize,
                 PyArray_DESCR(arr), PyArray_DESCR(self), 0,
-                &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                &cast_info, &transfer_flags) < 0) {
             goto exit;
         }
         while (selfit->index < selfit->size) {

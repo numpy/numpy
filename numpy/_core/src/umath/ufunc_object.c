@@ -3112,7 +3112,7 @@ get_reduction_and_copy_loops(PyArrayMethod_Context *context,
             /* Setup guarantees aligned here. */
             if (PyArray_GetDTypeTransferFunction(
                     1, fixed_strides[nout], fixed_strides[i], stream, dst, 0,
-                    &copy_info[i], &copy_flags) == NPY_FAIL) {
+                    &copy_info[i], &copy_flags) < 0) {
                 return -1;
             }
             *flags = PyArrayMethod_COMBINED_FLAGS(*flags, copy_flags);

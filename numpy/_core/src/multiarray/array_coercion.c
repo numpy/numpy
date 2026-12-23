@@ -408,7 +408,7 @@ npy_cast_raw_scalar_item(
     NPY_ARRAYMETHOD_FLAGS flags;
     if (PyArray_GetDTypeTransferFunction(
             0, 0, 0, from_descr, to_descr, 0, &cast_info,
-            &flags) == NPY_FAIL) {
+            &flags) < 0) {
         return -1;
     }
 
