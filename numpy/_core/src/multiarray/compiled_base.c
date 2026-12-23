@@ -27,33 +27,29 @@ typedef enum {
     PACK_ORDER_BIG
 } PACK_ORDER;
 
-/* Find the minimum and maximum of an integer array */
-static void
-minmax(const npy_intp *data, npy_intp data_len, npy_intp *mn, npy_intp *mx)
+/*
+ * Find the maximum of an integer array viewed as unsigned, so that any
+ * negative value comes out larger than NPY_MAX_INTP.
+ */
+static npy_uintp
+bincount_max(const npy_intp *data, npy_intp data_len)
 {
-    npy_intp min = data[0];
-    npy_intp max = data[0];
-    npy_intp i = 1;
+    npy_uintp mx = 0;
+    npy_intp i = 0;
 
-    /* Find the smallest and largest of each three, then compare with min and max */
+    /* Find the largest of each three, then compare it with mx */
     for (; i + 2 < data_len; i += 3) {
-        npy_intp a = data[i];
-        npy_intp b = data[i + 1];
-        npy_intp c = data[i + 2];
-        npy_intp lo = a < b ? a : b;
-        npy_intp hi = a < b ? b : a;
-        lo = c < lo ? c : lo;
-        hi = c > hi ? c : hi;
-        min = lo < min ? lo : min;
-        max = hi > max ? hi : max;
+        npy_uintp a = (npy_uintp)data[i];
+        npy_uintp b = (npy_uintp)data[i + 1];
+        npy_uintp c = (npy_uintp)data[i + 2];
+        npy_uintp hi = PyArray_MAX(a, b);
+        hi = PyArray_MAX(hi, c);
+        mx = PyArray_MAX(mx, hi);
     }
     for (; i < data_len; i++) {
-        min = data[i] < min ? data[i] : min;
-        max = data[i] > max ? data[i] : max;
+        mx = PyArray_MAX(mx, (npy_uintp)data[i]);
     }
-
-    *mn = min;
-    *mx = max;
+    return mx;
 }
 
 /*
@@ -166,22 +162,22 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
     numbers = (npy_intp *)PyArray_DATA(lst);
     ans_size = minlength;
     if (len > 0) {
-        npy_intp mn, mx;
+        npy_uintp mx;
         NPY_BEGIN_ALLOW_THREADS;
-        minmax(numbers, len, &mn, &mx);
+        mx = bincount_max(numbers, len);
         NPY_END_ALLOW_THREADS;
-        if (mn < 0 && !unsigned_input) {
+        if (mx > (npy_uintp)NPY_MAX_INTP && !unsigned_input) {
             PyErr_SetString(PyExc_ValueError,
                     "'list' argument must have no negative elements");
             goto fail;
         }
         /* A large unsigned value can become negative when cast to intp. */
-        if (mn < 0 || mx == NPY_MAX_INTP) {
+        if (mx >= (npy_uintp)NPY_MAX_INTP) {
             PyErr_SetString(PyExc_ValueError,
                     "'list' argument contains a value too large for bincount");
             goto fail;
         }
-        ans_size = PyArray_MAX(mx + 1, minlength);
+        ans_size = PyArray_MAX((npy_intp)mx + 1, minlength);
     }
 
     if (weight == Py_None) {
