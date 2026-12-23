@@ -2842,9 +2842,7 @@ array_setflags(PyArrayObject *self, PyObject *args, PyObject *kwds)
             return NULL;
         }
         else {
-            PyArray_CLEARFLAGS(self, NPY_ARRAY_WRITEBACKIFCOPY);
-            Py_XDECREF(fa->base);
-            fa->base = NULL;
+            PyArray_DiscardWritebackIfCopy(self);
         }
     }
 
