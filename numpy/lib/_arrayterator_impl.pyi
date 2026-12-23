@@ -2,8 +2,7 @@
 
 from collections.abc import Generator
 from types import EllipsisType
-from typing import Any, Final, overload
-from typing_extensions import TypeVar
+from typing import Any, Final, TypeVar, overload
 
 import numpy as np
 from numpy._typing import _AnyShape, _Shape
@@ -21,16 +20,16 @@ type _AnyIndex = EllipsisType | int | slice | tuple[EllipsisType | int | slice, 
 # access to all its methods
 
 class Arrayterator(np.ndarray[_ShapeT_co, _DTypeT_co]):
-    var: np.ndarray[_ShapeT_co, _DTypeT_co]  # type: ignore[assignment]
+    var: np.ndarray[_ShapeT_co, _DTypeT_co]  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
     buf_size: Final[int | None]
     start: Final[list[int]]
     stop: Final[list[int]]
     step: Final[list[int]]
 
     @property  # type: ignore[misc]
-    def shape(self) -> _ShapeT_co: ...  # pyrefly: ignore[bad-override]
+    def shape(self) -> _ShapeT_co: ...  # pyrefly: ignore[bad-override]  # ty: ignore[incompatible-property-override]
     @property  # type:ignore[misc]
-    def flat[ScalarT: np.generic](self: Arrayterator[Any, np.dtype[ScalarT]]) -> Generator[ScalarT]: ...  # type: ignore[override]
+    def flat[ScalarT: np.generic](self: Arrayterator[Any, np.dtype[ScalarT]]) -> Generator[ScalarT]: ...  # type: ignore[override]  # ty: ignore[incompatible-property-override]
 
     #
     def __init__(self, /, var: np.ndarray[_ShapeT_co, _DTypeT_co], buf_size: int | None = None) -> None: ...

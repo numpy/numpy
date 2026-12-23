@@ -1,8 +1,7 @@
 import ctypes as ct
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, Final, Generic, Self, overload
-from typing_extensions import TypeVar
+from typing import Any, Final, Generic, Self, TypeVar, overload
 
 import numpy as np
 import numpy.typing as npt

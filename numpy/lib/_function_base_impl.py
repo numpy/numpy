@@ -605,8 +605,9 @@ def average(a, axis=None, weights=None, returned=False, *,
                           dtype=result_dtype).sum(axis, **keepdims_kw) / scl
 
     if returned:
-        if scl.shape != avg_as_array.shape:
-            scl = np.broadcast_to(scl, avg_as_array.shape, subok=True).copy()
+        if np.shape(scl) != np.shape(avg_as_array):
+            scl = np.broadcast_to(np.asanyarray(scl, dtype=avg_as_array.dtype),
+                                  avg_as_array.shape, subok=True).copy()
         return avg, scl
     else:
         return avg
@@ -1264,7 +1265,7 @@ def gradient(f, *varargs, axis=None, edge_order=1):
                 # take the sign from a comparison in the original dtype since
                 # the true difference may need 65 bits.
                 if distances.dtype.itemsize == 8:
-                    u = distances.view(np.uint64)
+                    u = distances.view(f"{distances.dtype.byteorder}u8")
                 else:
                     u = distances.astype(np.uint64)
                 d = np.diff(u)

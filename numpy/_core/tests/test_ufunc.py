@@ -1,6 +1,7 @@
 import ctypes as ct
 import inspect
 import itertools
+import operator
 import pickle
 import sys
 import warnings
@@ -27,7 +28,7 @@ from numpy.testing import (
     assert_no_warnings,
     assert_raises,
 )
-from numpy.testing._private.utils import requires_memory
+from numpy.testing._private.utils import requires_memory, run_with_memory_limit
 
 UNARY_UFUNCS = [obj for obj in np._core.umath.__dict__.values()
                     if isinstance(obj, np.ufunc)]
@@ -2712,6 +2713,15 @@ class TestUfunc:
         assert_array_equal(
             np.add.reduceat(arr_be, [1]), np.add.reduceat(arr_le, [1]))
 
+    def test_accumulate_reduceat_reject_mixed_loop(self):
+        # The addition loop needs a starting date and the inputs are durations.
+        deltas = np.array([1, 2], dtype="timedelta64[D]")
+        dates = np.empty(2, dtype="datetime64[D]")
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.accumulate(deltas, out=dates)
+        with pytest.raises(TypeError, match="'no' casting rule"):
+            np.add.reduceat(deltas, [0], out=dates[:1])
+
     def test_reducelike_out_promotes(self):
         # Check that the out argument to reductions is considered for
         # promotion.  See also gh-20455.
@@ -2737,7 +2747,7 @@ class TestUfunc:
 
     @pytest.mark.parametrize("bufsize", [32, 1024])
     @pytest.mark.parametrize("variant",
-                             ["plain", "initial", "keepdims", "where"])
+                             ["plain", "initial", "keepdims", "where", "axis"])
     def test_reduce_out_cast_keeps_computation_precision(self, variant,
                                                          bufsize):
         # With a `dtype=` wider than `out`, the running result used to be
@@ -2754,13 +2764,53 @@ class TestUfunc:
             kwargs["where"] = np.arange(x.size) % 2 == 0
         out = np.zeros((1,) if variant == "keepdims" else (),
                        dtype=np.float32)
+        if variant == "axis":
+            # More columns than fit in a buffer, so each row is a refill.
+            x = x.reshape(50, 2000)
+            kwargs["axis"] = 0
+            out = np.zeros(2000, dtype=np.float32)
 
         with np.errstate():
             np.setbufsize(bufsize)
             expected = np.add.reduce(x, dtype=np.float64, **kwargs)
             np.add.reduce(x, dtype=np.float64, out=out, **kwargs)
 
-        assert out == expected.astype(np.float32)
+        assert_array_equal(out, expected.astype(np.float32))
+
+    def test_reduce_initial_not_cast_to_out(self):
+        out = np.zeros((), dtype=np.int64)
+        np.prod(np.array([2., 2.]), initial=0.5, out=out)
+        assert out == 2
+        # Casting -inf to an integer would give a RuntimeWarning.
+        np.max(np.array([1.5, 2.5, 3.5]), where=[True, True, False],
+               initial=-np.inf, out=out)
+        assert out == 2
+
+    def test_reducelike_ignores_values_in_out(self):
+        # Casting NaN to an integer would give a RuntimeWarning. The cast to
+        # float32 is not safe, so reduce uses a temporary array as well.
+        arr = np.arange(4)
+        out = np.full((), np.nan, dtype=np.float32)
+        np.add.reduce(arr, dtype=int, out=out)
+        assert out == 6
+        out = np.full(4, np.nan, dtype=np.float32)
+        np.add.accumulate(arr, dtype=int, out=out)
+        assert_array_equal(out, [0, 1, 3, 6])
+        np.add.reduceat(arr, [0, 2], dtype=int, out=out[:2])
+        assert_array_equal(out[:2], [1, 5])
+
+    def test_reducelike_out_dtype_not_used_for_calculation(self):
+        StringDType = np.dtypes.StringDType
+        arr = np.array(["a", "b", "c"], dtype=StringDType(na_object=np.nan))
+        out = np.empty(3, dtype=StringDType())
+        np.add.accumulate(arr, out=out)
+        assert_array_equal(out, ["a", "ab", "abc"])
+        np.add.reduceat(arr, [0, 2], out=out[:2])
+        assert_array_equal(out[:2], ["ab", "c"])
+        # The two na_objects have no common StringDType.
+        out = np.empty((), dtype=StringDType(na_object=None))
+        np.add.reduce(arr, out=out)
+        assert out == "abc"
 
     @pytest.mark.parametrize("bufsize", [32, 128, 8192])
     @pytest.mark.parametrize("trailing", [1, 3, 7])
@@ -2849,6 +2899,30 @@ class TestUfunc:
 
         with pytest.raises(ValueError, match="(shape|size)"):
             np.add.accumulate(arr, out=out)
+
+    @pytest.mark.parametrize("out_shape", [(3,), (1, 3)])
+    def test_reduceat_out_shape_mismatch_single_index(self, out_shape):
+        # A single index must not be broadcast to fill a longer `out`.
+        arr = np.arange(5)
+        out = np.full(out_shape, -1)
+        with pytest.raises(ValueError, match="(shape|dimensions)"):
+            np.add.reduceat(arr, [0], out=out)
+        assert (out == -1).all()
+
+    def test_reduceat_out_shape_mismatch_other_axis(self):
+        # The input must not be broadcast to fill a larger `out` either.
+        arr = np.ones((1, 5))
+        out = np.full((3, 2), -1.)
+        with pytest.raises(ValueError, match="shape"):
+            np.add.reduceat(arr, [0, 2], axis=1, out=out)
+        assert (out == -1).all()
+
+    @pytest.mark.parametrize("out_shape", [(2, 1), (2, 1, 1)])
+    def test_reduceat_out_trailing_length_one(self, out_shape):
+        # Extra trailing dimensions of length one in `out` are accepted.
+        out = np.empty(out_shape)
+        np.add.reduceat(np.arange(6.), [0, 3], out=out)
+        assert_array_equal(out.ravel(), [3, 12])
 
     @pytest.mark.parametrize("shape, out_shape", [
         ((0,), (1,)),       # Empty input must not bypass shape validation.
@@ -3205,6 +3279,23 @@ def test_reduce_casterrors(offset):
     # if the error happened immediately.
     # This does not define behaviour, the output is invalid and thus undefined
     assert out[()] < value * offset
+
+
+def _reduce_out_safe_cast_args():
+    arr = np.zeros((2, 2**22), dtype=np.float32)
+    packed = np.zeros(arr.shape[1], dtype=[("flag", "?"), ("total", "f4")])
+    outs = {"wider": np.zeros(arr.shape[1]), "unaligned": packed["total"]}
+    return {label: (np.add.reduce, arr, 0, np.float32, out)
+            for label, out in outs.items()}
+
+
+def test_reduce_out_safe_cast_memory_limit():
+    # A safe cast to out needs no temporary array for the result, which would
+    # be as large as one row of arr. Half a row leaves no room for one and is
+    # still far more than the buffers of the iterator need.
+    arr = _reduce_out_safe_cast_args()["wider"][1]
+    run_with_memory_limit(operator.call, _reduce_out_safe_cast_args,
+                          arr[0].nbytes // 2)
 
 
 @pytest.mark.skipif(not HAS_REFCOUNT, reason="Python lacks refcounts")

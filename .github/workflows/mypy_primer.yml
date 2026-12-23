@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install dependencies
         # To update: replace commit hash (no tags/releases available, use HEAD of master)
         run: pip install git+https://github.com/hauntsaninja/mypy_primer.git@ff3d9531335dad605d43fcc208c9c159bb09fa81  # HEAD of master on 2026-06-06
@@ -70,7 +70,7 @@ jobs:
             --project-selector '^(?!.*dedupeio/dedupe)' \
             --old-prepend-path numpy_base --new-prepend-path numpy_to_test \
             --num-shards 1 --shard-index ${{ matrix.shard-index }} \
-            --additional-flags="--python-version=3.12" \
+            --additional-flags="--python-version=3.13" \
             --debug \
             --output concise \
             | tee diff_${{ matrix.shard-index }}.txt

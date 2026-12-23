@@ -112,8 +112,9 @@ npy_forward_method(
                 &_npy_module_state->runtime_imports.name) == -1) { \
         return NULL;                                                    \
     }                                                                   \
-    return npy_forward_method(_npy_module_state->runtime_imports.name, \
-                              (PyObject *)self, args, len_args, kwnames)
+    return npy_forward_method(                                          \
+            NPY_ATOMIC_LOAD_PTR_RELAXED(_npy_module_state->runtime_imports.name), \
+            (PyObject *)self, args, len_args, kwnames)
 
 
 static PyObject *
@@ -383,12 +384,8 @@ array_swapaxes(PyArrayObject *self, PyObject *const *args, Py_ssize_t len_args)
 }
 
 
-/*NUMPY_API
-  Get a subset of bytes from each element of the array
-  steals reference to typed, must not be NULL
-*/
-NPY_NO_EXPORT PyObject *
-PyArray_GetField(PyArrayObject *self, PyArray_Descr *typed, npy_intp offset)
+static PyObject *
+PyArray_GetField_int(PyArrayObject *self, PyArray_Descr *typed, npy_intp offset)
 {
     multiarray_umath_state *state = _npy_module_state;
     PyObject *ret = NULL;
@@ -417,9 +414,9 @@ PyArray_GetField(PyArrayObject *self, PyArray_Descr *typed, npy_intp offset)
         }
 
         /* only returns True or raises */
-        safe = PyObject_CallFunction(state->runtime_imports._getfield_is_safe,
-                                     "OOn", PyArray_DESCR(self),
-                                     typed, offset);
+        safe = PyObject_CallFunction(
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._getfield_is_safe),
+                "OOn", PyArray_DESCR(self), typed, offset);
         if (safe == NULL) {
             Py_DECREF(typed);
             return NULL;
@@ -456,6 +453,16 @@ PyArray_GetField(PyArrayObject *self, PyArray_Descr *typed, npy_intp offset)
     return ret;
 }
 
+/*NUMPY_API
+  Get a subset of bytes from each element of the array
+  steals reference to typed, must not be NULL
+*/
+NPY_NO_EXPORT PyObject *
+PyArray_GetField(PyArrayObject *self, PyArray_Descr *typed, int offset)
+{
+    return PyArray_GetField_int(self, typed, (npy_intp)offset);
+}
+
 static PyObject *
 array_getfield(PyArrayObject *self,
         PyObject *const *args, Py_ssize_t len_args, PyObject *kwnames)
@@ -471,17 +478,13 @@ array_getfield(PyArrayObject *self,
         return NULL;
     }
 
-    return PyArray_GetField(self, dtype, offset);
+    return PyArray_GetField_int(self, dtype, offset);
 }
 
 
-/*NUMPY_API
-  Set a subset of bytes from each element of the array
-  steals reference to dtype, must not be NULL
-*/
-NPY_NO_EXPORT int
-PyArray_SetField(PyArrayObject *self, PyArray_Descr *dtype,
-                 npy_intp offset, PyObject *val)
+static int
+PyArray_SetField_int(PyArrayObject *self, PyArray_Descr *dtype,
+                     npy_intp offset, PyObject *val)
 {
     PyObject *ret = NULL;
     int retval = 0;
@@ -504,7 +507,7 @@ PyArray_SetField(PyArrayObject *self, PyArray_Descr *dtype,
     }
 
     /* getfield returns a view we can write to */
-    ret = PyArray_GetField(self, dtype, offset);
+    ret = PyArray_GetField_int(self, dtype, offset);
     if (ret == NULL) {
         return -1;
     }
@@ -512,6 +515,17 @@ PyArray_SetField(PyArrayObject *self, PyArray_Descr *dtype,
     retval = PyArray_CopyObject((PyArrayObject *)ret, val);
     Py_DECREF(ret);
     return retval;
+}
+
+/*NUMPY_API
+  Set a subset of bytes from each element of the array
+  steals reference to dtype, must not be NULL
+*/
+NPY_NO_EXPORT int
+PyArray_SetField(PyArrayObject *self, PyArray_Descr *dtype,
+                 int offset, PyObject *val)
+{
+    return PyArray_SetField_int(self, dtype, (npy_intp)offset, val);
 }
 
 static PyObject *
@@ -531,7 +545,7 @@ array_setfield(PyArrayObject *self,
         return NULL;
     }
 
-    if (PyArray_SetField(self, dtype, offset, value) < 0) {
+    if (PyArray_SetField_int(self, dtype, offset, value) < 0) {
         return NULL;
     }
     Py_RETURN_NONE;
@@ -2371,11 +2385,12 @@ PyArray_Dump(PyObject *self, PyObject *file, int protocol)
 
     if (protocol < 0) {
         ret = PyObject_CallFunction(
-                state->runtime_imports._dump, "OO", self, file);
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._dump), "OO", self, file);
     }
     else {
         ret = PyObject_CallFunction(
-                state->runtime_imports._dump, "OOi", self, file, protocol);
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._dump),
+                "OOi", self, file, protocol);
     }
     if (ret == NULL) {
         return -1;
@@ -2394,11 +2409,12 @@ PyArray_Dumps(PyObject *self, int protocol)
         return NULL;
     }
     if (protocol < 0) {
-        return PyObject_CallFunction(state->runtime_imports._dumps, "O", self);
+        return PyObject_CallFunction(
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._dumps), "O", self);
     }
     else {
         return PyObject_CallFunction(
-                state->runtime_imports._dumps, "Oi", self, protocol);
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._dumps), "Oi", self, protocol);
     }
 }
 

@@ -558,15 +558,11 @@ assert_type(np.trapezoid(AR_LIKE_O), float)
 assert_type(np.meshgrid(), tuple[()])
 assert_type(
     np.meshgrid(AR_f8),
-    tuple[
-        np.ndarray[tuple[int], np.dtype[np.float64]],
-    ],
+    tuple[np.ndarray[tuple[int], np.dtype[np.float64]],],
 )
 assert_type(
     np.meshgrid(AR_c16, indexing="ij"),
-    tuple[
-        np.ndarray[tuple[int], np.dtype[np.complex128]],
-    ],
+    tuple[np.ndarray[tuple[int], np.dtype[np.complex128]],],
 )
 assert_type(
     np.meshgrid(AR_i8, AR_f8, copy=False),

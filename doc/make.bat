@@ -47,7 +47,7 @@ Rem 	python -mvenv docenv
 Rem 	( \
 Rem             . docenv/bin/activate; \
 Rem             pip install -q --upgrade pip; \
-Rem             pip install -q  --group test-extending; \
+Rem             pip install -q  --group test-c-extending; \
 Rem             pip install -q  --group doc; \
 Rem             pip install -q ..; \
 Rem 	)

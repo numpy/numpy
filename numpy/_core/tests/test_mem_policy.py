@@ -348,9 +348,11 @@ def test_context_locality(get_module):
 
 
 def concurrent_thread1(get_module, event):
-    get_module.set_secret_data_policy()
-    assert np._core.multiarray.get_handler_name() == 'secret_data_allocator'
-    event.set()
+    try:
+        get_module.set_secret_data_policy()
+        assert np._core.multiarray.get_handler_name() == 'secret_data_allocator'
+    finally:
+        event.set()
 
 
 def concurrent_thread2(get_module, event):

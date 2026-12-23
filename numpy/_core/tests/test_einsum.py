@@ -420,6 +420,13 @@ class TestEinsum:
         np.einsum("i->i", [1.5, 2.5], out=out, dtype=np.int32, casting="unsafe")
         assert_array_equal(out, [1, 2])
 
+        # More columns than fit in an iterator buffer. The partial sums of
+        # each row used to be cast to float32.
+        a = np.full((10, 8193), 1e-3)
+        out = np.empty(a.shape[1], dtype=np.float32)
+        np.einsum("ij->j", a, out=out, casting="same_kind")
+        assert_array_equal(out, np.einsum("ij->j", a).astype(np.float32))
+
         # an unsized dtype takes its size from the input
         out = np.empty(2, dtype="U10")
         np.einsum("i->i", ["alpha", "bravo"], out=out, dtype=str)

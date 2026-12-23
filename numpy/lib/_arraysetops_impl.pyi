@@ -1,7 +1,14 @@
 from _typeshed import Incomplete
 from collections.abc import Sequence
-from typing import Any, Generic, Literal as L, NamedTuple, SupportsIndex, overload
-from typing_extensions import TypeVar
+from typing import (
+    Any,
+    Generic,
+    Literal as L,
+    NamedTuple,
+    SupportsIndex,
+    TypeVar,
+    overload,
+)
 
 import numpy as np
 from numpy._typing import (
