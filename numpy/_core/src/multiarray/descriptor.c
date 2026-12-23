@@ -2491,41 +2491,31 @@ arraydescr_names_set(
                 N);
         return -1;
     }
-    Py_ssize_t size = PyObject_Size((PyObject *)val);
-    if (size < 0) {
-        return -1;
-    }
-    if (size != N) {
-        PyErr_Format(PyExc_ValueError,
-                "must replace all names at once with a sequence of length %d",
-                N);
-        return -1;
-    }
-    /* Make sure all entries are strings */
-    for (i = 0; i < N; i++) {
-        PyObject *item;
-        int valid;
-        item = PySequence_GetItem(val, i);
-        if (item == NULL) {
-            return -1;
-        }
-        valid = PyUnicode_Check(item);
-        if (!valid) {
-            PyErr_Format(PyExc_ValueError,
-                    "item #%d of names is of type %s and not string",
-                    i, Py_TYPE(item)->tp_name);
-            Py_DECREF(item);
-            return -1;
-        }
-        Py_DECREF(item);
-    }
-    /* Invalidate cached hash value */
-    self->hash = -1;
-    /* Update dictionary keys in fields */
     new_names = PySequence_Tuple(val);
     if (new_names == NULL) {
         return -1;
     }
+    if (PyTuple_GET_SIZE(new_names) != N) {
+        PyErr_Format(PyExc_ValueError,
+                "must replace all names at once with a sequence of length %d",
+                N);
+        Py_DECREF(new_names);
+        return -1;
+    }
+    /* Make sure all entries are strings */
+    for (i = 0; i < N; i++) {
+        PyObject *item = PyTuple_GET_ITEM(new_names, i);
+        if (!PyUnicode_Check(item)) {
+            PyErr_Format(PyExc_ValueError,
+                    "item #%d of names is of type %s and not string",
+                    i, Py_TYPE(item)->tp_name);
+            Py_DECREF(new_names);
+            return -1;
+        }
+    }
+    /* Invalidate cached hash value */
+    self->hash = -1;
+    /* Update dictionary keys in fields */
     new_fields = PyDict_New();
     if (new_fields == NULL) {
         Py_DECREF(new_names);

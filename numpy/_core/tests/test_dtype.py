@@ -386,6 +386,19 @@ class TestRecord:
         with pytest.raises(RuntimeError, match="len failed"):
             a.names = BadLen()
 
+        class Weird:
+            def __len__(self):
+                return 2
+
+            def __getitem__(self, i):
+                return ("a", "b")[i]
+
+            def __iter__(self):
+                return iter(())
+
+        with pytest.raises(ValueError, match="must replace all names at once"):
+            a.names = Weird()
+
     def test_not_lists(self):
         """Test if an appropriate exception is raised when passing bad values to
         the dtype constructor.
