@@ -564,7 +564,7 @@ wrap_copy_swap_function(
         PyErr_NoMemory();
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
 
     data->base.free = &_wrap_copy_swap_data_free;
@@ -585,13 +585,13 @@ wrap_copy_swap_function(
             _NPY_ARRAY_ENSURE_DTYPE_IDENTITY);
     if (data->arr == NULL) {
         PyMem_Free(data);
-        return NPY_FAIL;
+        return -1;
     }
 
     *out_stransfer = &_strided_to_strided_wrap_copy_swap;
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 /*************************** DTYPE CAST FUNCTIONS *************************/

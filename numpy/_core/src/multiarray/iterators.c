@@ -396,7 +396,7 @@ iter_subscript_Bool(PyArrayIterObject *self, PyArrayObject *ind,
         if (PyArray_GetDTypeTransferFunction(
                     is_aligned, itemsize, itemsize,
                     dtype, PyArray_DESCR(ret), 0,
-                    cast_info, &transfer_flags) < 0) {
+                    cast_info, &transfer_flags) != NPY_SUCCEED) {
             Py_DECREF(ret);
             return NULL;
         }
@@ -470,7 +470,7 @@ iter_subscript_int(PyArrayIterObject *self, PyArrayObject *ind,
     if (PyArray_GetDTypeTransferFunction(
                 is_aligned, dtype->elsize, dtype->elsize,
                 dtype, PyArray_DESCR(ret), 0,
-                cast_info, &transfer_flags) < 0) {
+                cast_info, &transfer_flags) != NPY_SUCCEED) {
         Py_DECREF(ret);
         return NULL;
     }
@@ -615,7 +615,7 @@ iter_subscript(PyArrayIterObject *self, PyObject *ind)
         if (PyArray_GetDTypeTransferFunction(
                     is_aligned, dtype_size, dtype_size,
                     dtype, PyArray_DESCR((PyArrayObject *)ret), 0,
-                    &cast_info, &transfer_flags) < 0) {
+                    &cast_info, &transfer_flags) != NPY_SUCCEED) {
             Py_CLEAR(ret);
             goto finish;
         }
@@ -879,7 +879,7 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     int is_aligned = IsUintAligned(self->ao) && IsUintAligned(arrval);
     if (PyArray_GetDTypeTransferFunction(
                 is_aligned, dtype_size, dtype_size, PyArray_DESCR(arrval), dtype, 0,
-                &cast_info, &transfer_flags) < 0) {
+                &cast_info, &transfer_flags) != NPY_SUCCEED) {
         goto finish;
     }
 

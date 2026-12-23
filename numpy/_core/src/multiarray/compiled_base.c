@@ -318,7 +318,7 @@ arr_place(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
                 PyArray_ISALIGNED(values) && PyArray_ISALIGNED(array),
                 strides[0], strides[1],
                 PyArray_DESCR(values), PyArray_DESCR(array), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info, &flags) != NPY_SUCCEED) {
             goto fail;
         }
         if (!(flags & NPY_METH_REQUIRES_PYAPI)) {

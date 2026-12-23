@@ -2072,7 +2072,7 @@ _umath_strings_richcompare(
     Py_INCREF(result);
 
  finish:
-    if (NpyIter_Deallocate(iter) < 0) {
+    if (NpyIter_Deallocate(iter) != NPY_SUCCEED) {
         Py_CLEAR(result);
     }
     Py_XDECREF(descrs[0]);

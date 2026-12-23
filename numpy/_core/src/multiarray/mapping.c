@@ -1658,7 +1658,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
     }
 
     /* Reset the outer iterator */
-    if (NpyIter_Reset(mit->outer, NULL) < 0) {
+    if (NpyIter_Reset(mit->outer, NULL) != NPY_SUCCEED) {
         goto finish;
     }
 
@@ -2184,7 +2184,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
     }
 
     /* Can now reset the outer iterator (delayed bufalloc) */
-    if (NpyIter_Reset(mit->outer, NULL) < 0) {
+    if (NpyIter_Reset(mit->outer, NULL) != NPY_SUCCEED) {
         goto fail;
     }
 

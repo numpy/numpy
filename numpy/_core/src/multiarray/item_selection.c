@@ -59,7 +59,7 @@ npy_fasttake_impl(
     else {
         if (PyArray_GetDTypeTransferFunction(
                 1, itemsize, itemsize, src_dtype, dst_dtype, 0,
-                &cast_info, &flags) < 0) {
+                &cast_info, &flags) != NPY_SUCCEED) {
             return -1;
         }
         if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
@@ -461,7 +461,7 @@ PyArray_PutTo(PyArrayObject *self, PyObject* values0, PyObject *indices0,
                 PyArray_ISALIGNED(self) && PyArray_ISALIGNED(values),
                 itemsize, itemsize,
                 PyArray_DESCR(values), PyArray_DESCR(self), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info, &flags) != NPY_SUCCEED) {
             goto fail;
         }
         if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
@@ -759,7 +759,7 @@ PyArray_PutMask(PyArrayObject *self, PyObject* values0, PyObject* mask0)
                 PyArray_ISALIGNED(self) && PyArray_ISALIGNED(values),
                 itemsize, itemsize,
                 PyArray_DESCR(values), PyArray_DESCR(self), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info, &flags) != NPY_SUCCEED) {
             goto fail;
         }
         if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
@@ -1010,7 +1010,7 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         needs_custom_copy = 1;
         if (PyArray_GetDTypeTransferFunction(
                 1, elsize, elsize, PyArray_DESCR(aop), PyArray_DESCR(ret), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info, &flags) != NPY_SUCCEED) {
             goto fail;
         }
     }
@@ -1170,7 +1170,7 @@ PyArray_Choose(PyArrayObject *ip, PyObject *op, PyArrayObject *out,
                         obj_dtype->elsize,
                         PyArray_DESCR(mps[i]),
                         obj_dtype, 0, &cast_infos[i],
-                        &transfer_flags) < 0) {
+                        &transfer_flags) != NPY_SUCCEED) {
                 goto fail;
             }
         }
