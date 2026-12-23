@@ -76,6 +76,7 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
     npy_intp i;
     double *weights , *dans;
     int unsigned_input = 0;
+    NPY_BEGIN_THREADS_DEF;
 
     NPY_PREPARE_ARGPARSER;
     if (npy_parse_arguments("bincount", args, len_args, kwnames,
@@ -163,9 +164,9 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
     ans_size = minlength;
     if (len > 0) {
         npy_uintp mx;
-        NPY_BEGIN_ALLOW_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED(len);
         mx = bincount_max(numbers, len);
-        NPY_END_ALLOW_THREADS;
+        NPY_END_THREADS;
         if (mx > (npy_uintp)NPY_MAX_INTP && !unsigned_input) {
             PyErr_SetString(PyExc_ValueError,
                     "'list' argument must have no negative elements");
@@ -186,10 +187,10 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
             goto fail;
         }
         ians = (npy_intp *)PyArray_DATA(ans);
-        NPY_BEGIN_ALLOW_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED(len);
         for (i = 0; i < len; i++)
             ians[numbers[i]] += 1;
-        NPY_END_ALLOW_THREADS;
+        NPY_END_THREADS;
         Py_DECREF(lst);
     }
     else {
@@ -209,11 +210,11 @@ arr_bincount(PyObject *NPY_UNUSED(self), PyObject *const *args,
             goto fail;
         }
         dans = (double *)PyArray_DATA(ans);
-        NPY_BEGIN_ALLOW_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED(len);
         for (i = 0; i < len; i++) {
             dans[numbers[i]] += weights[i];
         }
-        NPY_END_ALLOW_THREADS;
+        NPY_END_THREADS;
         Py_DECREF(lst);
         Py_DECREF(wts);
     }
