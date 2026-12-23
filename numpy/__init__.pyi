@@ -16110,6 +16110,8 @@ class void(flexible[bytes | tuple[Any, ...]]):  # type: ignore[misc]
     @overload
     def __new__(cls, data: bytes | void | bool_, /, dtype: None = None) -> void: ...
     @overload
+    def __new__[VoidT: void](cls, length_or_data: object, /, dtype: _DTypeLike[VoidT]) -> VoidT: ...  # type: ignore[misc]
+    @overload
     def __new__(cls, length_or_data: object, /, dtype: _DTypeLikeVoid | str) -> void: ...
 
     #
