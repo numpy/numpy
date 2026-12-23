@@ -1,0 +1,1 @@
+* ``np.emath`` keeps ``float16`` and ``longdouble`` precision in complex results
