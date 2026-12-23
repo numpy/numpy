@@ -6,8 +6,6 @@ function-based counterpart in `../from_numeric.py`.
 
 """
 
-from __future__ import annotations
-
 import operator
 from collections.abc import Hashable
 from typing import Any
