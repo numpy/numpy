@@ -791,6 +791,15 @@ PyArray_EQUIVALENTLY_ITERABLE_OVERLAP_OK(PyArrayObject *arr1, PyArrayObject *arr
                     stride2 = PyArray_TRIVIAL_PAIR_ITERATION_STRIDE(size2, arr2); \
                 }
 
+/*
+ * Fast paths for PyArray_Nonzero. Returns the number of indices written,
+ * or -1 if there is no specialized loop (see lowlevel_strided_loops.c.src).
+ */
+NPY_NO_EXPORT npy_intp
+nonzero_idxs_dispatcher(const char *data, npy_intp *idxs, int ndim,
+                        const npy_intp *shape, const npy_intp *strides,
+                        int dtype, npy_intp nonzero_count);
+
 
 #ifdef __cplusplus
 }
