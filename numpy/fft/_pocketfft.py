@@ -87,15 +87,15 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
 
     axis = normalize_axis_index(axis, a.ndim)
 
+    shape = a.shape[:axis] + (n_out,) + a.shape[axis + 1:]
     if out is None:
         if is_real and not is_forward:  # irfft, complex in, real output.
             out_dtype = real_dtype
         else:  # Others, complex output.
             out_dtype = result_type(a.dtype, 1j)
-        out = empty_like(a, shape=a.shape[:axis] + (n_out,) + a.shape[axis + 1:],
-                         dtype=out_dtype)
-    elif ((shape := getattr(out, "shape", None)) is not None
-          and (len(shape) != a.ndim or shape[axis] != n_out)):
+        out = empty_like(a, shape=shape, dtype=out_dtype)
+    elif ((out_shape := getattr(out, "shape", None)) is not None
+          and out_shape != shape):
         raise ValueError("output array has wrong shape.")
 
     return ufunc(a, fct, axes=[(axis,), (), (axis,)], out=out)

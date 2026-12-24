@@ -183,6 +183,22 @@ class TestFFT1D:
         with pytest.raises(TypeError, match="Cannot cast"):
             np.fft.fft(x, out=np.zeros_like(x, dtype=float))
 
+    @pytest.mark.parametrize("x_shape,bad_shape", [
+        ((3, 1), (3, 4)), ((1, 3), (4, 3))])
+    def test_fft_bad_out_shape_untransformed(self, x_shape, bad_shape):
+        # out must match the full result shape; a size-1 axis of the input
+        # must not silently broadcast into out.
+        x = np.zeros(x_shape)
+        with pytest.raises(ValueError, match="has wrong shape"):
+            np.fft.fft(x, out=np.zeros(bad_shape, dtype=complex))
+        out = np.zeros(x.shape, dtype=complex)
+        assert np.fft.fft(x, out=out) is out
+
+    def test_fftn_bad_out_shape_untransformed_axis(self):
+        x = np.zeros((1, 3))
+        with pytest.raises(ValueError, match="has wrong shape"):
+            np.fft.fftn(x, axes=(1,), out=np.zeros((4, 3), dtype=complex))
+
     @pytest.mark.parametrize('norm', (None, 'backward', 'ortho', 'forward'))
     def test_ifft(self, norm):
         x = random(30) + 1j * random(30)
