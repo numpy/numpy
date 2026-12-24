@@ -961,6 +961,8 @@ endforeach
 
 # Build npysort dispatch-able sources
 # -----------------------------------
+# FIXME: s390x is excluded due to the VXE runtime segfault
+highway_qsort_baseline = use_highway and cpu_family not in ['x86', 'x86_64', 's390x'] ? {'baseline': CPU_BASELINE} : {}
 foreach gen_mtargets : [
   [
     'x86_simd_argsort.dispatch.h',
@@ -984,14 +986,16 @@ foreach gen_mtargets : [
     'src/npysort/highway_qsort.dispatch.cpp',
     use_highway ? [
       ASIMD, VSX2,  # FIXME: disable VXE due to runtime segfault
-    ] : []
+    ] : [],
+    highway_qsort_baseline
   ],
   [
     'highway_qsort_16bit.dispatch.h',
     'src/npysort/highway_qsort_16bit.dispatch.cpp',
     use_highway ? [
       ASIMDHP, VSX2,  # VXE FIXME: disable VXE due to runtime segfault
-    ] : []
+    ] : [],
+    highway_qsort_baseline
   ],
 ]
 
@@ -1000,7 +1004,7 @@ foreach gen_mtargets : [
   mtargets = mod_features.multi_targets(
     gen_mtargets[0], multiarray_gen_headers + gen_mtargets[1],
     dispatch: gen_mtargets[2],
-    # baseline: CPU_BASELINE, it doesn't provide baseline fallback
+    kwargs: gen_mtargets.get(3, {}),
     prefix: 'NPY_',
     dependencies: [py_dep, np_core_dep, omp_dep],
     c_args: c_args_common + max_opt,
