@@ -365,7 +365,27 @@ NPY_NO_EXPORT int
     // pyint because the default fill value for integer masked arrays is
     // array(999999), which overflows for (u)int8 and (u)int16.
     if (!(is_pylong || PyArray_Check(op))) {
-        PyObject* ret = PyNumber_Long(op);
+        PyObject* ret;
+        if (PyArray_IsScalar(op, ComplexFloating)) {
+            /*
+             * Do not use `int(op)` for complex scalars, it is deprecated.
+             * Keep the old behavior of discarding the imaginary part.
+             */
+            if (PyErr_WarnEx(_npy_module_state->static_pydata.ComplexWarning,
+                    "Casting complex values to real discards "
+                    "the imaginary part", 1) < 0) {
+                return -1;
+            }
+            PyObject *real = PyObject_GetAttrString(op, "real");
+            if (real == NULL) {
+                return -1;
+            }
+            ret = PyNumber_Long(real);
+            Py_DECREF(real);
+        }
+        else {
+            ret = PyNumber_Long(op);
+        }
         if (ret == NULL) {
             return -1;
         }
