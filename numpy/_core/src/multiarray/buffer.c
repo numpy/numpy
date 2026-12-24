@@ -827,7 +827,11 @@ array_getbuffer(PyObject *obj, Py_buffer *view, int flags)
         view->shape = info->shape;
     }
     else {
-        view->ndim = 0;
+        /*
+         * Without a shape, the buffer is a contiguous block of bytes.  Like
+         * `memoryview`, export it as 1-D, since 0 would indicate a scalar.
+         */
+        view->ndim = 1;
         view->shape = NULL;
     }
     if ((flags & PyBUF_STRIDES) == PyBUF_STRIDES) {

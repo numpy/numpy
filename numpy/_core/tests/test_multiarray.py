@@ -10400,6 +10400,22 @@ class TestNewBufferProtocol:
                       _multiarray_tests.get_buffer_info,
                        np.arange(5)[::2], ('SIMPLE',))
 
+    @pytest.mark.parametrize("shape", [(), (6,), (2, 3), (0, 3)])
+    @pytest.mark.parametrize("flag", ["SIMPLE", "WRITABLE"])
+    def test_export_without_shape_is_1d(self, shape, flag):
+        # gh-28272: `ndim` must be 1 (as for `memoryview`) and not 0, which
+        # means scalar, if the shape was not requested.
+        arr = np.zeros(shape, dtype=np.float64)
+        view = arr.__buffer__(inspect.BufferFlags[flag])
+        assert view.ndim == 1
+        assert view.shape == (arr.size,)
+        assert view.tobytes() == arr.tobytes()
+
+        # The actual number of dimensions is exported with the shape.
+        view = arr.__buffer__(inspect.BufferFlags.ND)
+        assert view.ndim == arr.ndim
+        assert view.shape == arr.shape
+
     @pytest.mark.parametrize(["obj", "error"], [
             pytest.param(np.array([1, 2], dtype=rational), ValueError, id="array"),
             pytest.param(rational(1, 2), TypeError, id="scalar"),
