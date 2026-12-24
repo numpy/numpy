@@ -183,6 +183,19 @@ class TestFFT1D:
         with pytest.raises(TypeError, match="Cannot cast"):
             np.fft.fft(x, out=np.zeros_like(x, dtype=float))
 
+    @pytest.mark.parametrize("op", [
+        np.fft.fft, np.fft.ifft, np.fft.rfft, np.fft.irfft,
+        np.fft.hfft, np.fft.ihfft,
+        np.fft.fft2, np.fft.ifft2, np.fft.rfft2, np.fft.irfft2,
+        np.fft.fftn, np.fft.ifftn, np.fft.rfftn, np.fft.irfftn])
+    def test_out_not_broadcast(self, op):
+        # Regression test for gh-33824
+        x = np.ones((1, 4))
+        expected = op(x)
+        out = np.zeros((3, expected.shape[1]), dtype=expected.dtype)
+        with pytest.raises(ValueError, match="has wrong shape"):
+            op(x, out=out)
+
     @pytest.mark.parametrize('norm', (None, 'backward', 'ortho', 'forward'))
     def test_ifft(self, norm):
         x = random(30) + 1j * random(30)
