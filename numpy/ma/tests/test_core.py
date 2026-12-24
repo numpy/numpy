@@ -4415,6 +4415,36 @@ class TestMaskedArrayMathMethods:
         m_arr = np.ma.masked_array(arr, False)
         assert_equal(arr.trace(axis1=1, axis2=2), m_arr.trace(axis1=1, axis2=2))
 
+        # gh-33432: preserve dtype (including complex) and respect out=
+        for dtype in (np.int32, np.int64, np.float32, np.complex128):
+            a = np.array([[1, 2], [3, 4]], dtype=dtype)
+            if np.issubdtype(dtype, np.complexfloating):
+                a = a + 1j * np.eye(2, dtype=np.float64)
+            for mask in (nomask, [[False, True], [False, False]]):
+                ma_a = np.ma.array(a, mask=mask)
+                expected = np.where(
+                    np.ma.getmaskarray(ma_a), 0, a
+                ).trace()
+                res = ma_a.trace()
+                assert_equal(res, expected)
+                assert_(res.dtype == expected.dtype)
+
+        # explicit dtype= and out= for 3D arrays (both nomask and masked)
+        arr3d = np.arange(2 * 3 * 3, dtype=np.int32).reshape(2, 3, 3)
+        mask3d = np.zeros(arr3d.shape, dtype=bool)
+        mask3d[0, 0, 0] = True
+        mask3d[1, 1, 1] = True
+        for mask in (nomask, mask3d):
+            m3d = np.ma.array(arr3d, mask=mask)
+            out = np.empty(2, dtype=np.float32)
+            res = m3d.trace(axis1=1, axis2=2, dtype=np.float32, out=out)
+            assert_(res is out)
+            expected = np.where(
+                np.ma.getmaskarray(m3d), 0, arr3d
+            ).trace(axis1=1, axis2=2, dtype=np.float32)
+            assert_equal(out, expected)
+            assert_(out.dtype == np.float32)
+
     def test_dot(self):
         # Tests dot on MaskedArrays.
         _, _, _, _, mx, mX, mXX, _, _, _ = self._create_data()
