@@ -183,6 +183,25 @@ class TestFFT1D:
         with pytest.raises(TypeError, match="Cannot cast"):
             np.fft.fft(x, out=np.zeros_like(x, dtype=float))
 
+    @pytest.mark.parametrize("fft", [np.fft.fft, np.fft.ifft, np.fft.rfft,
+                                     np.fft.irfft, np.fft.hfft, np.fft.ihfft])
+    @pytest.mark.parametrize("axis", [0, -1])
+    @pytest.mark.parametrize("n", [3, 4, 5])
+    def test_fft_broadcastable_bad_out(self, fft, axis, n):
+        x = np.arange(3.).reshape((3, 1) if axis == 0 else (1, 3))
+        expected = fft(x, n=n, axis=axis)
+        out = np.empty_like(expected)
+        assert fft(x, n=n, axis=axis, out=out) is out
+        assert_array_equal(out, expected)
+
+        # The untransformed singleton dimension must not be broadcast.
+        bad_shape = list(expected.shape)
+        bad_shape[1 if axis == 0 else 0] = 4
+        bad_out = np.full(bad_shape, -1, dtype=expected.dtype)
+        with pytest.raises(ValueError, match="has wrong shape"):
+            fft(x, n=n, axis=axis, out=bad_out)
+        assert_array_equal(bad_out, -1)
+
     @pytest.mark.parametrize('norm', (None, 'backward', 'ortho', 'forward'))
     def test_ifft(self, norm):
         x = random(30) + 1j * random(30)
@@ -492,6 +511,24 @@ class TestFFT1D:
         result = fft(x, s=s, axes=axes, out=out)
         assert result is out
         assert_array_equal(result, expected)
+
+    @pytest.mark.parametrize("fft", [
+        np.fft.fft2, np.fft.ifft2, np.fft.rfft2, np.fft.irfft2,
+        np.fft.fftn, np.fft.ifftn, np.fft.rfftn, np.fft.irfftn,
+    ])
+    @pytest.mark.parametrize("axes", [(1,), (1, 2), None])
+    def test_fftn_broadcastable_bad_out(self, fft, axes):
+        x = np.arange(9.).reshape(1, 3, 3)
+        expected = fft(x, axes=axes)
+        out = np.empty_like(expected)
+        assert fft(x, axes=axes, out=out) is out
+        assert_array_equal(out, expected)
+
+        bad_out = np.full((4,) + expected.shape[1:], -1,
+                          dtype=expected.dtype)
+        with pytest.raises(ValueError, match="has wrong shape"):
+            fft(x, axes=axes, out=bad_out)
+        assert_array_equal(bad_out, -1)
 
     @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn, np.fft.rfftn])
     def test_fftn_out_and_s_shape(self, fft):
