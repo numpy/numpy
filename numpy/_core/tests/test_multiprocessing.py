@@ -3,7 +3,7 @@ import multiprocessing
 import pytest
 
 import numpy as np
-from numpy.testing import IS_WASM
+from numpy.testing import IS_IOS, IS_WASM
 
 pytestmark = pytest.mark.thread_unsafe(
     reason="tests in this module are explicitly multi-processed"
@@ -28,8 +28,8 @@ def bool_array_reader(shm_name, n):
         while not arr[i]:
             pass
 
-@pytest.mark.skipif(IS_WASM,
-                    reason="WASM does not support _posixshmem")
+@pytest.mark.skipif(IS_WASM or IS_IOS,
+                    reason="platform does not support _posixshmem")
 @pytest.mark.slow
 def test_read_write_bool_array():
     # See: gh-30389
@@ -50,6 +50,9 @@ def test_read_write_bool_array():
     with ProcessPoolExecutor(max_workers=2, mp_context=ctx) as executor:
         f_writer = executor.submit(bool_array_writer, shm.name, n)
         f_reader = executor.submit(bool_array_reader, shm.name, n)
+        if f_writer.exception() is not None:
+            # Release the reader before the executor waits for it.
+            shm.buf[:n] = b"\x01" * n
     shm.unlink()
     f_writer.result()
     f_reader.result()

@@ -3,13 +3,11 @@ import sys
 import textwrap
 
 import pytest
-from hypothesis import given
-from hypothesis.extra import numpy as hynp
 
 import numpy as np
 from numpy._core._rational_tests import rational, rational2
 from numpy._core.arrayprint import _typelessdata
-from numpy._utils import _pep440
+from numpy._core.tests._quaddtype import importorskip_quaddtype
 from numpy.testing import (
     HAS_REFCOUNT,
     IS_WASM,
@@ -19,6 +17,7 @@ from numpy.testing import (
     assert_raises,
     assert_raises_regex,
 )
+from numpy.testing._private.hypothesis_helpers import HAS_HYPOTHESIS, given, hynp
 from numpy.testing._private.utils import run_threaded
 
 
@@ -536,6 +535,7 @@ class TestArray2String:
             '                     [1.]])]], dtype=object)'
         )
 
+    @pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")
     @given(hynp.from_dtype(np.dtype("U")))
     def test_any_text(self, text):
         # This test checks that, given any value that can be represented in an
@@ -1332,24 +1332,11 @@ def test_user_defined_floating_dtype_printing_does_not_corrupt_precision():
     for user-defined floating dtypes, which would silently truncate
     precision to float64.
     """
-    # Quaddtype (<=1.0.0) may have a bug that leads to test failures elsewhere
-    # (this may also be an interplay of numpy/quaddtype but let's hope new
-    # quaddtype versions will fix it.)
-    from importlib.metadata import version
-
-    try:
-        quaddtype_version = version("numpy_quaddtype")
-    except Exception:
-        pytest.skip("numpy_quaddtype not installed")
-    else:
-        if _pep440.Version(quaddtype_version) <= _pep440.Version("1.0.0"):
-            pytest.skip("critical bug in quaddtype during import")
-
-    numpy_quaddtype = pytest.importorskip("numpy_quaddtype")
+    numpy_quaddtype = importorskip_quaddtype()
 
     pi_str = "3.14159265358979323846264338327950288"
-    arr = np.array([pi_str], dtype=QuadPrecDType())
-    res = np.array(str(arr).strip("[] "), dtype=QuadPrecDType())
+    arr = np.array([pi_str], dtype=numpy_quaddtype.QuadPrecDType())
+    res = np.array(str(arr).strip("[] "), dtype=numpy_quaddtype.QuadPrecDType())
     # Check that the string representation round-trips correctly.
     assert_array_equal(res, arr)
 

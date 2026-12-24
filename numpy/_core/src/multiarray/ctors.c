@@ -5,18 +5,21 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <structmember.h>
+#include <ctype.h>
 
 #include "numpy/arrayobject.h"
 #include "arrayobject.h"
 #include "numpy/arrayscalars.h"
 
 #include "numpy/npy_math.h"
+#include "npy_float_to_int.h"
 
 #include "npy_config.h"
 #include "npy_pycompat.h"
 #include "npy_ctypes.h"
 
 #include "npy_static_data.h"
+#include "module_state.h"
 
 #include "common.h"
 #include "ctors.h"
@@ -278,7 +281,7 @@ fromfile_skip_separator(FILE **fp, const char *sep, void *NPY_UNUSED(stream_data
 
 NPY_NO_EXPORT void
 _unaligned_strided_byte_copy(char *dst, npy_intp outstrides, char *src,
-                             npy_intp instrides, npy_intp N, int elsize)
+                             npy_intp instrides, npy_intp N, npy_intp elsize)
 {
     npy_intp i;
     char *tout = dst;
@@ -580,7 +583,7 @@ raise_memory_error(int nd, npy_intp const *dims, PyArray_Descr *descr)
     if (exc_value == NULL){
         goto fail;
     }
-    PyErr_SetObject(npy_static_pydata._ArrayMemoryError, exc_value);
+    PyErr_SetObject(_npy_module_state->static_pydata._ArrayMemoryError, exc_value);
     Py_DECREF(exc_value);
     return;
 
@@ -603,6 +606,7 @@ PyArray_NewFromDescr_int(
         npy_intp const *dims, npy_intp const *strides, void *data,
         int flags, PyObject *obj, PyObject *base, _NPY_CREATION_FLAGS cflags)
 {
+    multiarray_umath_state *state = _npy_module_state;
     PyArrayObject_fields *fa;
     npy_intp nbytes;
 
@@ -897,11 +901,12 @@ PyArray_NewFromDescr_int(
      */
     if (subtype != &PyArray_Type) {
         PyObject *res, *func;
-        func = PyObject_GetAttr((PyObject *)subtype, npy_interned_str.array_finalize);
+        func = PyObject_GetAttr((PyObject *)subtype,
+                state->interned_str.array_finalize);
         if (func == NULL) {
             goto fail;
         }
-        else if (func == npy_static_pydata.ndarray_array_finalize) {
+        else if (func == state->static_pydata.ndarray_array_finalize) {
             Py_DECREF(func);
         }
         else {
@@ -1204,6 +1209,11 @@ _dtype_from_buffer_3118(PyObject *memoryview)
          * TODO: void would make more sense here, as it wouldn't null
          *       terminate.
          */
+        if (view->itemsize > NPY_MAX_INT) {
+            PyErr_SetString(PyExc_ValueError,
+                    "buffer itemsize is too large for a string dtype");
+            return NULL;
+        }
         descr = PyArray_DescrNewFromType(NPY_STRING);
         if (descr == NULL) {
             return NULL;
@@ -1230,7 +1240,7 @@ _array_from_buffer_3118(PyObject *memoryview)
     if (view->suboffsets != NULL) {
         PyErr_SetString(PyExc_BufferError,
                 "NumPy currently does not support importing buffers which "
-                "include suboffsets as they are not compatible with the NumPy"
+                "include suboffsets as they are not compatible with the NumPy "
                 "memory layout without a copy.  Consider copying the original "
                 "before trying to convert it to a NumPy array.");
         return NULL;
@@ -1861,6 +1871,11 @@ PyArray_FromArray(PyArrayObject *arr, PyArray_Descr *newtype, int flags)
         Py_INCREF(oldtype);
     }
     else if (PyDataType_ISUNSIZED(newtype)) {
+        /*
+         * Legacy behavior: an unsized descriptor takes on the source
+         * itemsize with no value inspection, unlike `PyArray_CastToType`,
+         * which adapts unsized descriptors to the array values.
+         */
         PyArray_DESCR_REPLACE(newtype);
         if (newtype == NULL) {
             return NULL;
@@ -2005,7 +2020,7 @@ PyArray_FromStructInterface(PyObject *input)
     char endian = NPY_NATBYTE;
 
     if (PyArray_LookupSpecial_OnInstance(
-            input, npy_interned_str.array_struct, &attr) < 0) {
+            input, _npy_module_state->interned_str.array_struct, &attr) < 0) {
         return NULL;
     }
     else if (attr == NULL) {
@@ -2129,7 +2144,7 @@ PyArray_FromInterface(PyObject *origin)
     int use_scalar_assign = 0;
 
     if (PyArray_LookupSpecial_OnInstance(
-            origin, npy_interned_str.array_interface, &iface) < 0) {
+            origin, _npy_module_state->interned_str.array_interface, &iface) < 0) {
         return NULL;
     }
     else if (iface == NULL) {
@@ -2213,7 +2228,9 @@ PyArray_FromInterface(PyObject *origin)
     }
     if (result == 0) {
         /* Shape must be specified when 'data' is specified */
-        int result = PyDict_ContainsString(iface, "data");
+        PyObject *data_obj;
+        int result = PyDict_GetItemStringRef(iface, "data", &data_obj);
+        Py_XDECREF(data_obj);
         if (result < 0) {
             return NULL;
         }
@@ -2451,7 +2468,7 @@ check_or_clear_and_warn_error_if_due_to_copy_kwarg(PyObject *kwnames)
         goto restore_error;
     }
     int copy_kwarg_unsupported = PyUnicode_Contains(
-            str_value, npy_interned_str.array_err_msg_substr);
+            str_value, _npy_module_state->interned_str.array_err_msg_substr);
     Py_DECREF(str_value);
     if (copy_kwarg_unsupported == -1) {
         goto restore_error;
@@ -2503,11 +2520,12 @@ NPY_NO_EXPORT PyObject *
 PyArray_FromArrayAttr_int(PyObject *op, PyArray_Descr *descr, int copy,
                           int *was_copied_by__array__)
 {
+    multiarray_umath_state *state = _npy_module_state;
     PyObject *new;
     PyObject *array_meth;
 
     if (PyArray_LookupSpecial_OnInstance(
-                op, npy_interned_str.array, &array_meth) < 0) {
+                op, state->interned_str.array, &array_meth) < 0) {
         return NULL;
     }
     else if (array_meth == NULL) {
@@ -2540,7 +2558,7 @@ PyArray_FromArrayAttr_int(PyObject *op, PyArray_Descr *descr, int copy,
      * signature of the __array__ method being called does not have `copy`.
      */
     if (copy != -1) {
-        kwnames = npy_static_pydata.kwnames_is_copy;
+        kwnames = state->static_pydata.kwnames_is_copy;
         arguments[nargs] = copy == 1 ? Py_True : Py_False;
     }
 
@@ -3077,13 +3095,14 @@ _arange_safe_ceil_to_intp(double value)
             "arange: cannot compute length");
         return -1;
     }
-    if (!((double)NPY_MIN_INTP <= ivalue && ivalue <= (double)NPY_MAX_INTP)) {
+    npy_intp result;
+    if (npy_double_to_intp(ivalue, &result) < 0) {
         PyErr_SetString(PyExc_OverflowError,
                 "arange: overflow while computing length");
         return -1;
     }
 
-    return (npy_intp)ivalue;
+    return result;
 }
 
 
@@ -3281,6 +3300,22 @@ _calc_length(PyObject *start, PyObject *stop, PyObject *step, PyObject **next, i
     return len;
 }
 
+/* Return 1 if obj has a complex dtype, 0 if not, -1 on error */
+static int
+_object_is_complex(PyObject *obj)
+{
+    if (obj == NULL || obj == Py_None) {
+        return 0;
+    }
+    PyArray_Descr *dt = PyArray_DescrFromObject(obj, NULL);
+    if (dt == NULL) {
+        return -1;
+    }
+    int is_complex = PyTypeNum_ISCOMPLEX(dt->type_num);
+    Py_DECREF(dt);
+    return is_complex;
+}
+
 /*NUMPY_API
  *
  * ArangeObj,
@@ -3361,11 +3396,28 @@ PyArray_ArangeObj(PyObject *start, PyObject *stop, PyObject *step, PyArray_Descr
     }
 
     if (!step || step == Py_None) {
+        if (PyTypeNum_ISCOMPLEX(dtype->type_num)) {
+            int cplx = _object_is_complex(start);
+            if (cplx == 0) {
+                cplx = _object_is_complex(stop);
+            }
+            if (cplx < 0) {
+                goto fail;
+            }
+            if (cplx) {
+                PyErr_SetString(PyExc_ValueError,
+                        "arange: step must be specified when start or stop is "
+                        "complex; use numpy.linspace to generate evenly spaced "
+                        "complex values.");
+                goto fail;
+            }
+        }
         Py_XSETREF(step, PyLong_FromLong(1));
         if (step == NULL) {
             goto fail;
         }
     }
+
     if (!stop || stop == Py_None) {
         Py_XSETREF(stop, start);
         start = PyLong_FromLong(0);
@@ -3460,7 +3512,7 @@ array_fromfile_binary(FILE *fp, PyArray_Descr *dtype, npy_intp num, size_t *nrea
 {
     PyArrayObject *r;
     npy_off_t start, numbytes;
-    int elsize;
+    npy_intp elsize;
 
     if (num < 0) {
         int fail = 0;
@@ -3663,6 +3715,12 @@ PyArray_FromFile(FILE *fp, PyArray_Descr *dtype, npy_intp num, char *sep)
         return NULL;
     }
     if (dtype->elsize == 0) {
+        if (num < 0) {
+            PyErr_SetString(PyExc_ValueError,
+                    "Cannot infer count for a dtype with itemsize 0");
+            Py_DECREF(dtype);
+            return NULL;
+        }
         /* Nothing to read, just create an empty array of the requested type */
         return PyArray_NewFromDescr_int(
                 &PyArray_Type, dtype,
@@ -3719,7 +3777,7 @@ PyArray_FromBuffer(PyObject *buf, PyArray_Descr *type,
     Py_buffer view;
     Py_ssize_t ts;
     npy_intp s, n;
-    int itemsize;
+    npy_intp itemsize;
     int writeable = 1;
 
     if (type == NULL) {
@@ -3806,7 +3864,7 @@ PyArray_FromBuffer(PyObject *buf, PyArray_Descr *type,
         n = s/itemsize;
     }
     else {
-        if (s < n*itemsize) {
+        if (itemsize != 0 && n > s / itemsize) {
             PyErr_SetString(PyExc_ValueError,
                             "buffer is smaller than requested"\
                             " size");
@@ -3856,7 +3914,7 @@ NPY_NO_EXPORT PyObject *
 PyArray_FromString(char *data, npy_intp slen, PyArray_Descr *dtype,
                    npy_intp num, char *sep)
 {
-    int itemsize;
+    npy_intp itemsize;
     PyArrayObject *ret;
     npy_bool binary;
 
@@ -3894,7 +3952,7 @@ PyArray_FromString(char *data, npy_intp slen, PyArray_Descr *dtype,
             num = slen/itemsize;
         }
         else {
-            if (slen < num*itemsize) {
+            if (num > slen / itemsize) {
                 PyErr_SetString(PyExc_ValueError,
                                 "string is smaller than " \
                                 "requested size");
@@ -3984,11 +4042,7 @@ PyArray_FromIter(PyObject *obj, PyArray_Descr *dtype, npy_intp count)
 
     elsize = dtype->elsize;
 
-    /*
-     * Note that PyArray_DESCR(ret) may not match dtype.  There are exactly
-     * two cases where this can happen: empty strings/bytes/void (rejected
-     * above) and subarray dtypes (supported by sticking with `dtype`).
-     */
+
     Py_INCREF(dtype);
     ret = (PyArrayObject *)PyArray_NewFromDescr(&PyArray_Type, dtype, 1,
                                                 &elcount, NULL,NULL, 0, NULL);
@@ -4000,6 +4054,12 @@ PyArray_FromIter(PyObject *obj, PyArray_Descr *dtype, npy_intp count)
     PyArray_Dims new_dims = {dims, PyArray_NDIM(ret)};
 
     char *item = PyArray_BYTES(ret);
+
+    /*
+     * Note that PyArray_DESCR(ret) may not match dtype.
+     */
+    PyArray_Descr *pack_descr = PyDataType_HASSUBARRAY(dtype) ? dtype : PyArray_DESCR(ret);
+
     for (i = 0; i < count || count == -1; i++, item += elsize) {
         PyObject *value = PyIter_Next(iter);
         if (value == NULL) {
@@ -4028,7 +4088,7 @@ PyArray_FromIter(PyObject *obj, PyArray_Descr *dtype, npy_intp count)
             item = ((char *)PyArray_DATA(ret)) + i * elsize;
         }
 
-        if (PyArray_Pack(dtype, item, value) < 0) {
+        if (PyArray_Pack(pack_descr, item, value) < 0) {
             Py_DECREF(value);
             goto fail;
         }

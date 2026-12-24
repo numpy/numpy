@@ -119,7 +119,10 @@ def docs(*, parent_callback, **kwargs):
     # Run towncrier without staging anything for commit. This is the way to get
     # release notes snippets included in a local doc build.
     cmd = ['towncrier', 'build', '--version', '2.x.y', '--keep', '--draft']
-    p = subprocess.run(cmd, check=True, capture_output=True, text=True)
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    p = subprocess.run(cmd, check=True, capture_output=True, text=True,
+                       encoding="utf-8", env=env)
     outfile = curdir.parent / 'doc' / 'source' / 'release' / 'notes-towncrier.rst'
     with open(outfile, 'w') as f:
         f.write(p.stdout)
@@ -131,7 +134,7 @@ def docs(*, parent_callback, **kwargs):
 jobs_param = next(p for p in docs.params if p.name == 'jobs')
 jobs_param.default = 1
 
-default = "not slow"
+default = "not slow and not slow_pypy"
 
 @click.option(
     "-m",
@@ -168,6 +171,11 @@ def test(*, parent_callback, pytest_args, tests, markexpr, parallel_threads, **k
 
     if parallel_threads != "1":
         pytest_args = ('--parallel-threads', parallel_threads) + pytest_args
+
+    if kwargs.get('coverage'):
+        coveragerc = curdir.parent / '.coveragerc'
+        pytest_args = (f'--cov-config={coveragerc}',) + pytest_args
+        os.environ['COVERAGE_FILE'] = str(curdir.parent / '.coverage')
 
     kwargs['pytest_args'] = pytest_args
     parent_callback(**{'pytest_args': pytest_args, 'tests': tests, **kwargs})
@@ -300,7 +308,8 @@ def _set_mem_rlimit(max_mem=None):
 
 
 def _commit_to_sha(commit):
-    p = spin.util.run(['git', 'rev-parse', commit], output=False, echo=False)
+    p = spin.util.run(['git', 'rev-parse', '--verify', f'{commit}^{{commit}}'],
+                      output=False, echo=False, sys_exit=False)
     if p.returncode != 0:
         raise (
             click.ClickException(
@@ -312,13 +321,20 @@ def _commit_to_sha(commit):
 
 
 def _dirty_git_working_dir():
-    # Changes to the working directory
-    p0 = spin.util.run(['git', 'diff-files', '--quiet'])
+    # `git status` ignores timestamp-only changes.
+    # Capture stderr separately so Git diagnostics don't trigger the warning.
+    p = spin.util.run(['git', 'status', '--porcelain', '--untracked-files=no'],
+                      output=False, echo=False, sys_exit=False,
+                      stderr=subprocess.PIPE)
 
-    # Staged changes
-    p1 = spin.util.run(['git', 'diff-index', '--quiet', '--cached', 'HEAD'])
+    if p.returncode != 0:
+        # A failing `git` is not mistaken for uncommitted changes.
+        raise click.ClickException(
+            'Could not check for uncommitted changes:\n'
+            f'{p.stderr.decode("utf-8", errors="replace").strip()}'
+        )
 
-    return (p0.returncode != 0 or p1.returncode != 0)
+    return bool(p.stdout.strip())
 
 
 def _run_asv(cmd):
@@ -364,7 +380,7 @@ def lint(ctx, fix):
         linter = _get_numpy_tools(pathlib.Path('linter.py'))
     except ModuleNotFoundError as e:
         raise click.ClickException(
-            f"{e.msg}. Install using requirements/linter_requirements.txt"
+            f"{e.msg}. Install using 'pip install --group linter'"
         )
 
     linter.DiffLinter().run_lint(fix)
@@ -398,7 +414,7 @@ def lint(ctx, fix):
 )
 @click.option(
     '--cpu-affinity', default=None, multiple=False,
-    help="Set CPU affinity for running the benchmark, in format: 0 or 0,1,2 or 0-3."
+    help="Set CPU affinity for running the benchmark, in format: 0 or 0,1,2 or 0-3. "
          "Default: not set"
 )
 @click.argument(
@@ -487,7 +503,9 @@ def bench(ctx, tests, compare, verbose, quick, factor, cpu_affinity,
         # Ensure that we don't have uncommitted changes
         commit_a, commit_b = [_commit_to_sha(c) for c in commits]
 
-        if commit_b == 'HEAD' and _dirty_git_working_dir():
+        # Uncommitted changes differ from what is benchmarked only if the
+        # second commit is the one checked out, however it was named.
+        if commit_b == _commit_to_sha('HEAD') and _dirty_git_working_dir():
             click.secho(
                 "WARNING: you have uncommitted changes --- "
                 "these will NOT be benchmarked!",

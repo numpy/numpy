@@ -18,11 +18,13 @@ from numpy.random import (
 )
 from numpy.random._common import interface
 from numpy.testing import (
+    IS_WASM,
     assert_allclose,
     assert_array_equal,
     assert_equal,
     assert_raises,
 )
+from numpy.testing._private.utils import run_threaded
 
 try:
     import cffi  # noqa: F401
@@ -183,16 +185,62 @@ def test_generator_spawning():
     assert new_rngs[0].uniform() != new_rngs[1].uniform()
 
 
+@pytest.mark.skipif(IS_WASM, reason="no threading support in wasm")
+@pytest.mark.thread_unsafe(reason="test is already explicitly multi-threaded")
+def test_parallel_seedsequence_spawn():
+    num_threads = 4
+    num_children = 500
+    ss = np.random.SeedSequence(100)
+    results = [None] * num_threads
+
+    def func(i, barrier):
+        barrier.wait()
+        results[i] = ss.spawn(num_children)
+
+    run_threaded(func, num_threads, pass_count=True, pass_barrier=True)
+
+    total = num_threads * num_children
+    keys = sorted(c.spawn_key for children in results for c in children)
+    assert keys == [(i,) for i in range(total)]
+    assert ss.n_children_spawned == total
+
+
+def test_seedsequence_spawn_overflow():
+    maximum = 2**32 - 1
+    ss = SeedSequence(100, n_children_spawned=maximum - 1)
+
+    assert ss.spawn(0) == []
+    assert ss.n_children_spawned == maximum - 1
+
+    with pytest.raises(OverflowError, match="too many children spawned"):
+        ss.spawn(2)
+    assert ss.n_children_spawned == maximum - 1
+
+    child = ss.spawn(np.int64(1))[0]
+    assert child.spawn_key == (maximum - 1,)
+    assert ss.n_children_spawned == maximum
+
+
+@pytest.mark.parametrize(
+    "count, error, message",
+    [
+        (-1, ValueError, "n_children must be non-negative"),
+        (1.5, TypeError, "cannot be interpreted as an integer"),
+    ],
+)
+def test_seedsequence_spawn_invalid(count, error, message):
+    ss = SeedSequence(100, n_children_spawned=7)
+
+    with pytest.raises(error, match=message):
+        ss.spawn(count)
+    assert ss.n_children_spawned == 7
+
+
 def test_spawn_negative_n_children():
     """Test that spawn raises ValueError for negative n_children."""
     from numpy.random.bit_generator import SeedlessSeedSequence
 
     rng = np.random.default_rng(42)
-    seq = rng.bit_generator.seed_seq
-
-    # Test SeedSequence.spawn
-    with pytest.raises(ValueError, match="n_children must be non-negative"):
-        seq.spawn(-1)
 
     # Test SeedlessSeedSequence.spawn
     seedless = SeedlessSeedSequence()
@@ -224,6 +272,30 @@ def test_non_spawnable():
 
     with pytest.raises(TypeError, match="The underlying SeedSequence"):
         rng.bit_generator.spawn(5)
+
+
+@pytest.mark.parametrize(
+    "bit_generator_cls", [MT19937, PCG64, PCG64DXSM, SFC64, Philox]
+)
+def test_failed_reinitialization_preserves_state(bit_generator_cls):
+    bit_generator = bit_generator_cls(1234)
+    expected = bit_generator_cls(1234).random_raw(10)
+
+    with pytest.raises(ValueError):
+        bit_generator.__init__(("",))
+
+    assert_array_equal(bit_generator.random_raw(10), expected)
+
+
+@pytest.mark.parametrize("kwargs", [{"counter": "invalid"}, {"key": "invalid"}])
+def test_philox_failed_reinitialization_preserves_state(kwargs):
+    bit_generator = Philox(1234)
+    expected = Philox(1234).random_raw(10)
+
+    with pytest.raises(ValueError):
+        bit_generator.__init__(**kwargs)
+
+    assert_array_equal(bit_generator.random_raw(10), expected)
 
 
 class Base:
@@ -269,6 +341,20 @@ class Base:
         assert uints is None
         uints = bit_generator.random_raw(1000, output=False)
         assert uints is None
+
+    def test_raw_tuple_size(self):
+        # Fixes a bug where random_raw computed the size
+        # incorrectly when a tuple was passed in. It uses sum rather than prod.
+        bit_generator = self.bit_generator(*self.data1['seed'])
+        state = bit_generator.state
+        bit_generator.random_raw((3, 5), output=False)
+        next_uint = bit_generator.random_raw()
+        bit_generator.state = state
+        _ = bit_generator.random_raw((3, 5), output=True)
+        assert bit_generator.random_raw() == next_uint
+
+        with pytest.raises(ValueError, match="negative dimensions are not allowed"):
+            bit_generator.random_raw((-1, 5), output=False)
 
     def test_gauss_inv(self):
         n = 25
@@ -430,6 +516,19 @@ class TestPhilox(Base):
                                    key=state['state']['key'])
         assert_state_equal(bit_generator.state, keyed.state)
 
+    def test_valid_buffer_position(self):
+        bit_generator = self.bit_generator(*self.data1['seed'])
+        state = bit_generator.state
+        original_position = state["buffer_pos"]
+        state["buffer_pos"] = 0
+        with pytest.raises(ValueError, match="buffer_pos must be between 1 and 4"):
+            bit_generator.state = state
+        state["buffer_pos"] = 5
+        with pytest.raises(ValueError, match="buffer_pos must be between 1 and 4"):
+            bit_generator.state = state
+        state["buffer_pos"] = original_position
+        bit_generator.state = state  # Should not raise
+
 
 class TestPCG64(Base):
     @classmethod
@@ -543,6 +642,42 @@ class TestMT19937(Base):
         bit_generator.state = tup
         actual = rs.integers(2 ** 16)
         assert_equal(actual, desired)
+
+    def test_valid_state_pos(self):
+        # Ensures that buffer access after setting the state is valid for
+        # MT19937. The state position must be between 1 and 624 normally.
+        # After jumped, however, it can be 0, so we also allow this value.
+        bg = self.bit_generator(*self.data1['seed'])
+        state = bg.state
+        original_pos = state['state']['pos']
+        state['state']['pos'] = -1
+        with pytest.raises(
+            ValueError,
+            match='state position must be between 0 and 624'
+        ):
+            bg.state = state
+        state['state']['pos'] = 625
+        with pytest.raises(
+            ValueError,
+            match='state position must be between 0 and 624'
+        ):
+            bg.state = state
+        state['state']['pos'] = original_pos
+        bg.state = state  # Should not raise
+        assert bg.state['state']['pos'] == original_pos
+
+    def test_ordered_draws(self):
+        # Test that draws are ordered correctly when using the state tuple
+        rs = Generator(self.bit_generator(*self.data1['seed']))
+        bit_generator = rs.bit_generator
+        state = bit_generator.state
+        a, b = bit_generator.random_raw(2)
+        bit_generator.state = state
+        random_float64 = rs.random()
+        a = a >> 5
+        b = b >> 6
+        direct_float64 = (a * 67108864.0 + b) / 9007199254740992.0
+        assert_allclose(random_float64, direct_float64, rtol=1e-15, atol=0.0)
 
 
 class TestSFC64(Base):

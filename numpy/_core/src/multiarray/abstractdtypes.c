@@ -9,9 +9,50 @@
 #include "numpy/arrayobject.h"
 
 #include "dtypemeta.h"
+#include "usertypes.h"
 #include "abstractdtypes.h"
+#include "convert_datatype.h"
 #include "array_coercion.h"
 #include "common.h"
+#include "npy_static_data.h"
+
+
+/*
+ * Use static types for the numerical hierarchy.  Static types are immortal
+ * on free-threaded CPython, avoiding contention on their reference counts
+ * during dtype discovery (gh-33739).
+ */
+#define ABSTRACT_DTYPE(symbol, name, base) \
+    static NPY_DType_Slots symbol##_slots; \
+    NPY_NO_EXPORT PyArray_DTypeMeta symbol = {{{ \
+            PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0) \
+            .tp_name = "numpy.dtypes." name, \
+            .tp_base = (PyTypeObject *)&base, \
+            .tp_basicsize = sizeof(PyArray_Descr), \
+            .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE \
+                        | Py_TPFLAGS_DISALLOW_INSTANTIATION, \
+        }}, \
+        .type_num = -1, \
+        .flags = NPY_DT_ABSTRACT | NPY_DT_NUMERIC, \
+        .dt_slots = &symbol##_slots, \
+    }
+
+ABSTRACT_DTYPE(PyArray_NumberAbstractDType, "NumberAbstractDType",
+               PyArrayDescr_Type);
+ABSTRACT_DTYPE(PyArray_IntAbstractDType, "IntegerAbstractDType",
+               PyArray_NumberAbstractDType);
+ABSTRACT_DTYPE(PyArray_SignedIntegerAbstractDType, "SignedIntegerAbstractDType",
+               PyArray_IntAbstractDType);
+ABSTRACT_DTYPE(PyArray_UnsignedIntegerAbstractDType, "UnsignedIntegerAbstractDType",
+               PyArray_IntAbstractDType);
+ABSTRACT_DTYPE(PyArray_InexactAbstractDType, "InexactAbstractDType",
+               PyArray_NumberAbstractDType);
+ABSTRACT_DTYPE(PyArray_FloatAbstractDType, "FloatingAbstractDType",
+               PyArray_InexactAbstractDType);
+ABSTRACT_DTYPE(PyArray_ComplexAbstractDType, "ComplexFloatingAbstractDType",
+               PyArray_InexactAbstractDType);
+
+#undef ABSTRACT_DTYPE
 
 
 static inline PyArray_Descr *
@@ -83,67 +124,86 @@ discover_descriptor_from_pycomplex(
 
 
 NPY_NO_EXPORT int
-initialize_and_map_pytypes_to_dtypes()
+initialize_abstract_dtypes(multiarray_umath_state *state)
 {
-    if (PyType_Ready((PyTypeObject *)&PyArray_IntAbstractDType) < 0) {
-        return -1;
-    }
-    if (PyType_Ready((PyTypeObject *)&PyArray_FloatAbstractDType) < 0) {
-        return -1;
-    }
-    if (PyType_Ready((PyTypeObject *)&PyArray_ComplexAbstractDType) < 0) {
-        return -1;
-    }
     /*
-     * Delayed assignments to avoid "error C2099: initializer is not a constant"
-     * in windows compilers.  Can hopefully be done in structs in the future.
+     * Initialize the abstract DType classes that mirror the array-API "kind"
+     * hierarchy (NumberAbstractDType -> IntegerAbstractDType ->
+     * SignedIntegerAbstractDType / UnsignedIntegerAbstractDType, and
+     * NumberAbstractDType -> InexactAbstractDType -> FloatingAbstractDType /
+     * ComplexFloatingAbstractDType) and expose them on ``numpy.dtypes``.
+     * This must run before ``set_typeinfo`` so the legacy concrete DType
+     * classes can use these abstracts as ``tp_base``.
      */
-    ((PyTypeObject *)&PyArray_PyLongDType)->tp_base =
-        (PyTypeObject *)&PyArray_IntAbstractDType;
-    PyArray_PyLongDType.scalar_type = &PyLong_Type;
-    if (PyType_Ready((PyTypeObject *)&PyArray_PyLongDType) < 0) {
+    if (npy_cache_import_runtime("numpy.dtypes", "_add_dtype_helper",
+                                 &state->runtime_imports._add_dtype_helper) < 0) {
         return -1;
     }
-    ((PyTypeObject *)&PyArray_PyFloatDType)->tp_base =
-        (PyTypeObject *)&PyArray_FloatAbstractDType;
-    PyArray_PyFloatDType.scalar_type = &PyFloat_Type;
-    if (PyType_Ready((PyTypeObject *)&PyArray_PyFloatDType) < 0) {
-        return -1;
-    }
-    ((PyTypeObject *)&PyArray_PyComplexDType)->tp_base =
-        (PyTypeObject *)&PyArray_ComplexAbstractDType;
-    PyArray_PyComplexDType.scalar_type = &PyComplex_Type;
-    if (PyType_Ready((PyTypeObject *)&PyArray_PyComplexDType) < 0) {
-        return -1;
-    }
-
-    /* Register the new DTypes for discovery */
-    if (_PyArray_MapPyTypeToDType(
-            &PyArray_PyLongDType, &PyLong_Type, NPY_FALSE) < 0) {
-        return -1;
-    }
-    if (_PyArray_MapPyTypeToDType(
-            &PyArray_PyFloatDType, &PyFloat_Type, NPY_FALSE) < 0) {
-        return -1;
-    }
-    if (_PyArray_MapPyTypeToDType(
-            &PyArray_PyComplexDType, &PyComplex_Type, NPY_FALSE) < 0) {
-        return -1;
+    PyArray_DTypeMeta *abstract_dtypes[] = {
+        &PyArray_NumberAbstractDType,
+        &PyArray_IntAbstractDType,
+        &PyArray_SignedIntegerAbstractDType,
+        &PyArray_UnsignedIntegerAbstractDType,
+        &PyArray_InexactAbstractDType,
+        &PyArray_FloatAbstractDType,
+        &PyArray_ComplexAbstractDType,
+    };
+    for (size_t i = 0; i < Py_ARRAY_LENGTH(abstract_dtypes); ++i) {
+        PyArray_DTypeMeta *dt = abstract_dtypes[i];
+        if (PyType_Ready((PyTypeObject *)dt) < 0) {
+            return -1;
+        }
+        PyObject *res = PyObject_CallFunctionObjArgs(
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
+                (PyObject *)dt, Py_None, NULL);
+        if (res == NULL) {
+            return -1;
+        }
+        Py_DECREF(res);
     }
 
     /*
-     * Map str, bytes, and bool, for which we do not need abstract versions
-     * to the NumPy DTypes. This is done here using the `is_known_scalar_type`
-     * function.
-     * TODO: The `is_known_scalar_type` function is considered preliminary,
-     *       the same could be achieved e.g. with additional abstract DTypes.
+     * Set the scalar types at runtime since their addresses are not
+     * compile-time constants on Windows.
      */
+    struct {
+        PyArray_DTypeMeta *dtype;
+        PyTypeObject *scalar_type;
+    } pyscalar_specs[] = {
+        {&PyArray_PyLongDType, &PyLong_Type},
+        {&PyArray_PyFloatDType, &PyFloat_Type},
+        {&PyArray_PyComplexDType, &PyComplex_Type},
+    };
+    for (size_t i = 0; i < Py_ARRAY_LENGTH(pyscalar_specs); ++i) {
+        PyArray_DTypeMeta *dt = pyscalar_specs[i].dtype;
+        dt->scalar_type = pyscalar_specs[i].scalar_type;
+        if (PyType_Ready((PyTypeObject *)dt) < 0) {
+            return -1;
+        }
+        if (_PyArray_MapPyTypeToDType(dt, dt->scalar_type, NPY_FALSE) < 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+
+/*
+ * Map ``str``, ``bytes``, and ``bool`` (for which we do not need abstract
+ * versions) to their NumPy DTypes.  Must run after ``set_typeinfo`` because
+ * it looks up the legacy DType classes via ``typenum_to_dtypemeta``.
+ *
+ * TODO: The ``is_known_scalar_type`` function is considered preliminary,
+ *       the same could be achieved e.g. with additional abstract DTypes.
+ */
+NPY_NO_EXPORT int
+map_legacy_pytypes_to_dtypes(void)
+{
     PyArray_DTypeMeta *dtype;
     dtype = typenum_to_dtypemeta(NPY_UNICODE);
     if (_PyArray_MapPyTypeToDType(dtype, &PyUnicode_Type, NPY_FALSE) < 0) {
         return -1;
     }
-
     dtype = typenum_to_dtypemeta(NPY_STRING);
     if (_PyArray_MapPyTypeToDType(dtype, &PyBytes_Type, NPY_FALSE) < 0) {
         return -1;
@@ -152,7 +212,6 @@ initialize_and_map_pytypes_to_dtypes()
     if (_PyArray_MapPyTypeToDType(dtype, &PyBool_Type, NPY_FALSE) < 0) {
         return -1;
     }
-
     return 0;
 }
 
@@ -173,7 +232,8 @@ int_common_dtype(PyArray_DTypeMeta *NPY_UNUSED(cls), PyArray_DTypeMeta *other)
             return NPY_DT_NewRef(&PyArray_IntpDType);
         }
     }
-    else if (NPY_DT_is_legacy(other)) {
+    else if (NPY_DT_SLOTS(other)->common_dtype ==
+            legacy_userdtype_common_dtype_function) {
         /* This is a back-compat fallback to usually do the right thing... */
         PyArray_DTypeMeta *uint8_dt = &PyArray_UInt8DType;
         PyArray_DTypeMeta *res = NPY_DT_CALL_common_dtype(other, uint8_dt);
@@ -224,7 +284,8 @@ float_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
         Py_INCREF(cls);
         return cls;
     }
-    else if (NPY_DT_is_legacy(other)) {
+    else if (NPY_DT_SLOTS(other)->common_dtype ==
+            legacy_userdtype_common_dtype_function) {
         /* This is a back-compat fallback to usually do the right thing... */
         PyArray_DTypeMeta *half_dt = &PyArray_HalfDType;
         PyArray_DTypeMeta *res = NPY_DT_CALL_common_dtype(other, half_dt);
@@ -257,7 +318,8 @@ complex_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
             return NPY_DT_NewRef(&PyArray_CDoubleDType);
         }
     }
-    else if (NPY_DT_is_legacy(other)) {
+    else if (NPY_DT_SLOTS(other)->common_dtype ==
+            legacy_userdtype_common_dtype_function) {
         /* This is a back-compat fallback to usually do the right thing... */
         PyArray_DTypeMeta *cfloat_dt = &PyArray_CFloatDType;
         PyArray_DTypeMeta *res = NPY_DT_CALL_common_dtype(other, cfloat_dt);
@@ -286,23 +348,8 @@ complex_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
 }
 
 
-/*
- * Define abstract numerical DTypes that all regular ones can inherit from
- * (in arraytypes.c.src).
- * Here, also define types corresponding to the python scalars.
- */
-NPY_NO_EXPORT PyArray_DTypeMeta PyArray_IntAbstractDType = {{{
-        PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
-        .tp_name = "numpy.dtypes._IntegerAbstractDType",
-        .tp_base = &PyArrayDescr_Type,
-        .tp_basicsize = sizeof(PyArray_Descr),
-        .tp_flags = Py_TPFLAGS_DEFAULT,
-    },},
-    .type_num = -1,
-    .flags = NPY_DT_ABSTRACT,
-};
-
-NPY_DType_Slots pylongdtype_slots = {
+/* Implicit DTypes for value-based promotion of Python scalars. */
+static NPY_DType_Slots pylongdtype_slots = {
     .discover_descr_from_pyobject = discover_descriptor_from_pylong,
     .default_descr = int_default_descriptor,
     .common_dtype = int_common_dtype,
@@ -311,27 +358,16 @@ NPY_DType_Slots pylongdtype_slots = {
 NPY_NO_EXPORT PyArray_DTypeMeta PyArray_PyLongDType = {{{
         PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
         .tp_name = "numpy.dtypes._PyLongDType",
-        .tp_base = NULL,  /* set in initialize_and_map_pytypes_to_dtypes */
+        .tp_base = (PyTypeObject *)&PyArray_IntAbstractDType,
         .tp_basicsize = sizeof(PyArray_Descr),
-        .tp_flags = Py_TPFLAGS_DEFAULT,
-    },},
+        .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION,
+    }},
     .type_num = -1,
+    .flags = NPY_DT_NUMERIC,
     .dt_slots = &pylongdtype_slots,
-    .scalar_type = NULL,  /* set in initialize_and_map_pytypes_to_dtypes */
 };
 
-NPY_NO_EXPORT PyArray_DTypeMeta PyArray_FloatAbstractDType = {{{
-        PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
-        .tp_name = "numpy.dtypes._FloatAbstractDType",
-        .tp_base = &PyArrayDescr_Type,
-        .tp_basicsize = sizeof(PyArray_Descr),
-       .tp_flags = Py_TPFLAGS_DEFAULT,
-    },},
-    .type_num = -1,
-    .flags = NPY_DT_ABSTRACT,
-};
-
-NPY_DType_Slots pyfloatdtype_slots = {
+static NPY_DType_Slots pyfloatdtype_slots = {
     .discover_descr_from_pyobject = discover_descriptor_from_pyfloat,
     .default_descr = float_default_descriptor,
     .common_dtype = float_common_dtype,
@@ -340,27 +376,16 @@ NPY_DType_Slots pyfloatdtype_slots = {
 NPY_NO_EXPORT PyArray_DTypeMeta PyArray_PyFloatDType = {{{
         PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
         .tp_name = "numpy.dtypes._PyFloatDType",
-        .tp_base = NULL,  /* set in initialize_and_map_pytypes_to_dtypes */
+        .tp_base = (PyTypeObject *)&PyArray_FloatAbstractDType,
         .tp_basicsize = sizeof(PyArray_Descr),
-       .tp_flags = Py_TPFLAGS_DEFAULT,
-    },},
+        .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION,
+    }},
     .type_num = -1,
+    .flags = NPY_DT_NUMERIC,
     .dt_slots = &pyfloatdtype_slots,
-    .scalar_type = NULL,  /* set in initialize_and_map_pytypes_to_dtypes */
 };
 
-NPY_NO_EXPORT PyArray_DTypeMeta PyArray_ComplexAbstractDType = {{{
-        PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
-        .tp_name = "numpy.dtypes._ComplexAbstractDType",
-        .tp_base = &PyArrayDescr_Type,
-        .tp_basicsize = sizeof(PyArray_Descr),
-         .tp_flags = Py_TPFLAGS_DEFAULT,
-    },},
-    .type_num = -1,
-    .flags = NPY_DT_ABSTRACT,
-};
-
-NPY_DType_Slots pycomplexdtype_slots = {
+static NPY_DType_Slots pycomplexdtype_slots = {
     .discover_descr_from_pyobject = discover_descriptor_from_pycomplex,
     .default_descr = complex_default_descriptor,
     .common_dtype = complex_common_dtype,
@@ -369,13 +394,13 @@ NPY_DType_Slots pycomplexdtype_slots = {
 NPY_NO_EXPORT PyArray_DTypeMeta PyArray_PyComplexDType = {{{
         PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
         .tp_name = "numpy.dtypes._PyComplexDType",
-        .tp_base = NULL,  /* set in initialize_and_map_pytypes_to_dtypes */
+        .tp_base = (PyTypeObject *)&PyArray_ComplexAbstractDType,
         .tp_basicsize = sizeof(PyArray_Descr),
-         .tp_flags = Py_TPFLAGS_DEFAULT,
-    },},
+        .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION,
+    }},
     .type_num = -1,
+    .flags = NPY_DT_NUMERIC,
     .dt_slots = &pycomplexdtype_slots,
-    .scalar_type = NULL,  /* set in initialize_and_map_pytypes_to_dtypes */
 };
 
 
@@ -402,32 +427,64 @@ npy_update_operand_for_scalar(
             return 0;
         }
     }
-    else if (NPY_UNLIKELY(casting == NPY_EQUIV_CASTING) &&
+    else if (NPY_UNLIKELY(casting <= NPY_EQUIV_CASTING) &&
              descr->type_num != NPY_OBJECT) {
-        /*
-         * incredibly niche, but users could pass equiv casting and we
-         * actually need to cast.  Let object pass (technically correct) but
-         * in all other cases, we don't technically consider equivalent.
-         * NOTE(seberg): I don't think we should be beholden to this logic.
-         */
+        const char *name = (scalar != NULL) ? Py_TYPE(scalar)->tp_name :
+                ((PyArray_FLAGS(*operand) & NPY_ARRAY_WAS_PYTHON_INT) ? "int" :
+                 ((PyArray_FLAGS(*operand) & NPY_ARRAY_WAS_PYTHON_FLOAT) ? "float" : "complex"));
         PyErr_Format(PyExc_TypeError,
-            "cannot cast Python %s to %S under the casting rule 'equiv'",
-            Py_TYPE(scalar)->tp_name, descr);
+            "cannot cast Python %s to %S under the casting rule %s",
+            name, descr, npy_casting_to_string(casting));
         return -1;
     }
 
     Py_INCREF(descr);
     PyArrayObject *new = (PyArrayObject *)PyArray_NewFromDescr(
             &PyArray_Type, descr, 0, NULL, NULL, NULL, 0, NULL);
-    Py_SETREF(*operand, new);
-    if (*operand == NULL) {
+    if (new == NULL) {
         return -1;
     }
+    Py_SETREF(*operand, new);
     if (scalar == NULL) {
         /* The ufunc.resolve_dtypes paths can go here.  Anything should go. */
         return 0;
     }
     return PyArray_SETITEM(new, PyArray_BYTES(*operand), scalar);
+}
+
+
+/*
+ * If `*operand` (converted from item `i` of sequence `op`) is marked as a
+ * Python int, float, complex or str, convert it again from the original
+ * object once the operation's target descriptor is known, with the same
+ * rules as ufuncs and `copyto`.
+ */
+NPY_NO_EXPORT int
+npy_update_operand_if_pyscalar(
+    PyArrayObject **operand, PyObject *op, Py_ssize_t i,
+    PyArray_Descr *target, NPY_CASTING casting)
+{
+    if (!(PyArray_FLAGS(*operand) &
+            (NPY_ARRAY_WAS_PYTHON_LITERAL | NPY_ARRAY_WAS_PYTHON_STR))) {
+        return 0;
+    }
+    PyObject *scalar = PySequence_GetItem(op, i);
+    if (scalar == NULL) {
+        return -1;
+    }
+    /* Borrowed from the operand or replaced with a Python-scalar DType. */
+    PyArray_DTypeMeta *DType = NPY_DTYPE(PyArray_DESCR(*operand));
+    npy_mark_tmp_array_if_pyscalar(scalar, *operand, &DType);
+    PyArray_Descr *descr = npy_find_descr_for_scalar(
+            scalar, PyArray_DESCR(*operand), DType, NPY_DTYPE(target));
+    if (descr == NULL) {
+        Py_DECREF(scalar);
+        return -1;
+    }
+    int res = npy_update_operand_for_scalar(operand, scalar, descr, casting);
+    Py_DECREF(scalar);
+    Py_DECREF(descr);
+    return res;
 }
 
 

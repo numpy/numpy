@@ -27,6 +27,7 @@
 #include "refcount.h"
 #include "dtype_traversal.h"
 #include "npy_static_data.h"
+#include "module_state.h"
 #include "multiarraymodule.h"
 
 #include <assert.h>
@@ -37,39 +38,19 @@ static void
 dtypemeta_dealloc(PyArray_DTypeMeta *self) {
     /* Do not accidentally delete a statically defined DType: */
     assert(((PyTypeObject *)self)->tp_flags & Py_TPFLAGS_HEAPTYPE);
+    NPY_DType_Slots *dt_slots = self->dt_slots;
+
+    PyObject_GC_UnTrack(self);
 
     Py_XDECREF(self->scalar_type);
     Py_XDECREF(self->singleton);
-    Py_XDECREF(NPY_DT_SLOTS(self)->castingimpls);
-    PyMem_Free(self->dt_slots);
+    if (dt_slots != NULL) {
+        Py_XDECREF(dt_slots->castingimpls);
+        PyMem_Free(dt_slots);
+    }
     PyType_Type.tp_dealloc((PyObject *) self);
 }
 
-static PyObject *
-dtypemeta_alloc(PyTypeObject *NPY_UNUSED(type), Py_ssize_t NPY_UNUSED(items))
-{
-    PyErr_SetString(PyExc_TypeError,
-            "DTypes can only be created using the NumPy API.");
-    return NULL;
-}
-
-static PyObject *
-dtypemeta_new(PyTypeObject *NPY_UNUSED(type),
-        PyObject *NPY_UNUSED(args), PyObject *NPY_UNUSED(kwds))
-{
-    PyErr_SetString(PyExc_TypeError,
-            "Preliminary-API: Cannot subclass DType.");
-    return NULL;
-}
-
-static int
-dtypemeta_init(PyTypeObject *NPY_UNUSED(type),
-        PyObject *NPY_UNUSED(args), PyObject *NPY_UNUSED(kwds))
-{
-    PyErr_SetString(PyExc_TypeError,
-            "Preliminary-API: Cannot __init__ DType class.");
-    return -1;
-}
 
 static PyArray_DTypeMeta *
 dtype_does_not_promote(
@@ -210,6 +191,13 @@ dtypemeta_initialize_struct_from_spec(
     }
 
     DType->flags = spec->flags;
+    if (PyType_IsSubtype((PyTypeObject *)DType,
+                         (PyTypeObject *)&PyArray_NumberAbstractDType)) {
+        DType->flags |= NPY_DT_NUMERIC;
+        // TODO(seberg): Eventually remove opposite, setting the flag but not
+        // subclassing explicitly. (Then maybe even remove __subclasscheck__)
+    }
+
     DType->dt_slots = PyMem_Calloc(1, sizeof(NPY_DType_Slots));
     if (DType->dt_slots == NULL) {
         PyErr_NoMemory();
@@ -530,16 +518,15 @@ static int
 dtypemeta_traverse(PyArray_DTypeMeta *type, visitproc visit, void *arg)
 {
     /*
-     * We have to traverse the base class (if it is a HeapType).
-     * PyType_Type will handle this logic for us.
-     * This function is currently not used, but will probably be necessary
-     * in the future when we implement HeapTypes (python/dynamically
-     * defined types). It should be revised at that time.
+     * ``dt_slots`` may still be NULL: a DType class created via
+     * ``PyType_FromMetaclass`` is tracked by the GC before we get a chance
+     * to fill it in.
      */
-    assert(0);
-    assert(!NPY_DT_is_legacy(type) && (PyTypeObject *)type != &PyArrayDescr_Type);
-    Py_VISIT(type->singleton);
-    Py_VISIT(type->scalar_type);
+    if (type->dt_slots != NULL) {
+        Py_VISIT(NPY_DT_SLOTS(type)->castingimpls);
+    }
+    Py_VISIT((PyObject *)type->singleton);
+    Py_VISIT((PyObject *)type->scalar_type);
     return PyType_Type.tp_traverse((PyObject *)type, visit, arg);
 }
 
@@ -793,11 +780,9 @@ void_ensure_canonical(_PyArray_LegacyDescr *self)
             Py_INCREF(self);
             return (PyArray_Descr *)self;
         }
-        PyArray_Descr *new = PyArray_DescrNew((PyArray_Descr *)self);
-        if (new == NULL) {
-            return NULL;
-        }
-        Py_SETREF(((_PyArray_LegacyDescr *)new)->subarray->base, new_base);
+        PyArray_Descr *new = arraydescr_new_from_subarray(
+                new_base, self->subarray->shape);
+        Py_DECREF(new_base);
         return new;
     }
     else if (self->names != NULL) {
@@ -826,8 +811,8 @@ void_ensure_canonical(_PyArray_LegacyDescr *self)
         int aligned = PyDataType_FLAGCHK((PyArray_Descr *)new, NPY_ALIGNED_STRUCT);
         new->flags = new->flags & ~NPY_FROM_FIELDS;
         new->flags |= NPY_NEEDS_PYAPI;  /* always needed for field access */
-        int totalsize = 0;
-        int maxalign = 1;
+        npy_intp totalsize = 0;
+        npy_intp maxalign = 1;
         for (Py_ssize_t i = 0; i < field_num; i++) {
             PyObject *name = PyTuple_GET_ITEM(self->names, i);
             PyObject *tuple = PyDict_GetItem(self->fields, name); // noqa: borrowed-ref OK
@@ -843,11 +828,14 @@ void_ensure_canonical(_PyArray_LegacyDescr *self)
             PyTuple_SET_ITEM(new_tuple, 0, (PyObject *)field_descr);
 
             if (aligned) {
-                totalsize = NPY_NEXT_ALIGNED_OFFSET(
-                        totalsize, field_descr->alignment);
+                if (npy_align_descr_size(&totalsize, field_descr->alignment) < 0) {
+                    Py_DECREF(new_tuple);
+                    Py_DECREF(new);
+                    return NULL;
+                }
                 maxalign = PyArray_MAX(maxalign, field_descr->alignment);
             }
-            PyObject *offset_obj = PyLong_FromLong(totalsize);
+            PyObject *offset_obj = PyLong_FromSsize_t(totalsize);
             if (offset_obj == NULL) {
                 Py_DECREF(new_tuple);
                 Py_DECREF(new);
@@ -871,9 +859,15 @@ void_ensure_canonical(_PyArray_LegacyDescr *self)
                 return NULL;
             }
             Py_DECREF(new_tuple);  /* Reference now owned by PyDataType_FIELDS(new) */
-            totalsize += field_descr->elsize;
+            if (npy_add_to_descr_size(&totalsize, field_descr->elsize) < 0) {
+                Py_DECREF(new);
+                return NULL;
+            }
         }
-        totalsize = NPY_NEXT_ALIGNED_OFFSET(totalsize, maxalign);
+        if (npy_align_descr_size(&totalsize, maxalign) < 0) {
+            Py_DECREF(new);
+            return NULL;
+        }
         new->elsize = totalsize;
         new->alignment = maxalign;
         return (PyArray_Descr *)new;
@@ -889,10 +883,11 @@ void_ensure_canonical(_PyArray_LegacyDescr *self)
 static PyArray_Descr *
 void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
 {
+    multiarray_umath_state *state = _npy_module_state;
     if (descr1->subarray == NULL && descr1->names == NULL &&
             descr2->subarray == NULL && descr2->names == NULL) {
         if (descr1->elsize != descr2->elsize) {
-            PyErr_SetString(npy_static_pydata.DTypePromotionError,
+            PyErr_SetString(state->static_pydata.DTypePromotionError,
                     "Invalid type promotion with void datatypes of different "
                     "lengths. Use the `np.bytes_` datatype instead to pad the "
                     "shorter value with trailing zero bytes.");
@@ -906,11 +901,11 @@ void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
         /* If both have fields promoting individual fields may be possible */
         if (npy_cache_import_runtime(
                     "numpy._core._internal", "_promote_fields",
-                    &npy_runtime_imports._promote_fields) == -1) {
+                    &state->runtime_imports._promote_fields) == -1) {
             return NULL;
         }
         PyObject *result = PyObject_CallFunctionObjArgs(
-                npy_runtime_imports._promote_fields,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._promote_fields),
                 descr1, descr2, NULL);
         if (result == NULL) {
             return NULL;
@@ -931,7 +926,7 @@ void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
             return NULL;
         }
         if (!cmp) {
-            PyErr_SetString(npy_static_pydata.DTypePromotionError,
+            PyErr_SetString(state->static_pydata.DTypePromotionError,
                     "invalid type promotion with subarray datatypes "
                     "(shape mismatch).");
             return NULL;
@@ -952,16 +947,13 @@ void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
             return (PyArray_Descr *)descr1;
         }
 
-        PyArray_Descr *new_descr = PyArray_DescrNew((PyArray_Descr *)descr1);
-        if (new_descr == NULL) {
-            Py_DECREF(new_base);
-            return NULL;
-        }
-        Py_SETREF(((_PyArray_LegacyDescr *)new_descr)->subarray->base, new_base);
+        PyArray_Descr *new_descr = arraydescr_new_from_subarray(
+                new_base, descr1->subarray->shape);
+        Py_DECREF(new_base);
         return new_descr;
     }
 
-    PyErr_SetString(npy_static_pydata.DTypePromotionError,
+    PyErr_SetString(state->static_pydata.DTypePromotionError,
             "invalid type promotion with structured datatype(s).");
     return NULL;
 }
@@ -1093,10 +1085,12 @@ default_builtin_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
         Py_INCREF(Py_NotImplemented);
         return (PyArray_DTypeMeta *)Py_NotImplemented;
     }
-    if (other->type_num > cls->type_num) {
+    if (other->type_num > cls->type_num || other->type_num == NPY_OBJECT) {
         /*
-         * Let the more generic (larger type number) DType handle this
-         * (note that half is after all others, which works out here.)
+         * Let the more generic DType handle this. Object has the highest
+         * priority even though its type number is below void, datetime,
+         * timedelta, and half.
+         * (Half is otherwise after all others, which works out here.)
          */
         Py_INCREF(Py_NotImplemented);
         return (PyArray_DTypeMeta *)Py_NotImplemented;
@@ -1177,26 +1171,9 @@ object_common_dtype(
 
 /**
  * This function takes a PyArray_Descr and replaces its base class with
- * a newly created dtype subclass (DTypeMeta instances).
- * There are some subtleties that need to be remembered when doing this,
- * first for the class objects itself it could be either a HeapType or not.
- * Since we are defining the DType from C, we will not make it a HeapType,
- * thus making it identical to a typical *static* type (except that we
- * malloc it). We could do it the other way, but there seems no reason to
- * do so.
- *
- * The DType instances (the actual dtypes or descriptors), are based on
- * prototypes which are passed in. These should not be garbage collected
- * and thus Py_TPFLAGS_HAVE_GC is not set. (We could allow this, but than
- * would have to allocate a new object, since the GC needs information before
- * the actual struct).
- *
- * The above is the reason why we should works exactly like we would for a
- * static type here.
- * Otherwise, we blurry the lines between C-defined extension classes
- * and Python subclasses. e.g. `class MyInt(int): pass` is very different
- * from our `class Float64(np.dtype): pass`, because the latter should not
- * be a HeapType and its instances should be exact PyArray_Descr structs.
+ * a newly created DType.  Although we allocate the storage dynamically,
+ * the class behaves like a static type and lives for the process lifetime.
+ * This avoids contention on the DType refcount on free-threaded builds.
  *
  * @param descr The descriptor that should be wrapped.
  * @param name The name for the DType.
@@ -1212,6 +1189,7 @@ dtypemeta_wrap_legacy_descriptor(
     _PyArray_LegacyDescr *descr, PyArray_ArrFuncs *arr_funcs,
     PyTypeObject *dtype_super_class, const char *name, const char *alias)
 {
+    multiarray_umath_state *state = _npy_module_state;
     int has_type_set = Py_TYPE(descr) == &PyArrayDescr_Type;
 
     if (!has_type_set) {
@@ -1245,49 +1223,42 @@ dtypemeta_wrap_legacy_descriptor(
     memset(dt_slots, '\0', sizeof(NPY_DType_Slots));
     dt_slots->get_constant = default_get_constant;
 
-    PyArray_DTypeMeta *dtype_class = PyMem_Malloc(sizeof(PyArray_DTypeMeta));
+    /*
+     * Keep a copy of tp_name with the static type.  For legacy user DTypes
+     * PyArray_RegisterDataType frees the temporary name after this call.
+     */
+    size_t name_size = strlen(name) + 1;
+    PyArray_DTypeMeta *dtype_class = PyMem_Malloc(
+            sizeof(PyArray_DTypeMeta) + name_size);
     if (dtype_class == NULL) {
         PyMem_Free(dt_slots);
         PyErr_NoMemory();
         return NULL;
     }
 
-    /*
-     * Initialize the struct fields identically to static code by copying
-     * a prototype instances for everything except our own fields which
-     * vary between the DTypes.
-     * In particular any Object initialization must be strictly copied from
-     * the untouched prototype to avoid complexities.
-     * Any Type slots need to be fixed before PyType_Ready, although most
-     * will be inherited automatically there.
-     */
-    static PyArray_DTypeMeta prototype = {
-        {{
+    /* Use the same object header as a statically defined type. */
+    static const PyArray_DTypeMeta prototype = {{{
             PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
-            .tp_name = NULL,  /* set below */
             .tp_basicsize = sizeof(_PyArray_LegacyDescr),
             .tp_flags = Py_TPFLAGS_DEFAULT,
-            .tp_base = NULL,  /* set below */
             .tp_new = (newfunc)legacy_dtype_default_new,
-            .tp_doc = NULL,  /* set in python */
-        },},
+        }},
         .flags = NPY_DT_LEGACY,
-        /* Further fields are not common between DTypes */
     };
     memcpy(dtype_class, &prototype, sizeof(PyArray_DTypeMeta));
-    /* Fix name and superclass of the Type*/
-    ((PyTypeObject *)dtype_class)->tp_name = name;
-    ((PyTypeObject *)dtype_class)->tp_base = dtype_super_class,
+    PyTypeObject *type = (PyTypeObject *)dtype_class;
+    type->tp_name = memcpy(dtype_class + 1, name, name_size);
+    type->tp_base = dtype_super_class;
+    if (PyTypeNum_ISSTRING(descr->type_num)) {
+        type->tp_new = (newfunc)string_unicode_new;
+    }
     dtype_class->dt_slots = dt_slots;
-
-    /* Let python finish the initialization */
-    if (PyType_Ready((PyTypeObject *)dtype_class) < 0) {
-        Py_DECREF(dtype_class);
+    if (PyType_Ready(type) < 0) {
         return NULL;
     }
+
     dt_slots->castingimpls = PyDict_New();
     if (dt_slots->castingimpls == NULL) {
-        Py_DECREF(dtype_class);
         return NULL;
     }
 
@@ -1364,17 +1335,21 @@ dtypemeta_wrap_legacy_descriptor(
                     string_discover_descr_from_pyobject);
             dt_slots->common_dtype = string_unicode_common_dtype;
             dt_slots->common_instance = string_unicode_common_instance;
-            ((PyTypeObject*)dtype_class)->tp_new = (newfunc)string_unicode_new;
         }
     }
 
+    /*
+     * NOTE: ``PyTypeNum_ISNUMBER`` includes bool, so ``NPY_DT_NUMERIC``
+     * disagrees with ``NumberAbstractDType`` for it.
+     * TODO(seberg): Consider aligning the flag to exclude bool. Having an `_`
+     * in Python hopefully means downstream doesn't really rely on it.
+     */
     if (PyTypeNum_ISNUMBER(descr->type_num)) {
         dtype_class->flags |= NPY_DT_NUMERIC;
     }
 
     if (_PyArray_MapPyTypeToDType(dtype_class, descr->typeobj,
             PyTypeNum_ISUSERDEF(dtype_class->type_num)) < 0) {
-        Py_DECREF(dtype_class);
         return NULL;
     }
 
@@ -1383,13 +1358,14 @@ dtypemeta_wrap_legacy_descriptor(
 
     /* And it to the types submodule if it is a builtin dtype */
     if (!PyTypeNum_ISUSERDEF(descr->type_num)) {
-        if (npy_cache_import_runtime("numpy.dtypes", "_add_dtype_helper",
-                                     &npy_runtime_imports._add_dtype_helper) == -1) {
+        if (npy_cache_import_runtime(
+                "numpy.dtypes", "_add_dtype_helper",
+                &state->runtime_imports._add_dtype_helper) == -1) {
             return NULL;
         }
 
         if (PyObject_CallFunction(
-                npy_runtime_imports._add_dtype_helper,
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._add_dtype_helper),
                 "Os", (PyObject *)dtype_class, alias) == NULL) {
             return NULL;
         }
@@ -1402,6 +1378,60 @@ dtypemeta_wrap_legacy_descriptor(
     }
 
     return dtype_class;
+}
+
+
+static PyObject *
+dtypemeta_subclasscheck(PyArray_DTypeMeta *self, PyObject *arg)
+{
+    if (!PyType_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "issubclass() arg 1 must be a class");
+        return NULL;
+    }
+    /*
+     * Real C-level inheritance check first.  This handles all non-abstract
+     * DTypes and the common case for abstracts (``arg`` is a real subtype).
+     */
+    if (PyType_IsSubtype((PyTypeObject *)arg, (PyTypeObject *)self)) {
+        Py_RETURN_TRUE;
+    }
+    if (!NPY_DT_is_abstract(self)) {
+        Py_RETURN_FALSE;
+    }
+    /*
+     * For abstracts, ``arg`` must itself be a DType class to qualify as a
+     * (virtual) subclass.
+     */
+    if (!PyType_IsSubtype((PyTypeObject *)arg, &PyArrayDescr_Type)) {
+        Py_RETURN_FALSE;
+    }
+    /*
+     * NumberAbstractDType: a DType may opt in via the ``NPY_DT_NUMERIC`` flag
+     * rather than subclassing.  This is an escape hatch for DTypes written
+     * before the abstract hierarchy existed.  ``bool`` sets the flag but is
+     * not a "number" here (matching ``np.number`` and the array API
+     * "numeric" kind).
+     * TODO(seberg): Eventually force downstream to subclass.
+     */
+    if (self == &PyArray_NumberAbstractDType
+            && arg != (PyObject *)&PyArray_BoolDType
+            && NPY_DT_is_numeric((PyArray_DTypeMeta *)arg)) {
+        Py_RETURN_TRUE;
+    }
+    Py_RETURN_FALSE;
+}
+
+
+static PyObject *
+dtypemeta_instancecheck(PyArray_DTypeMeta *self, PyObject *arg)
+{
+    /*
+     * Defer to ``__subclasscheck__`` so that ``isinstance()`` also honors the
+     * DTypes that are only virtual subclasses of an abstract DType.  The
+     * default ``type.__instancecheck__`` only consults the C-level
+     * ``tp_base`` chain.
+     */
+    return dtypemeta_subclasscheck(self, (PyObject *)Py_TYPE(arg));
 }
 
 
@@ -1441,6 +1471,18 @@ static PyMemberDef dtypemeta_members[] = {
         T_OBJECT, offsetof(PyArray_DTypeMeta, scalar_type), READONLY,
         "scalar type corresponding to the DType."},
     {NULL, 0, 0, 0, NULL},
+};
+
+static PyMethodDef dtypemeta_methods[] = {
+    {"__subclasscheck__",
+            (PyCFunction)(void *)dtypemeta_subclasscheck,
+            METH_O,
+            "Return whether another dtype type is considered a subclass."},
+    {"__instancecheck__",
+            (PyCFunction)(void *)dtypemeta_instancecheck,
+            METH_O,
+            "Return whether the argument is an instance of this dtype type."},
+    {NULL, NULL, 0, NULL}
 };
 
 NPY_NO_EXPORT void
@@ -1488,16 +1530,20 @@ NPY_NO_EXPORT PyTypeObject PyArrayDTypeMeta_Type = {
     .tp_name = "numpy._DTypeMeta",
     .tp_basicsize = sizeof(PyArray_DTypeMeta),
     .tp_dealloc = (destructor)dtypemeta_dealloc,
-    /* Types are garbage collected (see dtypemeta_is_gc documentation) */
-    .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
+    /*
+     * Types are garbage collected (see dtypemeta_is_gc documentation).
+     * ``Py_TPFLAGS_DISALLOW_INSTANTIATION`` blocks Python-level subclassing;
+     * a custom ``tp_new`` is not allowed because ``PyType_FromMetaclass``
+     * forbids it on the metaclass.
+     */
+    .tp_flags = (Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC
+                 | Py_TPFLAGS_DISALLOW_INSTANTIATION),
     .tp_doc = "Preliminary NumPy API: The Type of NumPy DTypes (metaclass)",
     .tp_traverse = (traverseproc)dtypemeta_traverse,
     .tp_members = dtypemeta_members,
     .tp_getset = dtypemeta_getset,
+    .tp_methods = dtypemeta_methods,
     .tp_base = NULL,  /* set to PyType_Type at import time */
-    .tp_init = (initproc)dtypemeta_init,
-    .tp_alloc = dtypemeta_alloc,
-    .tp_new = dtypemeta_new,
     .tp_is_gc = dtypemeta_is_gc,
 };
 

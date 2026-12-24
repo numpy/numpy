@@ -6,15 +6,13 @@ import sys
 import warnings
 
 import pytest
-from hypothesis import given, settings
-from hypothesis.extra import numpy as hynp
-from hypothesis.strategies import sampled_from
 
 import numpy as np
 from numpy._core._rational_tests import rational, rational2
 from numpy._utils import _pep440
 from numpy.exceptions import ComplexWarning
 from numpy.testing import (
+    IS_PYPY,
     _gen_alignment_data,
     assert_,
     assert_almost_equal,
@@ -22,6 +20,13 @@ from numpy.testing import (
     assert_equal,
     assert_raises,
     check_support_sve,
+)
+from numpy.testing._private.hypothesis_helpers import (
+    HAS_HYPOTHESIS,
+    given,
+    hynp,
+    sampled_from,
+    settings,
 )
 from numpy.testing._private.utils import LONG_DOUBLE_IS_IBM_DOUBLE_DOUBLE
 
@@ -116,6 +121,7 @@ def check_ufunc_scalar_equivalence(op, arr1, arr2):
             assert_array_equal(scalar_res, res, strict=True)
 
 
+@pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")
 @pytest.mark.slow
 @settings(max_examples=10000, deadline=2000)
 @given(sampled_from(binary_operators_for_scalars),
@@ -130,6 +136,7 @@ def test_array_scalar_ufunc_equivalence(op, arr1, arr2):
     check_ufunc_scalar_equivalence(op, arr1, arr2)
 
 
+@pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")
 @pytest.mark.slow
 @given(sampled_from(binary_operators_for_scalars),
        hynp.scalar_dtypes(), hynp.scalar_dtypes())
@@ -520,7 +527,7 @@ class TestConversion:
             x = np.clongdouble(np.inf)
             assert_raises(OverflowError, int, x)
 
-    @pytest.mark.skipif(np.finfo(np.double) == np.finfo(np.longdouble),
+    @pytest.mark.skipif(np.dtype(np.double) == np.dtype(np.longdouble),
                         reason="long double is same as double")
     @pytest.mark.skipif(LONG_DOUBLE_IS_IBM_DOUBLE_DOUBLE,
                         reason="IBM double double")
@@ -644,6 +651,7 @@ class TestRepr:
             self._test_type_repr(t)
 
 
+@pytest.mark.skipif(IS_PYPY, reason="sys.getsizeof() is not valid on PyPy")
 class TestSizeOf:
 
     def test_equal_nbytes(self):
@@ -868,6 +876,7 @@ def recursionlimit(n):
         sys.setrecursionlimit(o)
 
 
+@pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")
 @given(sampled_from(objecty_things),
        sampled_from(binary_operators_for_scalar_ints),
        sampled_from(types + [rational, rational2]))
@@ -880,6 +889,7 @@ def test_operator_object_left(o, op, type_):
         pass
 
 
+@pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")
 @given(sampled_from(objecty_things),
        sampled_from(binary_operators_for_scalar_ints),
        sampled_from(types + [rational, rational2]))
@@ -892,6 +902,7 @@ def test_operator_object_right(o, op, type_):
         pass
 
 
+@pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")
 @given(sampled_from(binary_operators_for_scalars),
        sampled_from(types),
        sampled_from(types))
@@ -1071,6 +1082,71 @@ def test_longdouble_complex():
     assert x + 1j == 1 + 1j
     assert 1j + x == 1 + 1j
 
+class TestCLongDoubleSetItem:
+    def test_clongdouble_precision(self):
+        # This tests that the precision of a long double is equivalent to the
+        # precision of the fields of a complex long double
+        s = "0.333333333333333333333333"
+        assert np.longdouble(s) == np.clongdouble(s).real
+
+    def test_from_clongdouble_scalar(self):
+        x = np.zeros(1, dtype=np.clongdouble)
+        py_val = 1.5 + 2.5j
+        x[0] = np.clongdouble(py_val)
+        assert np.allclose(x[0].real, py_val.real)
+        assert np.allclose(x[0].imag, py_val.imag)
+
+    def test_from_none(self):
+        x = np.zeros(1, dtype=np.clongdouble)
+        x[0] = None
+        assert np.isnan(x[0].real)
+        assert np.isnan(x[0].imag)
+
+    def test_from_string_complex(self):
+        x = np.zeros(1, dtype=np.clongdouble)
+        s = " ( 1.5+2.5j ) "
+        py_val = complex(s)
+        x[0] = s
+        assert np.allclose(complex(x[0]), py_val)
+
+    def test_from_byte_string(self):
+        x = np.zeros(1, dtype=np.clongdouble)
+        s_bytes = b"1.25+3.75j"
+        x[0] = s_bytes
+        assert x[0].real == np.longdouble("1.25")
+        assert x[0].imag == np.longdouble("3.75")
+
+    def test_from_integer(self):
+        x = np.zeros(1, dtype=np.clongdouble)
+        py_val = 42
+        x[0] = py_val
+        assert x[0].real == np.longdouble(py_val)
+        assert x[0].imag == 0
+
+    @pytest.mark.parametrize("bad_str", [
+        "not a number",
+        "(2+2j",  # Missing closing brackets
+        "2+5j )",  # Missing opening brackets
+        "3+4k",
+        "1.2.3+4j",
+        "2++3j",
+        "3j+3",
+        "3+-1j",
+        "1-j",
+        "1_000",
+        "1+2j\0",
+    ])
+    def test_error_on_bad_string(self, bad_str):
+        x = np.zeros(1, dtype=np.clongdouble)
+        with pytest.raises(ValueError):
+            x[0] = bad_str
+
+    def test_from_zerodim_array(self):
+        x = np.zeros(1, dtype=np.clongdouble)
+        py_val = 2.0 + 3.0j
+        y = np.array(np.clongdouble(py_val))
+        x[0] = y
+        assert np.allclose(complex(x[0]), py_val)
 
 @pytest.mark.parametrize(["__op__", "__rop__", "op", "cmp"], ops_with_names)
 @pytest.mark.parametrize("subtype", [float, int, complex, np.float16])

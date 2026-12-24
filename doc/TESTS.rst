@@ -39,7 +39,7 @@ You can test an installed NumPy by `numpy.test`, for example,
 To run NumPy's full test suite, use the following::
 
   >>> import numpy
-  >>> numpy.test(label='slow')
+  >>> numpy.test(label='full')
 
 The test method may take two or more arguments; the first ``label`` is a
 string specifying what should be tested and the second ``verbose`` is an
@@ -224,15 +224,15 @@ can label it with ``pytest.mark.slow``::
   import pytest
 
   @pytest.mark.slow
-  def test_big(self):
+  def test_big():
       print('Big, slow test')
 
 Similarly for methods::
 
-  class test_zzz:
+  class TestZzz:
       @pytest.mark.slow
       def test_simple(self):
-          assert_(zzz() == 'Hello from zzz')
+          assert zzz() == 'Hello from zzz'
 
 Setup and teardown methods
 --------------------------
@@ -417,6 +417,15 @@ The advantages over random generation include tools to replay and share
 failures without requiring a fixed seed, reporting *minimal* examples for
 each failure, and better-than-naive-random techniques for triggering bugs.
 
+Note that ``hypothesis`` is an *optional* test dependency: it is not required to
+run the test suite, and Hypothesis-based tests are skipped when it is not
+installed. When adding a new Hypothesis-based test, import the ``given``,
+``settings`` and strategy helpers from
+``numpy.testing._private.hypothesis_helpers`` instead of ``hypothesis``
+directly, and mark the test with
+``@pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis is not installed")``
+so it is skipped rather than failing to collect when Hypothesis is absent.
+
 Writing thread-safe tests
 -------------------------
 
@@ -426,16 +435,20 @@ follow the guidelines stated so far, especially when it comes to `setup methods
 Explicit setup and the usage of local RNG are thread-safe practices. Here are tips
 for some other common problems you may run into.
 
-Using ``pytest.mark.parametrize`` may occasionally cause thread-safety issues.
-To fix this, you can use ``copy()``::
+When running tests in multiple threads, parameter values passed by
+``pytest.mark.parametrize`` are shared between threads. If a test modifies a
+mutable parameter, such as a NumPy array, copy it before modifying it::
 
-  @pytest.mark.parametrize('dimensionality', [3, 10, 25])
-  @pytest.mark.parametrize('dtype', [np.float32, np.float64])
-  def test_solve(dimensionality, dtype):
-      dimen = dimensionality.copy()
-      d = dtype.copy()
-      # use these copied variables instead
-      ...
+  @pytest.mark.parametrize('array', [
+      np.array([3, 1, 2]),
+      np.array([2, 3, 1]),
+  ])
+  def test_sort(array):
+      array = array.copy()
+      array.sort()
+      np.testing.assert_array_equal(array, [1, 2, 3])
+
+Immutable parameters, such as integers, do not need to be copied.
 
 If you are testing something that is inherently thread-unsafe, you can label your
 test with ``pytest.mark.thread_unsafe`` so that it will run under a single thread

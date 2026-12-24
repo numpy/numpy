@@ -1,0 +1,2 @@
+* Reduced the fixed overhead of allocating and freeing array data with the
+  default memory handler, which speeds up operations that create small arrays.

@@ -50,15 +50,6 @@ float  BLASNAME(cblas_scasum)(const BLASINT N, const void *X, const BLASINT incX
 double BLASNAME(cblas_dznrm2)(const BLASINT N, const void *X, const BLASINT incX);
 double BLASNAME(cblas_dzasum)(const BLASINT N, const void *X, const BLASINT incX);
 
-
-/*
- * Functions having standard 4 prefixes (S D C Z)
- */
-CBLAS_INDEX BLASNAME(cblas_isamax)(const BLASINT N, const float  *X, const BLASINT incX);
-CBLAS_INDEX BLASNAME(cblas_idamax)(const BLASINT N, const double *X, const BLASINT incX);
-CBLAS_INDEX BLASNAME(cblas_icamax)(const BLASINT N, const void   *X, const BLASINT incX);
-CBLAS_INDEX BLASNAME(cblas_izamax)(const BLASINT N, const void   *X, const BLASINT incX);
-
 /*
  * ===========================================================================
  * Prototypes for level 1 BLAS routines

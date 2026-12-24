@@ -8,15 +8,15 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
+      - maintenance/**
     paths-ignore:
       - '**.pyi'
       - '**.md'
       - '**.rst'
       - 'tools/stubtest/**'
-  pull_request:
-    branches:
-      - main
-      - maintenance/**
   workflow_dispatch:
 
 concurrency:
@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["cp312"]
+        python: ["cp313"]
 
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -43,13 +43,13 @@ jobs:
       CCACHE_COMPILERCHECK: "content"
     steps:
       - name: Checkout numpy
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
 
       - name: Restore compilation cache
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-restore
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -57,8 +57,20 @@ jobs:
           restore-keys: |
             ccache-wheels-manylinux_riscv64-${{ matrix.python }}-
 
+      # The pre-installed version of pip on this runner doesn't recognize hashes in
+      # constraint files, which cibuildwheel requires
+      # (https://github.com/pypa/cibuildwheel/pull/3032). The cibuildwheel action would
+      # normally call setup-python, which automatically updates pip, but that doesn't
+      # work on riscv (https://github.com/pypa/cibuildwheel/pull/2990).
+      - name: Update pip
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install -U pip
+
       - name: Build wheels
-        uses: pypa/cibuildwheel@8d2b08b68458a16aeb24b64e68a09ab1c8e82084  # v3.4.1
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          python-path: venv/bin/python
         env:
           CIBW_BUILD: ${{ matrix.python }}-manylinux_riscv64
           CIBW_BEFORE_ALL_LINUX: |
@@ -75,12 +87,12 @@ jobs:
 
       - name: Save compilation cache
         if: always() && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-wheels-manylinux_riscv64-${{ matrix.python }}-${{ github.run_id }}
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.python }}-manylinux_riscv64-
           path: ./wheelhouse/*.whl

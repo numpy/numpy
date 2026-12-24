@@ -9,7 +9,7 @@ import pytest
 
 import numpy as np
 from numpy._core.multiarray import get_handler_name
-from numpy.testing import IS_EDITABLE, IS_WASM, extbuild
+from numpy.testing import HAS_SUBPROCESSES, IS_EDITABLE, extbuild
 
 
 @pytest.fixture
@@ -21,8 +21,8 @@ def get_module(tmp_path):
     """
     if sys.platform.startswith('cygwin'):
         pytest.skip('link fails on cygwin')
-    if IS_WASM:
-        pytest.skip("Can't build module inside Wasm")
+    if not HAS_SUBPROCESSES:
+        pytest.skip("Can't build module on platform without subprocesses")
     if IS_EDITABLE:
         pytest.skip("Can't build module for editable install")
 
@@ -348,9 +348,11 @@ def test_context_locality(get_module):
 
 
 def concurrent_thread1(get_module, event):
-    get_module.set_secret_data_policy()
-    assert np._core.multiarray.get_handler_name() == 'secret_data_allocator'
-    event.set()
+    try:
+        get_module.set_secret_data_policy()
+        assert np._core.multiarray.get_handler_name() == 'secret_data_allocator'
+    finally:
+        event.set()
 
 
 def concurrent_thread2(get_module, event):

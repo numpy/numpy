@@ -4,6 +4,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <structmember.h>
+#include <errno.h>
 
 #include "npy_config.h"
 #include "npy_pycompat.h"  // PyObject_GetOptionalAttr
@@ -12,7 +13,6 @@
 #include "numpy/arrayscalars.h"
 
 
-#include "alloc.h"
 #include "common.h"
 #include "arrayobject.h"
 #include "ctors.h"
@@ -23,10 +23,9 @@
 #include "array_assign.h"
 
 #include "convert.h"
-#include "array_coercion.h"
-#include "refcount.h"
 #include "getset.h"
 #include "npy_static_data.h"
+#include "module_state.h"
 
 #if defined(HAVE_FALLOCATE) && defined(__linux__)
 #include <fcntl.h>
@@ -428,52 +427,6 @@ PyArray_ToString(PyArrayObject *self, NPY_ORDER order)
     return ret;
 }
 
-/*NUMPY_API*/
-NPY_NO_EXPORT int
-PyArray_FillWithScalar(PyArrayObject *arr, PyObject *obj)
-{
-
-    if (PyArray_FailUnlessWriteable(arr, "assignment destination") < 0) {
-        return -1;
-    }
-
-    PyArray_Descr *descr = PyArray_DESCR(arr);
-
-    /*
-     * If we knew that the output array has at least one element, we would
-     * not actually need a helping buffer, we always null it, just in case.
-     * Use `long double` to ensure that the heap allocation is aligned.
-     */
-    size_t n_max_align_t = (descr->elsize + sizeof(long double) - 1) / sizeof(long double);
-    NPY_ALLOC_WORKSPACE(value, long double, 2, n_max_align_t);
-    if (value == NULL) {
-        return -1;
-    }
-    if (PyDataType_FLAGCHK(descr, NPY_NEEDS_INIT)) {
-        memset(value, 0, descr->elsize);
-    }
-
-    if (PyArray_Pack(descr, value, obj) < 0) {
-        npy_free_workspace(value);
-        return -1;
-    }
-
-    /*
-     * There is no cast anymore, the above already coerced using scalar
-     * coercion rules
-     */
-    int retcode = raw_array_assign_scalar(
-            PyArray_NDIM(arr), PyArray_DIMS(arr), descr,
-            PyArray_BYTES(arr), PyArray_STRIDES(arr),
-            descr, (void *)value, NPY_UNSAFE_CASTING);
-
-    if (PyDataType_REFCHK(descr)) {
-        PyArray_ClearBuffer(descr, (void *)value, 0, 1, 1);
-    }
-    npy_free_workspace(value);
-    return retcode;
-}
-
 /*
  * Internal function to fill an array with zeros.
  * Used in einsum and dot, which ensures the dtype is, in some sense, numerical
@@ -545,13 +498,14 @@ get_optional_set_dtype_and_dtype(
     PyTypeObject *subtype,
     PyObject **_set_dtype, PyObject **sub_dtype)
 {
+    npy_interned_str_struct *interned_str = &_npy_module_state->interned_str;
     if (PyObject_GetOptionalAttr(
-            (PyObject *)subtype, npy_interned_str._set_dtype,
+            (PyObject *)subtype, interned_str->_set_dtype,
             _set_dtype) < 0) {
         return -1;
     }
     if (PyObject_GetOptionalAttr(
-            (PyObject *)subtype, npy_interned_str.dtype, sub_dtype) < 0) {
+            (PyObject *)subtype, interned_str->dtype, sub_dtype) < 0) {
         Py_XDECREF(*_set_dtype);
         return -1;
     }
@@ -584,6 +538,7 @@ decide_view_dtype_path(
         int *use_set_dtype,
         int *use_dtype_prop)
 {
+    multiarray_umath_state *state = _npy_module_state;
     int ret = -1;
     *use_dtype_in_finalize = 1;  /* Future defaults. */
     *use_set_dtype = 0;
@@ -600,9 +555,9 @@ decide_view_dtype_path(
     }
 
     int set_overridden =
-            (sub_set_dtype != npy_static_pydata.ndarray_set_dtype);
+            (sub_set_dtype != state->static_pydata.ndarray_set_dtype);
     int dtype_overridden =
-            (sub_dtype != npy_static_pydata.ndarray_dtype_descr);
+            (sub_dtype != state->static_pydata.ndarray_dtype_descr);
 
     /* Default: `_set_dtype` wins (either it was overridden, or nothing
      * was); flipped only if the walk below finds `dtype` diverging
@@ -667,6 +622,7 @@ decide_view_dtype_path(
 NPY_NO_EXPORT PyObject *
 PyArray_View(PyArrayObject *self, PyArray_Descr *type, PyTypeObject *pytype)
 {
+    multiarray_umath_state *state = _npy_module_state;
     PyObject *ret = NULL;
     int nd = PyArray_NDIM(self);
     npy_intp *dims = PyArray_DIMS(self);
@@ -754,8 +710,9 @@ PyArray_View(PyArrayObject *self, PyArray_Descr *type, PyTypeObject *pytype)
         /*
          * Path 2: subclass lives in future but needs to set dtype itself.
          */
-        PyObject *res = PyObject_CallMethodOneArg(
-                ret, npy_interned_str._set_dtype, (PyObject *)type);
+        PyObject *args[2] = {ret, (PyObject *)type};
+        PyObject *res = PyObject_VectorcallMethod(
+                state->interned_str._set_dtype, args, 2, NULL);
         if (res == NULL) {
             Py_CLEAR(ret);
             goto finish;
@@ -767,7 +724,7 @@ PyArray_View(PyArrayObject *self, PyArray_Descr *type, PyTypeObject *pytype)
          * Path 3: subclass overrides dtype property.
          */
         if (PyObject_GenericSetAttr(
-                ret, npy_interned_str.dtype, (PyObject *)type) < 0) {
+                ret, state->interned_str.dtype, (PyObject *)type) < 0) {
             Py_CLEAR(ret);
             goto finish;
         }

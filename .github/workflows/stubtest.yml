@@ -14,7 +14,7 @@ on:
       - ".github/workflows/stubtest.yml"
       - "numpy/**"
       - "!numpy/**/tests/**"
-      - "requirements/typing_requirements.txt"
+      - "**/pyproject.toml"
       - "tools/stubtest/**"
   workflow_dispatch:
 
@@ -34,28 +34,25 @@ jobs:
       matrix:
         # TODO: consider including macos and windows
         os: [ubuntu]
-        py: ["3.12", "3.14"]
+        py: ["3.13", "3.14"]
 
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-tags: true
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.py }}
           activate-environment: true
           cache-dependency-glob: |
-            requirements/build_requirements.txt
-            requirements/typing_requirements.txt
+            **/pyproject.toml
 
       - name: uv pip install
         run: >-
-          uv pip install
-          -r requirements/build_requirements.txt
-          -r requirements/typing_requirements.txt
+          uv pip install --group dev-cli --group typing
 
       - name: spin build
         run: spin build -j2 -- -Dallow-noblas=true -Ddisable-optimization=true --vsenv

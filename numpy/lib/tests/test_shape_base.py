@@ -90,6 +90,20 @@ class TestTakeAlongAxis:
         actual = take_along_axis(a, ai, axis=1)
         assert_equal(actual.shape, (3, 2, 5))
 
+    def test_array_like(self):
+        a = [[10, 30, 20], [60, 40, 50]]
+        ai = [[0, 2, 1], [1, 2, 0]]
+        expected = take_along_axis(np.array(a), np.array(ai), axis=1)
+        assert_equal(take_along_axis(a, ai, axis=1), expected)
+        assert_equal(take_along_axis(a, [3, 0], axis=None), [60, 10])
+
+    def test_axis_none_subclass(self):
+        a = np.ma.masked_array([[1, 2], [3, 4]], mask=[[0, 1], [0, 0]])
+        actual = take_along_axis(a, np.array([1, 2]), axis=None)
+        assert isinstance(actual, np.ma.MaskedArray)
+        assert_equal(actual.data, [2, 3])
+        assert_equal(actual.mask, [True, False])
+
 
 class TestPutAlongAxis:
     def test_replace_max(self):
@@ -305,6 +319,17 @@ class TestApplyOverAxes:
         aoa_a = apply_over_axes(np.sum, a, [0, 2])
         assert_array_equal(aoa_a, np.array([[[60], [92], [124]]]))
 
+    def test_array_like(self):
+        a = np.arange(24).reshape(2, 3, 4)
+        assert_array_equal(apply_over_axes(np.sum, a.tolist(), [0, 2]),
+                           apply_over_axes(np.sum, a, [0, 2]))
+
+    def test_subclass_preservation(self):
+        a = np.ma.masked_array([[1, 2], [3, 4]], mask=[[0, 1], [0, 0]])
+        res = apply_over_axes(np.sum, a, [0])
+        assert isinstance(res, np.ma.MaskedArray)
+        assert_array_equal(res, [[4, 4]])
+
 
 class TestExpandDims:
     def test_functionality(self):
@@ -479,6 +504,31 @@ class TestArraySplit:
                    np.arange(7, 10), np.array([]), np.array([])]
         compare_results(res, desired)
 
+    def test_nested_list(self):
+        a = np.arange(24).reshape(2, 3, 4)
+        res = array_split(a.tolist(), 3, axis=2)
+        compare_results(res, array_split(a, 3, axis=2))
+
+    def test_duck_array(self):
+        class Duck:
+            def __init__(self, arr):
+                self.arr = arr
+
+            @property
+            def shape(self):
+                return self.arr.shape
+
+            def swapaxes(self, axis1, axis2):
+                return Duck(self.arr.swapaxes(axis1, axis2))
+
+            def __getitem__(self, key):
+                return Duck(self.arr[key])
+
+        a = np.arange(24).reshape(2, 3, 4)
+        res = array_split(Duck(a), 3, axis=2)
+        assert all(type(r) is Duck for r in res)
+        compare_results([r.arr for r in res], array_split(a, 3, axis=2))
+
 
 class TestSplit:
     # The split function is essentially the same as array_split,
@@ -494,6 +544,10 @@ class TestSplit:
     def test_unequal_split(self):
         a = np.arange(10)
         assert_raises(ValueError, split, a, 3)
+
+    def test_nested_list(self):
+        a = np.arange(24).reshape(2, 3, 4)
+        compare_results(split(a.tolist(), 3, axis=1), split(a, 3, axis=1))
 
 
 class TestColumnStack:
@@ -592,6 +646,10 @@ class TestHsplit:
         desired = [np.array([[1, 2], [1, 2]]), np.array([[3, 4], [3, 4]])]
         compare_results(res, desired)
 
+    def test_nested_list(self):
+        a = np.arange(24).reshape(2, 3, 4)
+        compare_results(hsplit(a.tolist(), 3), hsplit(a, 3))
+
 
 class TestVsplit:
     """Only testing for integer splits.
@@ -618,6 +676,10 @@ class TestVsplit:
         res = vsplit(a, 2)
         desired = [np.array([[1, 2, 3, 4]]), np.array([[1, 2, 3, 4]])]
         compare_results(res, desired)
+
+    def test_nested_list(self):
+        a = np.arange(24).reshape(2, 3, 4)
+        compare_results(vsplit(a.tolist(), 2), vsplit(a, 2))
 
 
 class TestDsplit:
@@ -651,6 +713,10 @@ class TestDsplit:
         desired = [np.array([[[1, 2], [1, 2]], [[1, 2], [1, 2]]]),
                    np.array([[[3, 4], [3, 4]], [[3, 4], [3, 4]]])]
         compare_results(res, desired)
+
+    def test_nested_list(self):
+        a = np.arange(24).reshape(2, 3, 4)
+        compare_results(dsplit(a.tolist(), 2), dsplit(a, 2))
 
 
 class TestSqueeze:

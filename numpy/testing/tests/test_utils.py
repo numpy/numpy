@@ -9,6 +9,7 @@ import pytest
 
 import numpy as np
 import numpy._core._multiarray_umath as ncu
+from numpy._core.tests._natype import pd_NA
 from numpy.testing import (
     HAS_REFCOUNT,
     assert_,
@@ -171,6 +172,17 @@ class TestArrayEqual(_GenericTest):
         c = np.array(['floupipi', 'floupa'])
 
         self._test_not_equal(c, b)
+
+    @pytest.mark.parametrize("na_object", [np.float32("nan"), pd_NA, None, ""])
+    def test_stringdtype_missing(self, na_object):
+        dtype = np.dtypes.StringDType(na_object=na_object)
+        a = np.array(["", "value", na_object], dtype=dtype)
+        self._test_equal(a, a.copy())
+
+        b = a.copy()
+        b[-1] = "other"
+        self._test_not_equal(a, b)
+        self._test_not_equal(b, a)
 
     def test_recarrays(self):
         """Test record arrays."""
@@ -1630,6 +1642,14 @@ class TestArrayAlmostEqualNulp:
         assert_raises(AssertionError, assert_array_almost_equal_nulp,
                       xi, y + y * 1j, nulp)
 
+    def test_longdouble_fail(self):
+        x = np.longdouble(1)
+        y = np.nextafter(x, np.longdouble(2))
+        y = np.nextafter(y, np.longdouble(2))
+
+        with pytest.raises(AssertionError, match="1 ULP"):
+            assert_array_almost_equal_nulp(x, y, nulp=1)
+
 
 class TestULP:
 
@@ -2023,6 +2043,18 @@ def test_suppress_warnings_forwarding():
 
             # includes a DeprecationWarning for suppress_warnings
             assert_equal(len(sup.log), 3)
+
+
+def test_no_warnings_message_reports_warning():
+    def f():
+        warnings.warn("a very specific warning text", UserWarning)
+
+    with pytest.raises(AssertionError) as exc_info:
+        assert_no_warnings(f)
+
+    msg = str(exc_info.value)
+    assert "a very specific warning text" in msg
+    assert "WarningMessage" not in msg
 
 
 def test_tempdir():

@@ -4,9 +4,17 @@
 #include <Python.h>
 
 #include "numpy/npy_common.h"
+#include "module_state_fields.h"
+#ifndef __cplusplus
+#include "npy_atomic_helpers.h"
+#endif
 
 #ifdef __cplusplus
 extern "C" {
+#endif
+
+#if PY_VERSION_HEX < 0x30d00b3 || defined(Py_LIMITED_API)
+    #define NPY_USE_LEGACY_LOCK 1
 #endif
 
 /*
@@ -14,44 +22,8 @@ extern "C" {
  * can be initialized at any time by npy_cache_import_runtime.
  */
 typedef struct npy_runtime_imports_struct {
-#if PY_VERSION_HEX < 0x30d00b3
-    PyThread_type_lock import_mutex;
-#else
-    PyMutex import_mutex;
-#endif
-    PyObject *_add_dtype_helper;
-    PyObject *_all;
-    PyObject *_amax;
-    PyObject *_amin;
-    PyObject *_any;
-    PyObject *array_function_errmsg_formatter;
-    PyObject *array_ufunc_errmsg_formatter;
-    PyObject *_clip;
-    PyObject *_commastring;
-    PyObject *_convert_to_stringdtype_kwargs;
-    PyObject *_default_array_repr;
-    PyObject *_default_array_str;
-    PyObject *_dump;
-    PyObject *_dumps;
-    PyObject *_getfield_is_safe;
-    PyObject *internal_gcd_func;
-    PyObject *_mean;
-    PyObject *NO_NEP50_WARNING;
-    PyObject *npy_ctypes_check;
-    PyObject *numpy_matrix;
-    PyObject *_prod;
-    PyObject *_promote_fields;
-    PyObject *_std;
-    PyObject *_sum;
-    PyObject *_ufunc_doc_signature_formatter;
-    PyObject *_ufunc_inspect_signature_builder;
-    PyObject *_usefields;
-    PyObject *_var;
-    PyObject *_view_is_safe;
-    PyObject *_void_scalar_to_string;
+    NPY_DECLARE_PYOBJECT_FIELDS(NPY_RUNTIME_IMPORTS_FIELDS)
 } npy_runtime_imports_struct;
-
-NPY_VISIBILITY_HIDDEN extern npy_runtime_imports_struct npy_runtime_imports;
 
 /*! \brief Import a Python object.
 
@@ -74,9 +46,6 @@ npy_import(const char *module, const char *attr)
     }
     return ret;
 }
-
-NPY_NO_EXPORT int
-init_import_mutex(void);
 
 /*! \brief Import a Python object from an entry point string.
 
@@ -103,6 +72,12 @@ npy_import_entry_point(const char *entry_point);
  */
 NPY_NO_EXPORT int
 npy_cache_import_runtime(const char *module, const char *attr, PyObject **obj);
+
+/*
+ * Read a slot filled by npy_cache_import_runtime with
+ * NPY_ATOMIC_LOAD_PTR_RELAXED. A relaxed load suffices because that call
+ * already synchronized with the thread that filled it.
+ */
 
 #ifdef __cplusplus
 }

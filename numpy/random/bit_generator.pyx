@@ -45,6 +45,8 @@ from cpython.pycapsule cimport PyCapsule_New
 import numpy as np
 cimport numpy as np
 
+from cython cimport critical_section
+
 from ._common cimport (random_raw, benchmark, prepare_ctypes, prepare_cffi)
 
 __all__ = ['SeedSequence', 'BitGenerator']
@@ -142,9 +144,16 @@ def _coerce_to_uint32_array(x):
     else:
         if len(x) == 0:
             return np.array([], dtype=np.uint32)
+
         # Should be a sequence of interpretable-as-ints. Convert each one to
         # a uint32 array and concatenate.
-        subseqs = [_coerce_to_uint32_array(v) for v in x]
+        subseqs = []
+        for v in x:
+            if hasattr(v, '__len__') and not isinstance(v, str):
+                raise TypeError("SeedSequence does not accept nested sequences.")
+
+            subseqs.append(_coerce_to_uint32_array(v))
+
         return np.concatenate(subseqs)
 
 
@@ -476,20 +485,31 @@ cdef class SeedSequence:
             Equivalent method on the generator and bit generator.
 
         """
-        cdef uint32_t i
+        cdef uint32_t i, start
+        cdef uint64_t stop
 
-        if n_children < 0:
+        # Python to C conversion before reserving spawn indices.
+        cdef Py_ssize_t count = n_children
+
+        if count < 0:
             raise ValueError("n_children must be non-negative")
 
+        with critical_section(self):
+            start = self.n_children_spawned
+            stop = <uint64_t>start + count
+            if stop <= MASK32:
+                self.n_children_spawned = <uint32_t>stop
+
+        if stop > MASK32:
+            raise OverflowError("too many children spawned")
+
         seqs = []
-        for i in range(self.n_children_spawned,
-                       self.n_children_spawned + n_children):
+        for i in range(start, stop):
             seqs.append(type(self)(
                 self.entropy,
                 spawn_key=self.spawn_key + (i,),
                 pool_size=self.pool_size,
             ))
-        self.n_children_spawned += n_children
         return seqs
 
 
@@ -527,19 +547,25 @@ cdef class BitGenerator:
     """
 
     def __init__(self, seed=None):
-        self.lock = RLock()
-        self._bitgen.state = <void *>0
         if type(self) is BitGenerator:
             raise NotImplementedError('BitGenerator is a base class and cannot be instantized')
 
-        self._ctypes = None
-        self._cffi = None
-
-        cdef const char *name = "BitGenerator"
-        self.capsule = PyCapsule_New(<void *>&self._bitgen, name, NULL)
         if not isinstance(seed, ISeedSequence):
             seed = SeedSequence(seed)
-        self._seed_seq = seed
+
+        cdef const char *name = "BitGenerator"
+
+        self.lock = RLock()
+        try:
+            self._bitgen.state = <void *>0
+            self._ctypes = None
+            self._cffi = None
+
+            self.capsule = PyCapsule_New(<void *>&self._bitgen, name, NULL)
+            self._seed_seq = seed
+        except Exception:
+            self.lock = None
+            raise
 
     # Pickling support:
     def __getstate__(self):
@@ -576,7 +602,10 @@ cdef class BitGenerator:
         -------
         state : dict
             Dictionary containing the information required to describe the
-            state of the PRNG
+            state of the PRNG. The returned dictionary must be a new object,
+            not a view of the generator's internal state: later changes to
+            the generator must not affect it, and modifying it must not
+            affect the generator.
         """
         raise NotImplementedError('Not implemented in base BitGenerator')
 
