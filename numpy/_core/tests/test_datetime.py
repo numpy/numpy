@@ -2266,6 +2266,13 @@ class TestDateTime:
         # Allow negative years
         assert_equal(np.array(['-1980-02-29T01:02:03'], np.dtype('M8[s]')),
                      np.array(['-1980-02-29 01:02:03'], np.dtype('M8[s]')))
+        # Leading whitespace must not drop the sign of a negative year
+        assert_equal(np.datetime64(' -1980-02-29'),
+                     np.datetime64('-1980-02-29'))
+        assert_equal(np.datetime64('\t-1980-02-29'),
+                     np.datetime64('-1980-02-29'))
+        assert_equal(np.datetime64(' +1980-02-29'),
+                     np.datetime64('1980-02-29'))
         # UTC specifier
         with pytest.warns(UserWarning, match=msg):
             assert_equal(
