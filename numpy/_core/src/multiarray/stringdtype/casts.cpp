@@ -1475,6 +1475,164 @@ fail:
     return -1;
 }
 
+static int
+parse_complex_long_double(char *buf, size_t size,
+                          npy_longdouble *real_out, npy_longdouble *imag_out)
+{
+    char *start = buf;
+    char *end;
+    const char *p;
+    npy_longdouble real = 0;
+    npy_longdouble imag = 0;
+    npy_bool has_brackets = NPY_FALSE;
+
+    while (NumPyOS_ascii_isspace(*buf)) {
+        ++buf;
+    }
+    if (*buf == '(') {
+        has_brackets = NPY_TRUE;
+        buf++;
+    }
+
+    errno = 0;
+    real = NumPyOS_ascii_strtold(buf, &end);
+    if (errno == ERANGE) {
+        if (npy_gil_warning(PyExc_RuntimeWarning, 1,
+                "overflow encountered in conversion from string") < 0) {
+            return -1;
+        }
+    }
+    else if (errno) {
+        goto parse_failure;
+    }
+    if (end == buf) {
+        goto parse_failure;
+    }
+
+    p = end;
+    if (*p != '+' && *p != '-') {
+        if (*p == 'j' || *p == 'J') {
+            p++;
+            imag = real;
+            real = 0;
+        }
+        end = (char *)p;
+    }
+    else {
+        errno = 0;
+        imag = NumPyOS_ascii_strtold(p, &end);
+        if (errno == ERANGE) {
+            if (npy_gil_warning(PyExc_RuntimeWarning, 1,
+                    "overflow encountered in conversion from string") < 0) {
+                return -1;
+            }
+        }
+        else if (errno) {
+            goto parse_failure;
+        }
+        if (end == p) {
+            goto parse_failure;
+        }
+        if (*end != 'j' && *end != 'J') {
+            goto parse_failure;
+        }
+        end++;
+    }
+
+    while (*end != '\0' && NumPyOS_ascii_isspace(*end)) {
+        end++;
+    }
+    if (has_brackets) {
+        if (*end != ')') {
+            goto parse_failure;
+        }
+        end++;
+        while (NumPyOS_ascii_isspace(*end)) {
+            end++;
+        }
+    }
+    if (end != start + size) {
+        goto parse_failure;
+    }
+
+    *real_out = real;
+    *imag_out = imag;
+    return 0;
+
+parse_failure:
+    npy_gil_error(PyExc_ValueError,
+                  "invalid literal for complex long double: %s", start);
+    return -1;
+}
+
+template <>
+int
+string_to_complex_float<npy_clongdouble, npy_longdouble, npy_csetreall, npy_csetimagl>(
+    PyArrayMethod_Context *context,
+    char *const data[],
+    npy_intp const dimensions[],
+    npy_intp const strides[],
+    NpyAuxData *NPY_UNUSED(auxdata)
+) {
+    PyArray_StringDTypeObject *descr =
+            (PyArray_StringDTypeObject *)context->descriptors[0];
+    npy_string_allocator *allocator = NpyString_acquire_allocator(descr);
+    int has_null = descr->na_object != NULL;
+    int has_nan_na = descr->has_nan_na;
+    const npy_static_string *default_string = &descr->default_string;
+    npy_intp N = dimensions[0];
+    char *in = data[0];
+    char *out = data[1];
+
+    npy_intp in_stride = strides[0];
+    npy_intp out_stride = strides[1];
+
+    while (N--) {
+        npy_static_string s = {0, NULL};
+        int is_nan_na = 0;
+        if (load_numeric_string(in, has_null, has_nan_na, default_string,
+                                &s, &is_nan_na, allocator, 1) == -1) {
+            goto fail;
+        }
+
+        npy_longdouble real = 0;
+        npy_longdouble imag = 0;
+        if (is_nan_na) {
+            real = (npy_longdouble) NPY_NAN;
+        }
+        else {
+            char *buf = (char *)PyMem_RawMalloc(s.size + 1);
+            if (buf == NULL) {
+                npy_gil_error(PyExc_MemoryError,
+                              "Failed to allocate string buffer while converting "
+                              "to a complex long double.");
+                goto fail;
+            }
+            memcpy(buf, s.buf, s.size);
+            buf[s.size] = '\0';
+
+            int parse_status = parse_complex_long_double(
+                    buf, s.size, &real, &imag);
+            PyMem_RawFree(buf);
+            if (parse_status == -1) {
+                goto fail;
+            }
+        }
+
+        npy_csetreall((npy_clongdouble *)out, real);
+        npy_csetimagl((npy_clongdouble *)out, imag);
+        in += in_stride;
+        out += out_stride;
+    }
+
+    NpyString_release_allocator(allocator);
+    return 0;
+
+fail:
+    NpyString_release_allocator(allocator);
+    return -1;
+}
+
 template <
     typename NpyComplexType,
     typename NpyFloatType,

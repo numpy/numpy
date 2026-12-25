@@ -2173,6 +2173,21 @@ def test_string_to_cfloat_cast_distinct_components(typename):
     assert_array_equal(inp.astype(typename), expected)
 
 
+def test_string_to_clongdouble_cast_precision():
+    s = "0.333333333333333333333333+0.666666666666666666666666j"
+    result = np.array([s], dtype="T").astype(np.clongdouble)
+    expected = np.clongdouble(s)
+    assert result[0].real == expected.real
+    assert result[0].imag == expected.imag
+
+
+def test_string_to_clongdouble_cast_overflow_warns():
+    # match the overflow warning from parsing a string to long double
+    with pytest.warns(RuntimeWarning, match="overflow encountered"):
+        result = np.array(["1e5000"], dtype="T").astype(np.clongdouble)
+    assert result[0] == np.clongdouble(np.inf)
+
+
 def test_cast_structured_field_view_strides():
     # the numeric cast loops used to truncate byte strides that are not a
     # multiple of the itemsize, like a complex128 field view of 24-byte records
