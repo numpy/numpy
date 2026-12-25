@@ -355,6 +355,50 @@ and can be configured using the functions :func:`numpy.seterr` and
 :func:`numpy.seterrcall`.
 
 
+Ufuncs on object arrays
+=======================
+
+Many ufuncs can also operate on object arrays (``dtype=object``). These
+ufuncs have a loop for the ``O`` type code in their
+:attr:`.types <.ufunc.types>` attribute::
+
+    >>> 'O->O' in np.exp.types
+    True
+
+Ufuncs without such a loop, for example :func:`numpy.heaviside`, raise a
+``TypeError`` for object arrays.
+
+Ufuncs that correspond to a Python operator, such as :func:`numpy.add` and
+:func:`numpy.less`, apply that operator to each element::
+
+    >>> x = np.array([1, 'a'], dtype=object)
+    >>> y = np.array([2, 'b'], dtype=object)
+    >>> np.add(x, y)
+    array([3, 'ab'], dtype=object)
+
+Most mathematical ufuncs instead call a method of each element that has the
+same name as the ufunc. For example, ``np.sqrt(x)`` calls ``x.sqrt()``, and
+``np.arctan2(y, x)`` calls ``y.arctan2(x)``::
+
+    >>> from decimal import Decimal
+    >>> np.sqrt(np.array([Decimal(4), Decimal(9)], dtype=object))
+    array([Decimal('2'), Decimal('3')], dtype=object)
+
+An alias calls the method named after the main ufunc, so ``np.acos(x)`` calls
+``x.arccos()``. :func:`numpy.bitwise_count` calls ``x.bit_count()``.
+
+If an element does not have the method, the ufunc raises an error. This
+includes Python integers and floats, which have no ``exp`` method::
+
+    >>> np.exp(np.array([1.0], dtype=object))
+    Traceback (most recent call last):
+      ...
+    TypeError: loop of ufunc does not support argument 0 of type float which has no callable exp method
+
+An :obj:`~.class.__array_ufunc__` method takes effect only if an argument of
+the ufunc defines it. It is not looked up on the elements of an object array.
+
+
 .. _ufuncs.overrides:
 
 Overriding ufunc behavior
