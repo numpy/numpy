@@ -5105,8 +5105,10 @@ def meshgrid(*xi, copy=True, sparse=False, indexing='xy'):
     x1, x2,..., xn : array_like
         1-D arrays representing the coordinates of a grid.
     indexing : {'xy', 'ij'}, optional
-        Cartesian ('xy', default) or matrix ('ij') indexing of output.
-        See Notes for more details.
+        With matrix indexing (``'ij'``), the axes follow the input order.
+        Cartesian indexing (``'xy'``, the default) swaps the first two
+        axes when there are at least two inputs. In this case, `x1`
+        varies along axis 1 and `x2` along axis 0. See Notes for details.
     sparse : bool, optional
         If True the shape of the returned coordinate array for dimension *i*
         is reduced from ``(N1, ..., Ni, ... Nn)`` to
@@ -5128,11 +5130,10 @@ def meshgrid(*xi, copy=True, sparse=False, indexing='xy'):
     Returns
     -------
     X1, X2,..., XN : tuple of ndarrays
-        For vectors `x1`, `x2`,..., `xn` with lengths ``Ni=len(xi)``,
-        returns ``(N1, N2, N3,..., Nn)`` shaped arrays if indexing='ij'
-        or ``(N2, N1, N3,..., Nn)`` shaped arrays if indexing='xy'
-        with the elements of `xi` repeated to fill the matrix along
-        the first dimension for `x1`, the second for `x2` and so on.
+        The coordinate arrays are returned in input order for both
+        indexing conventions. With ``sparse=False`` and ``Ni = len(xi)``,
+        each array has shape ``(N1, N2, N3, ..., Nn)`` for ``indexing='ij'``
+        or ``(N2, N1, N3, ..., Nn)`` for ``indexing='xy'``.
 
     Notes
     -----
