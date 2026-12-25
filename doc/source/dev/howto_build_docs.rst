@@ -50,8 +50,14 @@ new virtual environment is recommended.
 Dependencies
 ~~~~~~~~~~~~
 
-All of the necessary dependencies for building the NumPy docs except for
-Doxygen_ can be installed with::
+The ``numpy-dev`` conda environment created from ``environment.yml`` includes
+Doxygen_ and the Python packages needed to build the documentation.
+
+If you use pip, install Doxygen_ separately with your distribution's
+package manager or follow the official
+`download <https://www.doxygen.nl/download.html#srcbin>`_ and
+`installation <https://www.doxygen.nl/manual/install.html>`_ instructions.
+Then install the Python packages with::
 
     pip install --group doc
 
@@ -71,15 +77,12 @@ requires the Sphinx extension `plot_directive`, which is shipped with
 the generated API documentation. :doc:`SciPy <scipy:index>`
 is installed since some parts of the documentation require SciPy functions.
 
-For installing Doxygen_, please check the official
-`download <https://www.doxygen.nl/download.html#srcbin>`_ and
-`installation <https://www.doxygen.nl/manual/install.html>`_ pages, or if you
-are using Linux then you can install it through your distribution package manager.
-
 .. note::
 
-   Try to install a newer version of Doxygen_ > 1.8.10 otherwise you may get some
-   warnings during the build.
+   You don't need to match the Doxygen version listed at the top of
+   ``doc/source/doxyfile``. Run ``doxygen --version`` to check your version.
+   Newer versions may warn about obsolete configuration tags. You can
+   generally ignore these warnings if the documentation builds successfully.
 
 Submodules
 ~~~~~~~~~~
