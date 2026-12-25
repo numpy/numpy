@@ -934,6 +934,29 @@ def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
             "Please select 'sort' or None for kind."
         )
 
+    # Avoid rounding large integers during comparisons or concatenation.
+    # Only integral, in-range floating-point values can match an integer.
+    if (ar1.dtype.kind == "f" and ar2.dtype.kind in "iu"
+            or ar2.dtype.kind == "f" and ar1.dtype.kind in "iu"):
+        float_first = ar1.dtype.kind == "f"
+        integers, floats = (ar2, ar1) if float_first else (ar1, ar2)
+        common_dtype = np.result_type(integers, floats)
+        info = np.iinfo(integers.dtype)
+        integer_bits = info.bits - (integers.dtype.kind == "i")
+        if np.finfo(common_dtype).nmant + 1 < integer_bits:
+            floats = floats.astype(common_dtype, copy=False)
+            # Use an exclusive upper bound: info.max itself may round up.
+            valid = ((floats >= info.min)
+                     & (floats < info.max + 1)
+                     & (floats == np.trunc(floats)))
+            floats = floats[valid].astype(integers.dtype)
+            if float_first:
+                result = np.full(ar1.shape, invert, dtype=bool)
+                result[valid] = _isin(floats, integers, assume_unique,
+                                      invert, kind='sort')
+                return result
+            return _isin(integers, floats, assume_unique, invert, kind='sort')
+
     string_dtype = None
     if (ar1.dtype.kind == "T" or ar2.dtype.kind == "T") and (
             ar1.dtype.kind in "TU" and ar2.dtype.kind in "TU"):

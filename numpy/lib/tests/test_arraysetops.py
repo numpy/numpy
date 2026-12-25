@@ -393,6 +393,48 @@ class TestSetOps:
         assert_array_equal(isin(unsigned, signed.repeat(10)),
                            [False, False, True])
 
+    @pytest.mark.parametrize("int_dtype", [np.int64, np.uint64])
+    @pytest.mark.parametrize("float_dtype", [np.float32, np.float64])
+    @pytest.mark.parametrize("kind", [None, "sort"])
+    @pytest.mark.parametrize("assume_unique", [False, True])
+    def test_isin_mixed_integer_float(self, int_dtype, float_dtype, kind,
+                                      assume_unique):
+        info = np.iinfo(int_dtype)
+        upper = float_dtype(info.max + 1)
+        below_upper = np.nextafter(upper, float_dtype(0))
+        integers = np.array([2**53 + 1, 2**53, 2**53 + 2, info.min,
+                             info.max, int(below_upper), 1, *range(20, 52)],
+                            dtype=int_dtype)
+        floats = np.array([2**53, -0., 1.5, min(-1, info.min),
+                           upper, below_upper, 2 * min(-1, info.min),
+                           -np.inf, np.inf, np.nan,
+                           *range(20, 52)], dtype=float_dtype)
+        if not assume_unique:
+            integers = integers.repeat(2)
+            floats = floats.repeat(2)
+
+        for a, b in ((integers, floats), (floats, integers),
+                     (integers[:0], floats), (floats[:0], integers)):
+            # Exercise both direct comparisons and sorting, and empty inputs.
+            for candidates in (b[:1], b, b[:0]):
+                candidate_values = candidates.tolist()
+                expected = np.array([x in candidate_values for x in a.tolist()],
+                                    dtype=bool)
+                with np.errstate(invalid="raise"):
+                    assert_array_equal(
+                        isin(a, candidates, kind=kind,
+                             assume_unique=assume_unique), expected)
+                    assert_array_equal(
+                        isin(a, candidates, kind=kind, invert=True,
+                             assume_unique=assume_unique), ~expected)
+
+    @pytest.mark.parametrize("float_dtype", [np.float16, np.float32, np.float64])
+    def test_isin_mixed_integer_float_sorting(self, float_dtype):
+        # The integers may round to the same float even when no float matches.
+        a = np.array([2**53, 2**53 + 1], dtype=np.int64)
+        b = np.arange(32, dtype=float_dtype)
+        assert_array_equal(isin(a, b, kind="sort"), [False, False])
+
     @pytest.mark.parametrize("kind", [None, "sort", "table"])
     def test_isin_boolean(self, kind):
         """Test that isin works for boolean input"""
