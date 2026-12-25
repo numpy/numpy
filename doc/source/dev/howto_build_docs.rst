@@ -55,7 +55,7 @@ Doxygen_ and the Python packages needed to build the documentation.
 
 If you use pip, install Doxygen_ separately with your distribution's
 package manager or follow the official
-`download <https://www.doxygen.nl/download.html#srcbin>`_ and
+`download <https://www.doxygen.nl/download.html>`_ and
 `installation <https://www.doxygen.nl/manual/install.html>`_ instructions.
 Then install the Python packages with::
 
