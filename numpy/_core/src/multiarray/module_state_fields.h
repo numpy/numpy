@@ -77,6 +77,8 @@ extern "C" {
     F(seconds)              \
     F(microseconds)         \
     F(reduce)               \
+    F(_set_call_args)       \
+    F(ufunc)                \
     F(accumulate)
 
 #define NPY_STATIC_PYDATA_FIELDS(F)                                             \

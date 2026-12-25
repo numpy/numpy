@@ -69,6 +69,17 @@ def _override___module__():
 
 _override___module__()
 
+# The ufuncs that a function here passes its own arguments to, by function
+# name, so that a no-loop error can show the function and its parameters.
+WRAPPED_UFUNCS = {
+    _count_ufunc: "count", _endswith_ufunc: "endswith", _find_ufunc: "find",
+    _index_ufunc: "index", _rfind_ufunc: "rfind", _rindex_ufunc: "rindex",
+    _startswith_ufunc: "startswith",
+    _strip_chars: "strip", _strip_whitespace: "strip",
+    _lstrip_chars: "lstrip", _lstrip_whitespace: "lstrip",
+    _rstrip_chars: "rstrip", _rstrip_whitespace: "rstrip",
+}
+
 
 __all__ = [
     # UFuncs

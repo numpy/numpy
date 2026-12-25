@@ -5024,7 +5024,7 @@ class TestMaskedArrayFunctions:
         a[3] = np.inf
         a[2] = np.nan
         with pytest.raises(TypeError,
-                           match="not supported for the input types"):
+                           match="did not contain a loop"):
             np.ma.masked_invalid(a)
 
     def test_masked_invalid_pandas(self):

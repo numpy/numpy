@@ -5240,7 +5240,7 @@ class TestBinop:
         # gh-29388
         dt = np.dtype([('a', 'i4'), ('b', 'i4')])
         a = np.array([(1, 2), (3, 4)], dtype=dt)
-        with pytest.raises(TypeError, match="ufunc 'square' not supported"):
+        with pytest.raises(TypeError, match="ufunc 'square' did not contain a loop"):
             a ** 2
 
     def test_pos_array_ufunc_override(self):
@@ -5780,6 +5780,46 @@ class TestFancyIndexing:
 
 
 class TestStringCompare:
+    @pytest.mark.parametrize("op, ufunc, expected", [
+        (operator.eq, np.equal, False),
+        (operator.ne, np.not_equal, True),
+    ])
+    def test_legacy_dtype_no_loop(self, op, ufunc, expected):
+        # Legacy user dtypes get the same comparison fallback as builtins.
+        a = np.array([1, 2], dtype=rational)
+        b = np.array(["1"])
+        assert_array_equal(op(a, b), [expected, expected])
+        with pytest.raises(_UFuncNoLoopError) as exc:
+            ufunc(a, b)
+        assert exc.value.ufunc is ufunc
+        assert exc.value.dtypes == (a.dtype, b.dtype, None)
+
+    @pytest.mark.parametrize("op", [operator.eq, operator.ne])
+    def test_no_loop_inside_comparison(self, op):
+        class Obj:
+            def __eq__(self, other):
+                return np.sqrt("a")
+
+            __ne__ = __eq__
+
+        a = np.array([Obj()])
+        with pytest.raises(_UFuncNoLoopError) as exc:
+            op(a, a)
+        assert exc.value.ufunc is np.sqrt
+
+    @pytest.mark.parametrize("op, expected", [
+        (operator.eq, False),
+        (operator.ne, True),
+    ])
+    def test_no_loop_python_array_ufunc(self, op, expected):
+        class Sub(np.ndarray):
+            def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+                inputs = [np.asarray(x) for x in inputs]
+                return getattr(ufunc, method)(*inputs, **kwargs)
+
+        a = np.array([1, 2]).view(Sub)
+        assert_array_equal(op(a, np.array(["a", "b"])), [expected, expected])
+
     def test_string(self):
         g1 = np.array(["This", "is", "example"])
         g2 = np.array(["This", "was", "example"])
@@ -6296,6 +6336,26 @@ class TestArgmin:
         assert_equal(np.argmin(a), 1)
         a = a.repeat(129)
         assert_equal(np.argmin(a), 129)
+
+
+@pytest.mark.parametrize("reduction", [np.sum, np.minmax])
+@pytest.mark.parametrize("container", [np.array, list])
+def test_no_loop_inside_reduction(reduction, container):
+    calls = 0
+
+    class Obj:
+        def __add__(self, other):
+            nonlocal calls
+            calls += 1
+            return np.sqrt("a")
+
+        __le__ = __ge__ = __add__
+
+    with pytest.raises(_UFuncNoLoopError) as exc:
+        reduction(container([Obj(), Obj()]))
+    assert exc.value.ufunc is np.sqrt
+    assert calls == 1
+
 
 class TestMinMax:
 

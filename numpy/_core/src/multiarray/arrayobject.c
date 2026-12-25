@@ -962,10 +962,8 @@ array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op)
      */
     if (result == NULL
             && (cmp_op == Py_EQ || cmp_op == Py_NE)
-            && PyErr_ExceptionMatches(
-                    state->static_pydata._UFuncNoLoopError)) {
-        PyErr_Clear();
-
+            && npy_clear_no_loop_error(
+                    cmp_op == Py_EQ ? state->n_ops.equal : state->n_ops.not_equal)) {
         PyArrayObject *array_other = (PyArrayObject *)PyArray_FROM_O(other);
         if (array_other == NULL) {
             return NULL;
