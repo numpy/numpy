@@ -603,7 +603,7 @@ PyArray_CheckCastSafety(NPY_CASTING casting,
     }
     if (meth == Py_None) {
         Py_DECREF(Py_None);
-        return -1;
+        return 0;
     }
     PyArrayMethodObject *castingimpl = (PyArrayMethodObject *)meth;
 
@@ -620,7 +620,7 @@ PyArray_CheckCastSafety(NPY_CASTING casting,
     Py_DECREF(meth);
     /* If casting is the smaller (or equal) safety we match */
     if (safety < 0) {
-        return -1;
+        return PyErr_Occurred() ? -1 : 0;
     }
     return PyArray_MinCastSafety(safety, casting) == casting;
 }
@@ -794,12 +794,39 @@ dtype_kind_to_ordering(char kind)
 }
 
 
+/*
+ * Like PyArray_CanCastTypeTo and PyArray_CanCastArrayTo, but preserve
+ * resolver exceptions and return -1 with an exception set on error.
+ */
+static int
+npy_can_cast_type_to(PyArray_Descr *from, PyArray_Descr *to,
+        NPY_CASTING casting);
+
+static int
+npy_can_cast_array_to(PyArrayObject *arr, PyArray_Descr *to,
+        NPY_CASTING casting);
+
+
 /*NUMPY_API
  * Returns true if data of type 'from' may be cast to data of type
  * 'to' according to the rule 'casting'.
  */
 NPY_NO_EXPORT npy_bool
 PyArray_CanCastTypeTo(PyArray_Descr *from, PyArray_Descr *to,
+        NPY_CASTING casting)
+{
+    int is_valid = npy_can_cast_type_to(from, to, casting);
+    /* Preserve the public C API behavior of returning false on error. */
+    if (is_valid < 0) {
+        PyErr_Clear();
+        return 0;
+    }
+    return is_valid;
+}
+
+
+static int
+npy_can_cast_type_to(PyArray_Descr *from, PyArray_Descr *to,
         NPY_CASTING casting)
 {
     PyArray_DTypeMeta *to_dtype = NPY_DTYPE(to);
@@ -823,13 +850,7 @@ PyArray_CanCastTypeTo(PyArray_Descr *from, PyArray_Descr *to,
         to = NULL;  /* consider mainly S0 and U0 as S and U */
     }
 
-    int is_valid = PyArray_CheckCastSafety(casting, from, to, to_dtype);
-    /* Clear any errors and consider this unsafe (should likely be changed) */
-    if (is_valid < 0) {
-        PyErr_Clear();
-        return 0;
-    }
-    return is_valid;
+    return PyArray_CheckCastSafety(casting, from, to, to_dtype);
 }
 
 
@@ -838,7 +859,7 @@ static int min_scalar_type_num(char *valueptr, int type_num,
                                             int *is_small_unsigned);
 
 
-NPY_NO_EXPORT npy_bool
+NPY_NO_EXPORT int
 can_cast_pyscalar_scalar_to(
         int flags, PyArray_Descr *to, NPY_CASTING casting)
 {
@@ -892,7 +913,7 @@ can_cast_pyscalar_scalar_to(
         NULL, default_dtype, from_DType, NPY_DTYPE(to));
     Py_DECREF(default_dtype);
 
-    int res = PyArray_CanCastTypeTo(from, to, casting);
+    int res = npy_can_cast_type_to(from, to, casting);
     Py_DECREF(from);
     return res;
 }
@@ -906,6 +927,20 @@ can_cast_pyscalar_scalar_to(
 NPY_NO_EXPORT npy_bool
 PyArray_CanCastArrayTo(PyArrayObject *arr, PyArray_Descr *to,
                         NPY_CASTING casting)
+{
+    int is_valid = npy_can_cast_array_to(arr, to, casting);
+    /* Preserve the public C API behavior of returning false on error. */
+    if (is_valid < 0) {
+        PyErr_Clear();
+        return 0;
+    }
+    return is_valid;
+}
+
+
+static int
+npy_can_cast_array_to(PyArrayObject *arr, PyArray_Descr *to,
+        NPY_CASTING casting)
 {
     PyArray_Descr *from = PyArray_DESCR(arr);
     PyArray_DTypeMeta *to_dtype = NPY_DTYPE(to);
@@ -926,13 +961,7 @@ PyArray_CanCastArrayTo(PyArrayObject *arr, PyArray_Descr *to,
     }
 
     /* Otherwise, use the standard rules (same as `PyArray_CanCastTypeTo`) */
-    int is_valid = PyArray_CheckCastSafety(casting, from, to, to_dtype);
-    /* Clear any errors and consider this unsafe (should likely be changed) */
-    if (is_valid < 0) {
-        PyErr_Clear();
-        return 0;
-    }
-    return is_valid;
+    return PyArray_CheckCastSafety(casting, from, to, to_dtype);
 }
 
 
@@ -974,7 +1003,7 @@ npy_casting_to_string(NPY_CASTING casting)
  * @param casting The casting rule that was violated
  * @param scalar Boolean flag indicating if this was a "scalar" cast.
  */
-NPY_NO_EXPORT void
+static void
 npy_set_invalid_cast_error(
         PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
         NPY_CASTING casting, npy_bool scalar)
@@ -989,6 +1018,31 @@ npy_set_invalid_cast_error(
     }
     PyErr_Format(PyExc_TypeError,
             msg, src_dtype, dst_dtype, npy_casting_to_string(casting));
+}
+
+
+NPY_NO_EXPORT int
+npy_raise_if_invalid_cast(PyArrayObject *arr, PyArray_Descr *to,
+        NPY_CASTING casting)
+{
+    int is_valid = npy_can_cast_array_to(arr, to, casting);
+    if (is_valid == 0) {
+        npy_set_invalid_cast_error(
+                PyArray_DESCR(arr), to, casting, PyArray_NDIM(arr) == 0);
+    }
+    return is_valid > 0 ? 0 : -1;
+}
+
+
+NPY_NO_EXPORT int
+npy_raise_if_invalid_scalar_cast(PyArray_Descr *from, PyArray_Descr *to,
+        NPY_CASTING casting)
+{
+    int is_valid = npy_can_cast_type_to(from, to, casting);
+    if (is_valid == 0) {
+        npy_set_invalid_cast_error(from, to, casting, NPY_TRUE);
+    }
+    return is_valid > 0 ? 0 : -1;
 }
 
 

@@ -629,11 +629,8 @@ PyArray_ConcatenateFlattenedArrays(int narrays, PyArrayObject **arrays,
         /* Adjust the window dimensions for this array */
         sliding_view->dimensions[0] = PyArray_SIZE(arrays[iarrays]);
 
-        if (!PyArray_CanCastArrayTo(
-                arrays[iarrays], PyArray_DESCR(ret), casting)) {
-            npy_set_invalid_cast_error(
-                    PyArray_DESCR(arrays[iarrays]), PyArray_DESCR(ret),
-                    casting, PyArray_NDIM(arrays[iarrays]) == 0);
+        if (npy_raise_if_invalid_cast(
+                arrays[iarrays], PyArray_DESCR(ret), casting) < 0) {
             Py_DECREF(sliding_view);
             Py_DECREF(ret);
             return NULL;
