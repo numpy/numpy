@@ -276,7 +276,8 @@ Open pull request limit
 
 To keep the review queue manageable, GitHub is configured to allow only two
 open non-draft pull requests per non-maintainer at a time. Draft pull requests
-do not count towards the limit. The maintainer team can, at its discretion,
+do not count towards the limit. Contributors who have successfully merged more
+than five pull requests are exempt from the limit. The maintainer team can, at its discretion,
 add contributors to the list of accounts allowed to open more pull requests
 at once. We liberally add contributors who attend the community and triage
 meetings, which alternate weekly on Wednesdays -- see the `community calendar
