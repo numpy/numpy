@@ -647,8 +647,9 @@ array_inplace_true_divide(PyArrayObject *m1, PyObject *m2)
 
 
 static int
-_array_nonzero(PyArrayObject *mp)
+_array_nonzero(PyObject *mp_obj)
 {
+    PyArrayObject *mp = (PyArrayObject *)mp_obj;
     npy_intp n;
 
     n = PyArray_SIZE(mp);
@@ -755,7 +756,7 @@ NPY_NO_EXPORT PyNumberMethods array_as_number = {
     .nb_negative = (unaryfunc)array_negative,
     .nb_positive = (unaryfunc)array_positive,
     .nb_absolute = (unaryfunc)array_absolute,
-    .nb_bool = (inquiry)_array_nonzero,
+    .nb_bool = _array_nonzero,
     .nb_invert = (unaryfunc)array_invert,
     .nb_lshift = array_left_shift,
     .nb_rshift = array_right_shift,

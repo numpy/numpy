@@ -3643,7 +3643,7 @@ is_dtype_struct_simple_unaligned_layout(PyArray_Descr *dtype)
  * The general dtype repr function.
  */
 static PyObject *
-arraydescr_repr(PyArray_Descr *dtype)
+arraydescr_repr(PyObject *dtype)
 {
     PyObject *_numpy_dtype;
     PyObject *res;
@@ -3659,7 +3659,7 @@ arraydescr_repr(PyArray_Descr *dtype)
  * The general dtype str function.
  */
 static PyObject *
-arraydescr_str(PyArray_Descr *dtype)
+arraydescr_str(PyObject *dtype)
 {
     PyObject *_numpy_dtype;
     PyObject *res;
@@ -4045,11 +4045,11 @@ NPY_NO_EXPORT PyArray_DTypeMeta PyArrayDescr_TypeFull = {
         .tp_name = "numpy.dtype",
         .tp_basicsize = sizeof(PyArray_Descr),
         .tp_dealloc = (destructor)arraydescr_dealloc,
-        .tp_repr = (reprfunc)arraydescr_repr,
+        .tp_repr = arraydescr_repr,
         .tp_as_number = &descr_as_number,
         .tp_as_sequence = &descr_as_sequence,
         .tp_as_mapping = &descr_as_mapping,
-        .tp_str = (reprfunc)arraydescr_str,
+        .tp_str = arraydescr_str,
         .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
         .tp_richcompare = (richcmpfunc)arraydescr_richcompare,
         .tp_methods = arraydescr_methods,
