@@ -145,7 +145,7 @@ NPY_NO_EXPORT PyObject *
 array_item_asscalar(PyArrayObject *self, npy_intp i);
 
 NPY_NO_EXPORT PyObject *
-array_item(PyArrayObject *self, Py_ssize_t i);
+array_item(PyObject *self_obj, Py_ssize_t i);
 
 NPY_NO_EXPORT PyObject *
 array_subscript_asarray(PyArrayObject *self, PyObject *op);

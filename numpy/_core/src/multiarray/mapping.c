@@ -1331,8 +1331,9 @@ array_item_asarray(PyArrayObject *self, npy_intp i)
  * them to positive indices before calling this.
  */
 NPY_NO_EXPORT PyObject *
-array_item(PyArrayObject *self, Py_ssize_t i)
+array_item(PyObject *self_obj, Py_ssize_t i)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     if (PyArray_NDIM(self) == 1) {
         char *item;
         npy_index_info index;
