@@ -2555,6 +2555,39 @@ class TestMethods:
             c.sort(kind=kind)
             assert_equal(c, a, msg)
 
+    @pytest.mark.parametrize("descending", [False, True])
+    @pytest.mark.parametrize("op", ["__lt__", "__gt__", "__ne__"])
+    def test_sort_object_comparison_error(self, descending, op):
+        # Test that exceptions raised during object comparisons propagate
+        # cleanly for both sort and argsort across all sort kinds.
+        class BadCompare:
+            def __init__(self, val):
+                self.val = val
+
+            def __lt__(self, other):
+                if op == "__lt__":
+                    raise RuntimeError("boom lt")
+                return self.val < other.val
+
+            def __gt__(self, other):
+                if op == "__gt__":
+                    raise RuntimeError("boom gt")
+                return self.val > other.val
+
+            def __ne__(self, other):
+                if op == "__ne__":
+                    raise RuntimeError("boom ne")
+                return self.val != other.val
+
+        a = np.array([BadCompare(i) for i in range(10)], dtype=object)
+        for kind in self.sort_kinds:
+            with pytest.raises(RuntimeError, match="boom"):
+                np.sort(a, kind=kind, descending=descending)
+            with pytest.raises(RuntimeError, match="boom"):
+                np.argsort(a, kind=kind, descending=descending)
+            with pytest.raises(RuntimeError, match="boom"):
+                a.copy().sort(kind=kind, descending=descending)
+
     def test_void_sort(self):
         # gh-8210 - previously segfaulted
         for i in range(4):
