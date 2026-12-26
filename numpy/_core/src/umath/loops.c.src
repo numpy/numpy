@@ -824,6 +824,24 @@ NPY_NO_EXPORT void
 NPY_NO_EXPORT void
 @TYPE@_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
 {
+    if (IS_BINARY_REDUCE) {
+        /* much faster to keep result in register instead of dereferencing constantly */
+        @type@ io1 = *(@type@ *)args[0];
+        if (io1 == NPY_DATETIME_NAT) {
+            return;
+        }
+        BINARY_REDUCE_LOOP_INNER {
+            const @type@ in2 = *(@type@ *)ip2;
+            /* short-circuit on NaT */
+            if (in2 == NPY_DATETIME_NAT) {
+                io1 = in2;
+                break;
+            }
+            io1 = (io1 @OP@ in2) ? io1 : in2;
+        }
+        *(@type@ *)args[0] = io1;
+        return;
+    }
     BINARY_LOOP {
         const @type@ in1 = *(@type@ *)ip1;
         const @type@ in2 = *(@type@ *)ip2;
@@ -1746,128 +1764,6 @@ HALF_nextafter(char **args, npy_intp const *dimensions, npy_intp const *steps, v
         const npy_half in2 = *(npy_half *)ip2;
         *((npy_half *)op1)= npy_half_nextafter(in1, in2);
     }
-}
-
-/**begin repeat
- * #kind = maximum, minimum#
- * #OP =  npy_half_ge, npy_half_le#
- **/
-NPY_NO_EXPORT void
-HALF_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
-{
-    /*  */
-    BINARY_LOOP {
-        const npy_half in1 = *(npy_half *)ip1;
-        const npy_half in2 = *(npy_half *)ip2;
-        *((npy_half *)op1) = (@OP@(in1, in2) || npy_half_isnan(in1)) ? in1 : in2;
-    }
-    /* npy_half_isnan will never set floatstatus_invalid, so do not clear */
-}
-
-NPY_NO_EXPORT int
-HALF_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
-         NpyAuxData *NPY_UNUSED(func))
-{
-    char *ip1 = args[0];
-    char *indxp = args[1];
-    char *value = args[2];
-    npy_intp is1 = steps[0], isindex = steps[1], isb = steps[2];
-    npy_intp shape = steps[3];
-    npy_intp n = dimensions[0];
-    npy_intp i;
-    npy_half *indexed;
-    for(i = 0; i < n; i++, indxp += isindex, value += isb) {
-        npy_intp indx = *(npy_intp *)indxp;
-        if (indx < 0) {
-            indx += shape;
-        }
-        indexed = (npy_half *)(ip1 + is1 * indx);
-        npy_half v = *(npy_half *)value;
-        *indexed = (@OP@(*indexed, v) || npy_half_isnan(*indexed)) ? *indexed : v;
-    }
-    return 0;
-}
-
-/**end repeat**/
-
-/**begin repeat
- * #kind = fmax, fmin#
- * #OP =  npy_half_ge, npy_half_le#
- **/
-NPY_NO_EXPORT void
-HALF_@kind@(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
-{
-    /*  */
-    BINARY_LOOP {
-        const npy_half in1 = *(npy_half *)ip1;
-        const npy_half in2 = *(npy_half *)ip2;
-        *((npy_half *)op1) = (@OP@(in1, in2) || npy_half_isnan(in2)) ? in1 : in2;
-    }
-    /* no need to clear floatstatus_invalid */
-}
-
-NPY_NO_EXPORT int
-HALF_@kind@_indexed(PyArrayMethod_Context *NPY_UNUSED(context),
-         char *const *args, npy_intp const *dimensions, npy_intp const *steps,
-         NpyAuxData *NPY_UNUSED(func))
-{
-    char *ip1 = args[0];
-    char *indxp = args[1];
-    char *value = args[2];
-    npy_intp is1 = steps[0], isindex = steps[1], isb = steps[2];
-    npy_intp shape = steps[3];
-    npy_intp n = dimensions[0];
-    npy_intp i;
-    npy_half *indexed;
-    for (i = 0; i < n; i++, indxp += isindex, value += isb) {
-        npy_intp indx = *(npy_intp *)indxp;
-        if (indx < 0) {
-            indx += shape;
-        }
-        indexed = (npy_half *)(ip1 + is1 * indx);
-        npy_half v = *(npy_half *)value;
-        *indexed = (@OP@(*indexed, v) || npy_half_isnan(v)) ? *indexed: v;
-    }
-    return 0;
-}
-
-/**end repeat**/
-
-NPY_NO_EXPORT void
-HALF_minimummaximum(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
-{
-    BINARY_LOOP_TWO_OUT {
-        const npy_half in1 = *(npy_half *)ip1;
-        const npy_half in2 = *(npy_half *)ip2;
-        *((npy_half *)op1) =
-                (npy_half_le(in1, in2) || npy_half_isnan(in1)) ? in1 : in2;
-        *((npy_half *)op2) =
-                (npy_half_ge(in1, in2) || npy_half_isnan(in1)) ? in1 : in2;
-    }
-    /* npy_half_isnan will never set floatstatus_invalid, so do not clear */
-}
-
-NPY_NO_EXPORT int
-HALF_minimummaximum_reduce(PyArrayMethod_Context *NPY_UNUSED(context),
-        char *const *data, npy_intp const *dimensions,
-        npy_intp const *strides, NpyAuxData *NPY_UNUSED(auxdata))
-{
-    npy_intp n = dimensions[0];
-    char *acc_min = data[0], *acc_max = data[1], *x = data[2];
-    char *out_min = data[3], *out_max = data[4];
-    for (npy_intp k = 0; k < n; k++) {
-        const npy_half v = *(npy_half *)x;
-        const npy_half cmin = *(npy_half *)acc_min;
-        const npy_half cmax = *(npy_half *)acc_max;
-        *(npy_half *)out_min =
-                (npy_half_le(cmin, v) || npy_half_isnan(cmin)) ? cmin : v;
-        *(npy_half *)out_max =
-                (npy_half_ge(cmax, v) || npy_half_isnan(cmax)) ? cmax : v;
-        acc_min += strides[0]; acc_max += strides[1]; x += strides[2];
-        out_min += strides[3]; out_max += strides[4];
-    }
-    return 0;
 }
 
 NPY_NO_EXPORT void

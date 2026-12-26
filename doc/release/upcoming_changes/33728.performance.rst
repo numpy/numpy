@@ -1,0 +1,3 @@
+* 10x-25x faster min/max reduction loops for ``float16``
+* 2x-8x faster elementwise min/max loops for ``float16``
+* 1.5x faster min/max reduction loops for ``datetime64`` and ``timedelta64``
