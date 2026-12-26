@@ -338,8 +338,9 @@ def test_broadcast_shapes_succeeds():
     assert_equal(broadcast_shapes(*([(1, 2)] * 32)), (1, 2))
     assert_equal(broadcast_shapes(*([(1, 2)] * 100)), (1, 2))
 
-    # regression tests for gh-5862
-    assert_equal(broadcast_shapes(*([(2,)] * 32)), (2,))
+     # Regression test for gh-33671
+    large_shape = (np.iinfo(np.intp).max,)
+    assert_equal(broadcast_shapes(large_shape, *[()] * 64), large_shape)
 
 
 def test_broadcast_shapes_raises():
