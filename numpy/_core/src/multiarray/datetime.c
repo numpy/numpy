@@ -4124,7 +4124,7 @@ time_to_time_get_loop(
     }
     if (get_nbo_cast_datetime_transfer_function(
             inner_aligned, descrs[0], descrs[1],
-            out_loop, out_transferdata) == NPY_FAIL) {
+            out_loop, out_transferdata) < 0) {
         return -1;
     }
 
@@ -4249,22 +4249,17 @@ datetime_to_string_get_loop(
     *flags = context->method->flags & NPY_METH_RUNTIME_FLAGS;
 
     if (descrs[1]->type_num == NPY_STRING) {
-        if (get_nbo_datetime_to_string_transfer_function(
+        return get_nbo_datetime_to_string_transfer_function(
                 descrs[0], descrs[1],
-                out_loop, out_transferdata) == NPY_FAIL) {
-            return -1;
-        }
+                out_loop, out_transferdata);
     }
     else {
         assert(descrs[1]->type_num == NPY_UNICODE);
         int out_needs_api;
-        if (get_datetime_to_unicode_transfer_function(
+        return get_datetime_to_unicode_transfer_function(
                 aligned, strides[0], strides[1], descrs[0], descrs[1],
-                out_loop, out_transferdata, &out_needs_api) == NPY_FAIL) {
-            return -1;
-        }
+                out_loop, out_transferdata, &out_needs_api);
     }
-    return 0;
 }
 
 
@@ -4309,21 +4304,16 @@ string_to_datetime_cast_get_loop(
     *flags = context->method->flags & NPY_METH_RUNTIME_FLAGS;
 
     if (descrs[0]->type_num == NPY_STRING) {
-        if (get_nbo_string_to_datetime_transfer_function(
-                descrs[0], descrs[1], out_loop, out_transferdata) == NPY_FAIL) {
-            return -1;
-        }
+        return get_nbo_string_to_datetime_transfer_function(
+                descrs[0], descrs[1], out_loop, out_transferdata);
     }
     else {
         assert(descrs[0]->type_num == NPY_UNICODE);
         int out_needs_api;
-        if (get_unicode_to_datetime_transfer_function(
+        return get_unicode_to_datetime_transfer_function(
                 aligned, strides[0], strides[1], descrs[0], descrs[1],
-                out_loop, out_transferdata, &out_needs_api) == NPY_FAIL) {
-            return -1;
-        }
+                out_loop, out_transferdata, &out_needs_api);
     }
-    return 0;
 }
 
 

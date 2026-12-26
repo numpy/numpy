@@ -2755,13 +2755,10 @@ string_to_string_get_loop(
         }
     }
 
-    if (PyArray_GetStridedZeroPadCopyFn(
+    return PyArray_GetStridedZeroPadCopyFn(
             aligned, unicode_swap, strides[0], strides[1],
             descrs[0]->elsize, descrs[1]->elsize,
-            out_loop, out_transferdata) == NPY_FAIL) {
-        return -1;
-    }
-    return 0;
+            out_loop, out_transferdata);
 }
 
 
@@ -2996,22 +2993,18 @@ nonstructured_to_structured_get_loop(
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
     if (PyDataType_NAMES(context->descriptors[1]) != NULL) {
-        if (get_fields_transfer_function(
+        return get_fields_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else if (PyDataType_SUBARRAY(context->descriptors[1]) != NULL) {
-        if (get_subarray_transfer_function(
+        return get_subarray_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else {
         /*
@@ -3131,22 +3124,18 @@ structured_to_nonstructured_get_loop(
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
     if (PyDataType_NAMES(context->descriptors[0]) != NULL) {
-        if (get_fields_transfer_function(
+        return get_fields_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else if (PyDataType_SUBARRAY(context->descriptors[0]) != NULL) {
-        if (get_subarray_transfer_function(
+        return get_subarray_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else {
         /*
@@ -3428,7 +3417,7 @@ void_to_void_get_loop(
             if (PyArray_GetStridedZeroPadCopyFn(
                     0, 0, strides[0], strides[1],
                     context->descriptors[0]->elsize, context->descriptors[1]->elsize,
-                    out_loop, out_transferdata) == NPY_FAIL) {
+                    out_loop, out_transferdata) < 0) {
                 return -1;
             }
             *flags = PyArrayMethod_MINIMAL_FLAGS;
@@ -3437,19 +3426,17 @@ void_to_void_get_loop(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
+                flags) < 0) {
             return -1;
         }
     }
     else if (PyDataType_SUBARRAY(context->descriptors[0]) != NULL ||
              PyDataType_SUBARRAY(context->descriptors[1]) != NULL) {
-        if (get_subarray_transfer_function(
+        return get_subarray_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else {
         /*
@@ -3459,7 +3446,7 @@ void_to_void_get_loop(
         if (PyArray_GetStridedZeroPadCopyFn(
                 0, 0, strides[0], strides[1],
                 context->descriptors[0]->elsize, context->descriptors[1]->elsize,
-                out_loop, out_transferdata) == NPY_FAIL) {
+                out_loop, out_transferdata) < 0) {
             return -1;
         }
         *flags = PyArrayMethod_MINIMAL_FLAGS;
