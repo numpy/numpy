@@ -376,6 +376,7 @@ type _Seq2D[T] = Sequence[Sequence[T]]
 type _Seq3D[T] = Sequence[_Seq2D[T]]
 
 type _CorrelateMode = Literal["valid", "same", "full"]
+type _LagsArg = int | np.integer
 
 type _0D = tuple[()]
 type _1D = tuple[int]
@@ -4323,43 +4324,55 @@ outerproduct = outer
 def correlate(  # noqa: UP047
     a: _ArrayLike[_AnyNumericScalarT],
     v: _ArrayLike[_AnyNumericScalarT],
-    mode: _CorrelateMode = "valid",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[_AnyNumericScalarT]: ...
 @overload
 def correlate(
     a: _ArrayLikeBool_co,
     v: _ArrayLikeBool_co,
-    mode: _CorrelateMode = "valid",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.bool]: ...
 @overload
 def correlate(
     a: _ArrayLikeInt_co,
     v: _ArrayLikeInt_co,
-    mode: _CorrelateMode = "valid",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.int_ | Any]: ...
 @overload
 def correlate(
     a: _ArrayLikeFloat_co,
     v: _ArrayLikeFloat_co,
-    mode: _CorrelateMode = "valid",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.float64 | Any]: ...
 @overload
 def correlate(
     a: _ArrayLikeNumber_co,
     v: _ArrayLikeNumber_co,
-    mode: _CorrelateMode = "valid",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.complex128 | Any]: ...
 @overload
 def correlate(
     a: _ArrayLikeTD64_co,
     v: _ArrayLikeTD64_co,
-    mode: _CorrelateMode = "valid",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.timedelta64 | Any]: ...
 
 # keep in sync with `correlate` and `_core.numeric.convolve`
@@ -4367,43 +4380,55 @@ def correlate(
 def convolve(  # noqa: UP047
     a: _ArrayLike[_AnyNumericScalarT],
     v: _ArrayLike[_AnyNumericScalarT],
-    mode: _CorrelateMode = "full",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[_AnyNumericScalarT]: ...
 @overload
 def convolve(
     a: _ArrayLikeBool_co,
     v: _ArrayLikeBool_co,
-    mode: _CorrelateMode = "full",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.bool]: ...
 @overload
 def convolve(
     a: _ArrayLikeInt_co,
     v: _ArrayLikeInt_co,
-    mode: _CorrelateMode = "full",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.int_ | Any]: ...
 @overload
 def convolve(
     a: _ArrayLikeFloat_co,
     v: _ArrayLikeFloat_co,
-    mode: _CorrelateMode = "full",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.float64 | Any]: ...
 @overload
 def convolve(
     a: _ArrayLikeNumber_co,
     v: _ArrayLikeNumber_co,
-    mode: _CorrelateMode = "full",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.complex128 | Any]: ...
 @overload
 def convolve(
     a: _ArrayLikeTD64_co,
     v: _ArrayLikeTD64_co,
-    mode: _CorrelateMode = "full",
+    mode: _CorrelateMode | None = None,
     propagate_mask: bool = True,
+    *,
+    lags: _LagsArg | None = None,
 ) -> _Masked1D[np.timedelta64 | Any]: ...
 
 #

@@ -98,6 +98,8 @@ assert_type(np.convolve(_to_1d_bool, _to_1d_bool), np.ndarray[tuple[int], np.dty
 assert_type(np.convolve(_to_1d_int, _to_1d_int), np.ndarray[tuple[int], np.dtype[np.int_ | Any]])
 assert_type(np.convolve(_to_1d_float, _to_1d_float), np.ndarray[tuple[int], np.dtype[np.float64 | Any]])
 assert_type(np.convolve(_to_1d_complex, _to_1d_complex), np.ndarray[tuple[int], np.dtype[np.complex128 | Any]])
+assert_type(np.correlate(AR_f8, AR_f8, lags=2), np.ndarray[tuple[int], np.dtype[np.float64]])
+assert_type(np.convolve(_to_1d_float, _to_1d_float, lags=np.int64(2)), np.ndarray[tuple[int], np.dtype[np.float64 | Any]])
 
 # outer (very similar to above, but 2D output)
 assert_type(np.outer(AR_i8, AR_i8), np.ndarray[tuple[int, int], np.dtype[np.int64]])
