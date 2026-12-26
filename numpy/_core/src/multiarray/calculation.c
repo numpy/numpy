@@ -38,6 +38,136 @@ power_of_ten(int n)
     return ret;
 }
 
+static PyObject *
+ufunc_call(PyObject *ufunc, PyObject *a, PyObject *b)
+{
+    PyObject *args[2] = {a, b};
+    return PyArray_EnsureAnyArray(PyObject_Vectorcall(ufunc, args, 2, NULL));
+}
+
+static int
+ufunc_call_out(PyObject *ufunc, PyObject *a, PyObject *b, PyObject *out)
+{
+    PyObject *args[3] = {a, b, out};
+    PyObject *ret = PyObject_Vectorcall(ufunc, args, 3, NULL);
+    Py_XDECREF(ret);
+    return ret == NULL ? -1 : 0;
+}
+
+/*
+ * Round integers to a multiple of 10**ndigits exactly, ties to even.
+ * Sets *result to NULL if 10**ndigits does not fit in the dtype.
+ */
+static int
+round_integer_negative_decimals(PyArrayObject *a, int ndigits,
+                                PyArrayObject *out, PyObject **result)
+{
+    NumericOps *n_ops = &_npy_module_state->n_ops;
+    PyArray_Descr *descr = PyArray_DESCR(a);
+    int bits = 8 * (int)descr->elsize - (PyArray_ISSIGNED(a) ? 1 : 0);
+    npy_uint64 max = (bits >= 64) ? NPY_MAX_UINT64
+                                  : ((npy_uint64)1 << bits) - 1;
+    npy_uint64 pow10 = 1;
+    PyObject *pyint = NULL, *p = NULL, *half = NULL, *one = NULL;
+    PyObject *base = NULL, *q = NULL, *r = NULL, *odd = NULL, *up = NULL;
+    int ret = -1;
+
+    *result = NULL;
+    while (ndigits-- > 0) {
+        if (pow10 > max / 10) {
+            return 0;
+        }
+        pow10 *= 10;
+    }
+
+    pyint = PyLong_FromUnsignedLongLong(pow10);
+    if (pyint == NULL) {
+        goto finish;
+    }
+    Py_INCREF(descr);
+    p = PyArray_FromAny(pyint, descr, 0, 0, 0, NULL);
+    if (p == NULL) {
+        goto finish;
+    }
+    Py_SETREF(pyint, PyLong_FromUnsignedLongLong(pow10 / 2));
+    if (pyint == NULL) {
+        goto finish;
+    }
+    Py_INCREF(descr);
+    half = PyArray_FromAny(pyint, descr, 0, 0, 0, NULL);
+    if (half == NULL) {
+        goto finish;
+    }
+    Py_SETREF(pyint, PyLong_FromLong(1));
+    if (pyint == NULL) {
+        goto finish;
+    }
+    Py_INCREF(descr);
+    one = PyArray_FromAny(pyint, descr, 0, 0, 0, NULL);
+    if (one == NULL) {
+        goto finish;
+    }
+
+    base = (PyObject *)PyArray_View(a, NULL, &PyArray_Type);
+    if (base == NULL) {
+        goto finish;
+    }
+    q = ufunc_call(n_ops->floor_divide, base, p);
+    if (q == NULL) {
+        goto finish;
+    }
+    /* r = base - q * p is faster than a second division */
+    r = ufunc_call(n_ops->multiply, q, p);
+    if (r == NULL || ufunc_call_out(n_ops->subtract, base, r, r) < 0) {
+        goto finish;
+    }
+    /* round up if r > half, or r == half and q is odd */
+    odd = ufunc_call(n_ops->bitwise_and, q, one);
+    if (odd == NULL || ufunc_call_out(n_ops->add, r, odd, r) < 0) {
+        goto finish;
+    }
+    up = ufunc_call(n_ops->greater, r, half);
+    if (up == NULL ||
+            ufunc_call_out(n_ops->add, q, up, q) < 0 ||
+            ufunc_call_out(n_ops->multiply, q, p, q) < 0) {
+        goto finish;
+    }
+
+    if (out) {
+        if (PyArray_AssignArray(out, (PyArrayObject *)q,
+                                NULL, NPY_DEFAULT_ASSIGN_CASTING) < 0) {
+            goto finish;
+        }
+        Py_INCREF(out);
+        *result = (PyObject *)out;
+    }
+    else if (PyArray_EquivTypes(PyArray_DESCR((PyArrayObject *)q), descr)) {
+        *result = q;
+        q = NULL;
+    }
+    else {
+        Py_INCREF(descr);
+        *result = PyArray_CastToType((PyArrayObject *)q, descr,
+                                     PyArray_ISFORTRAN(a));
+        if (*result == NULL) {
+            goto finish;
+        }
+    }
+    ret = 0;
+
+  finish:
+    Py_XDECREF(pyint);
+    Py_XDECREF(p);
+    Py_XDECREF(half);
+    Py_XDECREF(one);
+    Py_XDECREF(base);
+    Py_XDECREF(q);
+    Py_XDECREF(r);
+    Py_XDECREF(odd);
+    Py_XDECREF(up);
+    return ret;
+}
+
 NPY_NO_EXPORT PyObject *
 _PyArray_ArgMinMaxCommon(PyArrayObject *op,
         int axis, PyArrayObject *out, int keepdims,
@@ -677,6 +807,14 @@ PyArray_Round(PyArrayObject *a, int decimals, PyArrayObject *out)
         }
         else {
             decimals = -decimals;
+        }
+        if (PyArray_ISINTEGER(a) && (out == NULL || PyArray_ISINTEGER(out))) {
+            if (round_integer_negative_decimals(a, decimals, out, &ret) < 0) {
+                return NULL;
+            }
+            if (ret != NULL) {
+                return ret;
+            }
         }
     }
     if (!out) {
