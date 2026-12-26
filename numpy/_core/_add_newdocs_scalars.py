@@ -290,7 +290,9 @@ np.datetime64('1980')
 >>> np.datetime64(10, 'D')
 np.datetime64('1970-01-11')
 
-See :ref:`arrays.datetime` for more information.
+The Python type returned by ``item()`` depends on the datetime unit.
+See :ref:`arrays.datetime.conversion` for the conversion rules and
+:ref:`arrays.datetime` for more information.
 """)
 
 add_newdoc_for_scalar_type('timedelta64', '(value=0, /, *args)', """
