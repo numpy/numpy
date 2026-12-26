@@ -43,3 +43,22 @@ subroutine foo_array_delims(x)
 
   return
 end subroutine
+
+subroutine foo_array_brackets(x, y)
+  implicit none
+  integer, parameter :: dp = selected_real_kind(15)
+  integer, parameter :: shp(2) = [3, 2]
+  integer, parameter :: coef(3) = [2, 10, 20]
+  real(dp), intent(inout) :: x(shp(1))
+  real(dp), intent(out) :: y(shp(2))
+
+  x = x*coef(3)
+  y = coef(1)
+
+  return
+end subroutine
+
+module array_brackets
+  implicit none
+  integer, parameter :: bracketarray(3) = [7, 8, 9]
+end module array_brackets
