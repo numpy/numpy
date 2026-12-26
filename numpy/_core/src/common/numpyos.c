@@ -8,6 +8,7 @@
 #include "numpy/npy_math.h"
 
 #include "npy_config.h"
+#include "numpyos.h"
 
 
 
@@ -449,29 +450,6 @@ NumPyOS_ascii_strncasecmp(const char* s1, const char* s2, size_t len)
         return *s1 - *s2;
     }
     return 0;
-}
-
-/*
- * NumPyOS_ascii_strtod_plain:
- *
- * PyOS_ascii_strtod work-alike, with no enhanced features,
- * for forward compatibility with Python >= 2.7
- */
-static double
-NumPyOS_ascii_strtod_plain(const char *s, char** endptr)
-{
-    double result;
-    NPY_ALLOW_C_API_DEF;
-    NPY_ALLOW_C_API;
-    result = PyOS_string_to_double(s, endptr, NULL);
-    if (PyErr_Occurred()) {
-        if (endptr) {
-            *endptr = (char*)s;
-        }
-        PyErr_Clear();
-    }
-    NPY_DISABLE_C_API;
-    return result;
 }
 
 /*

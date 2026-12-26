@@ -148,6 +148,11 @@ if use_intel_sort and use_openmp
   omp_dep = declare_dependency(dependencies: omp, compile_args: ['-DXSS_USE_OPENMP'])
 endif
 
+if not fs.exists('src/common/fast_float/include/fast_float/fast_float.h')
+  error('Missing the `fast_float` git submodule! ' +
+        'Run `git submodule update --init` to fix this.')
+endif
+
 if not fs.exists('src/common/pythoncapi-compat')
   error('Missing the `pythoncapi-compat` git submodule! ' +
         'Run `git submodule update --init` to fix this.')
@@ -1241,6 +1246,7 @@ src_multiarray_umath_common = [
   'src/common/npy_longdouble.c',
   'src/common/ufunc_override.c',
   'src/common/numpyos.c',
+  'src/common/npy_from_chars.cpp',
   'src/common/npy_cpu_features.c',
   'src/common/npy_cpu_dispatch.c',
   'src/common/npy_sort.c',
