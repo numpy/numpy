@@ -1,0 +1,6 @@
+Ordering comparisons between sized and unsized flexible dtypes are consistent
+-----------------------------------------------------------------------------
+An unsized flexible dtype such as ``np.dtype("S")`` now always compares as
+larger than a sized one such as ``np.dtype("S1")``. Previously both
+``np.dtype("c") < np.dtype("S")`` and ``np.dtype("c") > np.dtype("S")``
+returned ``True``.
