@@ -1970,6 +1970,15 @@ M   33  21.99
         ctrl = np.array([[1, 2, -1, 4], [5, -1, 7, 8]])
         assert_equal(test, ctrl)
 
+    @pytest.mark.parametrize("filling_values", [None, 2])
+    def test_valid_integer_equal_to_fill_value(self, filling_values):
+        # gh-10626
+        data = TextIO("-1 a\n2 b\n? c\n3 ?")
+        result = np.genfromtxt(data, dtype=None, missing_values="?",
+                               filling_values=filling_values, usemask=True)
+        assert_equal(result["f0"].mask, [False, False, True, False])
+        assert_equal(result["f1"].mask, [False, False, False, True])
+
     def test_withmissing_float(self):
         data = TextIO('A,B\n0,1.5\n2,-999.00')
         test = np.genfromtxt(data, dtype=None, delimiter=',',
