@@ -22,6 +22,7 @@
 #include "array_coercion.h"
 #include "item_selection.h"
 #include "lowlevel_strided_loops.h"
+#include "mem_overlap.h"
 #include "array_assign.h"
 #include "npy_pycompat.h"
 
@@ -103,6 +104,18 @@ array_iter_base_dealloc(PyArrayIterObject *it)
     Py_XDECREF(it->ao);
 }
 
+static int
+check_iter_ndim(PyArrayObject *ao)
+{
+    if (PyArray_NDIM(ao) > NPY_MAXDIMS_LEGACY_ITERS) {
+        PyErr_Format(PyExc_RuntimeError,
+                "this function only supports up to 32 dimensions but "
+                "the array has %d.", PyArray_NDIM(ao));
+        return -1;
+    }
+    return 0;
+}
+
 /*NUMPY_API
  * Get Iterator.
  */
@@ -121,10 +134,7 @@ PyArray_IterNew(PyObject *obj)
         return NULL;
     }
     ao = (PyArrayObject *)obj;
-    if (PyArray_NDIM(ao) > NPY_MAXDIMS_LEGACY_ITERS) {
-        PyErr_Format(PyExc_RuntimeError,
-                "this function only supports up to 32 dimensions but "
-                "the array has %d.", PyArray_NDIM(ao));
+    if (check_iter_ndim(ao) < 0) {
         return NULL;
     }
 
@@ -787,7 +797,7 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     int index_type;
     int index_num = -1;
     int ndim, fancy_ndim;
-    npy_intp start, stop, step, n_steps;
+    npy_intp start, stop, step, n_steps = -1;
     npy_index_info indices[NPY_MAXDIMS * 2 + 1];
 
     PyArray_Descr *dtype = PyArray_DESCR(self->ao);
@@ -861,15 +871,41 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     Py_INCREF(dtype);
     arrval = (PyArrayObject *)PyArray_FromAny(val, dtype, 0, 0,
                                               NPY_ARRAY_FORCECAST, NULL);
-    if (arrval == NULL) {
+    if (arrval == NULL || check_iter_ndim(arrval) < 0) {
         goto finish;
+    }
+    if (PyArray_SIZE(arrval) == 0) {
+        ret = 0;
+        goto finish;
+    }
+
+    if (index_type == HAS_SLICE) {
+        if (PySlice_GetIndicesEx(indices[0].object, self->size,
+                                 &start, &stop, &step, &n_steps) < 0) {
+            goto finish;
+        }
+    }
+    else if (index_type == HAS_BOOL || index_type == HAS_FANCY) {
+        PyArrayObject *index = (PyArrayObject *)indices[0].object;
+        if (check_iter_ndim(index) < 0) {
+            goto finish;
+        }
+        n_steps = PyArray_SIZE(index);
+    }
+    if (n_steps == 0) {
+        ret = 0;
+        goto finish;
+    }
+
+    if (n_steps > 0 && solve_may_share_memory(self->ao, arrval, 1) != 0) {
+        Py_SETREF(arrval, (PyArrayObject *)PyArray_NewCopy(arrval,
+                NPY_ANYORDER));
+        if (arrval == NULL) {
+            goto finish;
+        }
     }
     val_it = (PyArrayIterObject *)PyArray_IterNew((PyObject *)arrval);
     if (val_it == NULL) {
-        goto finish;
-    }
-    if (val_it->size == 0) {
-        ret = 0;
         goto finish;
     }
 
@@ -885,12 +921,6 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
     }
 
     if (index_type == HAS_SLICE) {
-        if (PySlice_GetIndicesEx(indices[0].object,
-                                 self->size,
-                                 &start, &stop, &step, &n_steps) < 0) {
-            goto finish;
-        }
-
         PyArray_ITER_GOTO1D(self, start);
         npy_intp transfer_strides[2] = {dtype_size, dtype_size};
         while (n_steps--) {
