@@ -315,6 +315,7 @@ The rest of the story
 
    ai_policy
    development_environment
+   codebase_navigation
    spin
    howto_build_docs
    development_workflow
