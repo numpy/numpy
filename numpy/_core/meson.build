@@ -1145,7 +1145,7 @@ foreach gen_mtargets : [
   ],
   [
     'loops_unary.dispatch.h',
-    src_file.process('src/umath/loops_unary.dispatch.c.src'),
+    'src/umath/loops_unary.dispatch.cpp',
     [
       ASIMD, NEON,
       X86_V4, X86_V3, X86_V2,
@@ -1156,7 +1156,7 @@ foreach gen_mtargets : [
   ],
   [
     'loops_unary_fp.dispatch.h',
-    src_file.process('src/umath/loops_unary_fp.dispatch.c.src'),
+    'src/umath/loops_unary_fp.dispatch.cpp',
     [
       X86_V2,
       VSX2,
@@ -1167,7 +1167,7 @@ foreach gen_mtargets : [
   ],
   [
     'loops_unary_fp_le.dispatch.h',
-    src_file.process('src/umath/loops_unary_fp_le.dispatch.c.src'),
+    'src/umath/loops_unary_fp_le.dispatch.cpp',
     [
       X86_V2,
       VSX2,
@@ -1177,7 +1177,7 @@ foreach gen_mtargets : [
   ],
   [
     'loops_unary_complex.dispatch.h',
-    src_file.process('src/umath/loops_unary_complex.dispatch.c.src'),
+    'src/umath/loops_unary_complex.dispatch.cpp',
     [
       X86_V4, X86_V3, X86_V2,
       ASIMD, NEON,

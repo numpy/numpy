@@ -7,13 +7,10 @@
 #include "loops_utils.h"
 #include "lowlevel_strided_loops.h"
 
-#include "simd/simd.h"
 #include "simd/simd.hpp"
-#include <hwy/highway.h>
+#include "simd/intdiv.hpp"
 
 #include <cstdlib>  // llabs
-
-namespace hn = hwy::HWY_NAMESPACE;
 
 /*
  * Timedelta (int64) division by an invariant scalar divisor via the
@@ -26,7 +23,9 @@ namespace hn = hwy::HWY_NAMESPACE;
     #define SIMD_DISABLE_DIV64_OPT
 #endif
 
-#if NPY_SIMD && !defined(SIMD_DISABLE_DIV64_OPT)
+#if NPY_HWY && !defined(SIMD_DISABLE_DIV64_OPT)
+
+namespace hn = hwy::HWY_NAMESPACE;
 
 // Highway needs the fixed-width lane type; npy_int64 is layout-compatible.
 using DTag = hn::ScalableTag<int64_t>;
@@ -50,9 +49,9 @@ compute_s64_div_params(int64_t d)
         p.sh = 62;
     }
     else if (d1 > 1) {
-        int sh = (int)npyv__bitscan_revnz_u64((uint64_t)(d1 - 1));
+        int sh = (int)np::intdiv::BitScanReverseNonzero64((uint64_t)(d1 - 1));
         p.sh = sh;
-        p.m  = (int64_t)(npyv__divh128_u64(1ULL << sh, (uint64_t)d1) + 1);
+        p.m  = (int64_t)(np::intdiv::DivHigh128(1ULL << sh, (uint64_t)d1) + 1);
     }
     else { // d1 == 1
         p.sh = 0;
@@ -156,7 +155,7 @@ simd_floor_divide_by_scalar_contig_timedelta(char **args, npy_intp len)
     }
 }
 
-#endif // NPY_SIMD && !SIMD_DISABLE_DIV64_OPT
+#endif // NPY_HWY && !SIMD_DISABLE_DIV64_OPT
 
 /********************************************************************************
  ** Dispatched loops
@@ -184,9 +183,9 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(TIMEDELTA_mq_m_divide)
             }
         }
         else {
-#if NPY_SIMD && !defined(SIMD_DISABLE_DIV64_OPT)
+#if NPY_HWY && !defined(SIMD_DISABLE_DIV64_OPT)
             /* contiguous block of memory with a non-zero scalar divisor */
-            if (IS_BLOCKABLE_BINARY_SCALAR2(sizeof(npy_timedelta), NPY_SIMD_WIDTH)) {
+            if (IS_BLOCKABLE_BINARY_SCALAR2(sizeof(npy_timedelta), (npy_intp)np::simd::kMaxLanes<uint8_t>)) {
                 simd_divide_by_scalar_contig_timedelta(args, n);
                 return;
             }
@@ -244,9 +243,9 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(TIMEDELTA_mm_q_floor_divide)
             }
         }
         else {
-#if NPY_SIMD && !defined(SIMD_DISABLE_DIV64_OPT)
+#if NPY_HWY && !defined(SIMD_DISABLE_DIV64_OPT)
             /* contiguous block of memory with a non-zero, non-NAT scalar divisor */
-            if (IS_BLOCKABLE_BINARY_SCALAR2(sizeof(npy_timedelta), NPY_SIMD_WIDTH)) {
+            if (IS_BLOCKABLE_BINARY_SCALAR2(sizeof(npy_timedelta), (npy_intp)np::simd::kMaxLanes<uint8_t>)) {
                 simd_floor_divide_by_scalar_contig_timedelta(args, n);
                 return;
             }
