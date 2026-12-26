@@ -1806,10 +1806,10 @@ static void
  *           "ld", "lu", NPY_LONGLONG_FMT, NPY_ULONGLONG_FMT#
  */
 static int
-@fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
+@fname@_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignored))
 {
-    return fscanf(fp, "%"@format@, ip);
+    return fscanf(fp, "%"@format@, (@type@ *)ip);
 }
 /**end repeat**/
 
@@ -1818,39 +1818,39 @@ static int
  * #type = npy_float, npy_double#
  */
 static int
-@fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
+@fname@_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignored))
 {
     double result;
     int ret;
 
     ret = NumPyOS_ascii_ftolf(fp, &result);
-    *ip = (@type@) result;
+    *(@type@ *)ip = (@type@) result;
     return ret;
 }
 /**end repeat**/
 
 static int
-LONGDOUBLE_scan(FILE *fp, npy_longdouble *ip, void *NPY_UNUSED(ignore),
+LONGDOUBLE_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignored))
 {
     long double result;
     int ret;
 
     ret = NumPyOS_ascii_ftoLf(fp, &result);
-    *ip = (npy_longdouble) result;
+    *(npy_longdouble *)ip = (npy_longdouble) result;
     return ret;
 }
 
 static int
-HALF_scan(FILE *fp, npy_half *ip, void *NPY_UNUSED(ignore),
+HALF_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignored))
 {
     double result;
     int ret;
 
     ret = NumPyOS_ascii_ftolf(fp, &result);
-    *ip = npy_double_to_half(result);
+    *(npy_half *)ip = npy_double_to_half(result);
     return ret;
 }
 
@@ -1861,27 +1861,27 @@ HALF_scan(FILE *fp, npy_half *ip, void *NPY_UNUSED(ignore),
  * #format = "d", "u"#
  */
 static int
-@fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
+@fname@_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignore2))
 {
     @btype@ temp;
     int num;
 
     num = fscanf(fp, "%"@format@, &temp);
-    *ip = (@type@) temp;
+    *(@type@ *)ip = (@type@) temp;
     return num;
 }
 /**end repeat**/
 
 static int
-BOOL_scan(FILE *fp, npy_bool *ip, void *NPY_UNUSED(ignore),
+BOOL_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignore2))
 {
     double result;
     int ret;
 
     ret = NumPyOS_ascii_ftolf(fp, &result);
-    *ip = (npy_bool) (result != 0.0);
+    *(npy_bool *)ip = (npy_bool) (result != 0.0);
     return ret;
 }
 
@@ -1891,7 +1891,7 @@ BOOL_scan(FILE *fp, npy_bool *ip, void *NPY_UNUSED(ignore),
  * #suffix = f, #
  */
 static int
-@fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
+@fname@_scan(FILE *fp, void *ip, char *NPY_UNUSED(ignore),
              PyArray_Descr *NPY_UNUSED(ignored))
 {
     double result;
@@ -2370,10 +2370,12 @@ static inline void
 /**end repeat**/
 
 static void
-OBJECT_copyswapn(PyObject **dst, npy_intp dstride, PyObject **src,
+OBJECT_copyswapn(void *dst_, npy_intp dstride, void *src_,
         npy_intp sstride, npy_intp n, int NPY_UNUSED(swap),
         void *NPY_UNUSED(arr))
 {
+    PyObject **dst = dst_;
+    PyObject **src = src_;
     npy_intp i;
     if (src != NULL) {
         if (NPY__ALIGNED(dst, sizeof(PyObject **))
@@ -2404,9 +2406,11 @@ OBJECT_copyswapn(PyObject **dst, npy_intp dstride, PyObject **src,
 }
 
 static inline void
-OBJECT_copyswap(PyObject **dst, PyObject **src, int NPY_UNUSED(swap),
+OBJECT_copyswap(void *dst_, void *src_, int NPY_UNUSED(swap),
         void *NPY_UNUSED(arr))
 {
+    PyObject **dst = dst_;
+    PyObject **src = src_;
 
     if (src != NULL) {
         if (NPY__ALIGNED(dst,sizeof(PyObject **)) &&
@@ -2421,9 +2425,10 @@ OBJECT_copyswap(PyObject **dst, PyObject **src, int NPY_UNUSED(swap),
 
 /* ignore swap */
 static void
-STRING_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
-                  npy_intp n, int NPY_UNUSED(swap), PyArrayObject *arr)
+STRING_copyswapn(void *dst, npy_intp dstride, void *src, npy_intp sstride,
+                 npy_intp n, int NPY_UNUSED(swap), void *arr_)
 {
+    PyArrayObject *arr = arr_;
     assert(arr != NULL);
     if (arr == NULL) {
         return;
@@ -2489,9 +2494,12 @@ copyswap_or_fallback(PyArray_Descr *dtype,
 
 /* */
 static void
-VOID_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
-                npy_intp n, int swap, PyArrayObject *arr)
+VOID_copyswapn(void *dst_, npy_intp dstride, void *src_, npy_intp sstride,
+               npy_intp n, int swap, void *arr_)
 {
+    char *dst = dst_;
+    char *src = src_;
+    PyArrayObject *arr = arr_;
     assert(arr != NULL);
     if (arr == NULL) {
         return;
@@ -2588,8 +2596,11 @@ VOID_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
 }
 
 static void
-VOID_copyswap (char *dst, char *src, int swap, PyArrayObject *arr)
+VOID_copyswap(void *dst_, void *src_, int swap, void *arr_)
 {
+    char *dst = dst_;
+    char *src = src_;
+    PyArrayObject *arr = arr_;
     assert(arr != NULL);
     if (arr == NULL) {
         return;
@@ -2677,9 +2688,11 @@ VOID_copyswap (char *dst, char *src, int swap, PyArrayObject *arr)
 
 
 static void
-UNICODE_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
-                   npy_intp n, int swap, PyArrayObject *arr)
+UNICODE_copyswapn(void *dst_, npy_intp dstride, void *src, npy_intp sstride,
+                  npy_intp n, int swap, void *arr_)
 {
+    char *dst = dst_;
+    PyArrayObject *arr = arr_;
     int itemsize;
 
     assert(arr != NULL);
@@ -2708,8 +2721,9 @@ UNICODE_copyswapn (char *dst, npy_intp dstride, char *src, npy_intp sstride,
 
 
 static inline void
-STRING_copyswap(char *dst, char *src, int NPY_UNUSED(swap), PyArrayObject *arr)
+STRING_copyswap(void *dst, void *src, int NPY_UNUSED(swap), void *arr_)
 {
+    PyArrayObject *arr = arr_;
     assert(arr != NULL);
     if (arr == NULL) {
         return;
@@ -2719,8 +2733,9 @@ STRING_copyswap(char *dst, char *src, int NPY_UNUSED(swap), PyArrayObject *arr)
 }
 
 static inline void
-UNICODE_copyswap (char *dst, char *src, int swap, PyArrayObject *arr)
+UNICODE_copyswap(void *dst, void *src, int swap, void *arr_)
 {
+    PyArrayObject *arr = arr_;
     int itemsize;
 
     assert(arr != NULL);
@@ -2768,8 +2783,9 @@ UNICODE_copyswap (char *dst, char *src, int swap, PyArrayObject *arr)
  * #nonzero = _NONZERO*11, !npy_half_iszero, _NONZERO*5#
  */
 static npy_bool
-@fname@_nonzero (char *ip, PyArrayObject *ap)
+@fname@_nonzero(void *ip, void *ap_)
 {
+    PyArrayObject *ap = ap_;
     if (ap == NULL || PyArray_ISBEHAVED_RO(ap)) {
         @type@ *ptmp = (@type@ *)ip;
         return (npy_bool) @nonzero@(*ptmp);
@@ -2835,8 +2851,9 @@ count_nonzero_trivial_dispatcher(npy_intp count, const char* data, npy_intp stri
  * #suffix = f, , l#
  */
 static npy_bool
-@fname@_nonzero (char *ip, PyArrayObject *ap)
+@fname@_nonzero(void *ip, void *ap_)
 {
+    PyArrayObject *ap = ap_;
     if (ap == NULL || PyArray_ISBEHAVED_RO(ap)) {
         @type@ *ptmp = (@type@ *)ip;
         return (npy_bool) ((npy_creal@suffix@(*ptmp) != 0) || (npy_cimag@suffix@(*ptmp) != 0));
@@ -2853,8 +2870,10 @@ static npy_bool
 
 
 static npy_bool
-STRING_nonzero (char *ip, PyArrayObject *ap)
+STRING_nonzero(void *ip_, void *ap_)
 {
+    char *ip = ip_;
+    PyArrayObject *ap = ap_;
     int len = PyArray_ITEMSIZE(ap);
 
     for (int i = 0; i < len; i++) {
@@ -2867,8 +2886,10 @@ STRING_nonzero (char *ip, PyArrayObject *ap)
 }
 
 static npy_bool
-UNICODE_nonzero (char *ip, PyArrayObject *ap)
+UNICODE_nonzero(void *ip_, void *ap_)
 {
+    char *ip = ip_;
+    PyArrayObject *ap = ap_;
     if (PyArray_ISALIGNED(ap)) {
         /* go character by character */
         Py_UCS4 *chars = (Py_UCS4 *)ip;
@@ -2893,8 +2914,10 @@ UNICODE_nonzero (char *ip, PyArrayObject *ap)
 }
 
 static npy_bool
-OBJECT_nonzero (PyObject **ip, PyArrayObject *ap)
+OBJECT_nonzero(void *ip_, void *ap_)
 {
+    PyObject **ip = ip_;
+    PyArrayObject *ap = ap_;
 
     if (PyArray_ISALIGNED(ap)) {
         if (*ip == NULL) {
@@ -2924,8 +2947,10 @@ OBJECT_nonzero (PyObject **ip, PyArrayObject *ap)
  * if we have fields, then nonzero only if all sub-fields are nonzero.
  */
 static npy_bool
-VOID_nonzero (char *ip, PyArrayObject *ap)
+VOID_nonzero(void *ip_, void *ap_)
 {
+    char *ip = ip_;
+    PyArrayObject *ap = ap_;
     npy_intp i;
     npy_intp len;
     npy_bool nonz = NPY_FALSE;
@@ -2987,8 +3012,10 @@ VOID_nonzero (char *ip, PyArrayObject *ap)
 /* boolean type */
 
 static int
-BOOL_compare(npy_bool *ip1, npy_bool *ip2, PyArrayObject *NPY_UNUSED(ap))
+BOOL_compare(const void *ip1_, const void *ip2_, void *NPY_UNUSED(ap))
 {
+    const npy_bool *ip1 = ip1_;
+    const npy_bool *ip2 = ip2_;
     return (*ip1 ? (*ip2 ? 0 : 1) : (*ip2 ? -1 : 0));
 }
 
@@ -3003,10 +3030,10 @@ BOOL_compare(npy_bool *ip1, npy_bool *ip2, PyArrayObject *NPY_UNUSED(ap))
  */
 
 static int
-@TYPE@_compare (@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+@TYPE@_compare(const void *pa_, const void *pb_, void *NPY_UNUSED(ap))
 {
-    const @type@ a = *pa;
-    const @type@ b = *pb;
+    const @type@ a = *(const @type@ *)pa_;
+    const @type@ b = *(const @type@ *)pb_;
 
     return a < b ? -1 : a == b ? 0 : 1;
 }
@@ -3041,10 +3068,10 @@ static int
 #define LT(a,b) ((a) < (b) || ((b) != (b) && (a) ==(a)))
 
 static int
-@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+@TYPE@_compare(const void *pa_, const void *pb_, void *NPY_UNUSED(ap))
 {
-    const @type@ a = *pa;
-    const @type@ b = *pb;
+    const @type@ a = *(const @type@ *)pa_;
+    const @type@ b = *(const @type@ *)pb_;
     int ret;
 
     if (LT(a,b)) {
@@ -3061,8 +3088,10 @@ static int
 
 
 static int
-C@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+C@TYPE@_compare(const void *pa_, const void *pb_, void *NPY_UNUSED(ap))
 {
+    const @type@ *pa = pa_;
+    const @type@ *pb = pb_;
     const @type@ ar = pa[0];
     const @type@ ai = pa[1];
     const @type@ br = pb[0];
@@ -3116,10 +3145,10 @@ C@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
  */
 
 static int
-@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+@TYPE@_compare(const void *pa_, const void *pb_, void *NPY_UNUSED(ap))
 {
-    const @type@ a = *pa;
-    const @type@ b = *pb;
+    const @type@ a = *(const @type@ *)pa_;
+    const @type@ b = *(const @type@ *)pb_;
     int ret;
 
     if (a == NPY_DATETIME_NAT) {
@@ -3142,9 +3171,9 @@ static int
 /**end repeat**/
 
 static int
-HALF_compare (npy_half *pa, npy_half *pb, PyArrayObject *NPY_UNUSED(ap))
+HALF_compare(const void *pa_, const void *pb_, void *NPY_UNUSED(ap))
 {
-    npy_half a = *pa, b = *pb;
+    npy_half a = *(const npy_half *)pa_, b = *(const npy_half *)pb_;
     npy_bool a_isnan, b_isnan;
     int ret;
 
@@ -3174,8 +3203,10 @@ HALF_compare (npy_half *pa, npy_half *pb, PyArrayObject *NPY_UNUSED(ap))
 /* object type */
 
 static int
-OBJECT_compare(PyObject **ip1, PyObject **ip2, PyArrayObject *NPY_UNUSED(ap))
+OBJECT_compare(const void *ip1_, const void *ip2_, void *NPY_UNUSED(ap))
 {
+    PyObject *const *ip1 = ip1_;
+    PyObject *const *ip2 = ip2_;
     /*
      * ALIGNMENT NOTE: It seems that PyArray_Sort is already handling
      * the alignment of pointers, so it doesn't need to be handled
@@ -3220,11 +3251,11 @@ OBJECT_compare(PyObject **ip1, PyObject **ip2, PyArrayObject *NPY_UNUSED(ap))
 /* string type */
 
 static int
-STRING_compare(char *ip1, char *ip2, PyArrayObject *ap)
+STRING_compare(const void *ip1, const void *ip2, void *ap_)
 {
-    const unsigned char *c1 = (unsigned char *)ip1;
-    const unsigned char *c2 = (unsigned char *)ip2;
-    const size_t len = PyArray_ITEMSIZE(ap);
+    const unsigned char *c1 = ip1;
+    const unsigned char *c2 = ip2;
+    const size_t len = PyArray_ITEMSIZE((PyArrayObject *)ap_);
     int i;
 
     i = memcmp(c1, c2, len);
@@ -3241,10 +3272,11 @@ STRING_compare(char *ip1, char *ip2, PyArrayObject *ap)
 /* unicode type */
 
 static int
-UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
-                PyArrayObject *ap)
+UNICODE_compare(const void *ip1_, const void *ip2_, void *ap_)
 {
-    int itemsize = PyArray_ITEMSIZE(ap);
+    const npy_ucs4 *ip1 = ip1_;
+    const npy_ucs4 *ip2 = ip2_;
+    int itemsize = PyArray_ITEMSIZE((PyArrayObject *)ap_);
 
     if (itemsize < 0) {
         return 0;
@@ -3272,13 +3304,16 @@ UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
  * Also must swap data based on to sub-comparisons.
  */
 static int
-VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
+VOID_compare(const void *ip1_, const void *ip2_, void *ap_)
 {
+    const char *ip1 = ip1_;
+    const char *ip2 = ip2_;
+    PyArrayObject *ap = ap_;
     _PyArray_LegacyDescr *descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
     PyArray_Descr *sub_base = NULL;
     PyArrayObject_fields dummy_struct;
     PyArrayObject *dummy = (PyArrayObject *)&dummy_struct;
-    char *nip1, *nip2;
+    const char *nip1, *nip2;
     npy_intp i, nfields;
     int res = 0, swap = 0;
 
@@ -3341,54 +3376,55 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
         swap = PyArray_ISBYTESWAPPED(dummy);
         nip1 = ip1 + offset;
         nip2 = ip2 + offset;
+        char *buf1 = NULL, *buf2 = NULL;
         if (swap || new->alignment > 1) {
             if (swap || !npy_is_aligned(nip1, new->alignment)) {
                 /*
                  * create temporary buffer and copy,
                  * always use the current handler for internal allocations
                  */
-                nip1 = PyDataMem_UserNEW(new->elsize, mem_handler);
-                if (nip1 == NULL) {
+                buf1 = PyDataMem_UserNEW(new->elsize, mem_handler);
+                if (buf1 == NULL) {
                     npy_gil_error(PyExc_MemoryError,
                             "failed to allocate a temporary buffer for "
                             "structured dtype comparison");
                     goto finish;
                 }
-                memcpy(nip1, ip1 + offset, new->elsize);
+                memcpy(buf1, ip1 + offset, new->elsize);
                 if (swap)
-                    PyDataType_GetArrFuncs(new)->copyswap(nip1, NULL, swap, dummy);
+                    PyDataType_GetArrFuncs(new)->copyswap(buf1, NULL, swap, dummy);
+                nip1 = buf1;
             }
             if (swap || !npy_is_aligned(nip2, new->alignment)) {
                 /*
                  * create temporary buffer and copy,
                  * always use the current handler for internal allocations
                  */
-                nip2 = PyDataMem_UserNEW(new->elsize, mem_handler);
-                if (nip2 == NULL) {
-                    if (nip1 != ip1 + offset) {
+                buf2 = PyDataMem_UserNEW(new->elsize, mem_handler);
+                if (buf2 == NULL) {
+                    if (buf1 != NULL) {
                         /* destroy temporary buffer */
-                        PyDataMem_UserFREE(nip1, new->elsize, mem_handler);
+                        PyDataMem_UserFREE(buf1, new->elsize, mem_handler);
                     }
                     npy_gil_error(PyExc_MemoryError,
                             "failed to allocate a temporary buffer for "
                             "structured dtype comparison");
                     goto finish;
                 }
-                memcpy(nip2, ip2 + offset, new->elsize);
+                memcpy(buf2, ip2 + offset, new->elsize);
                 if (swap)
-                    PyDataType_GetArrFuncs(new)->copyswap(nip2, NULL, swap, dummy);
+                    PyDataType_GetArrFuncs(new)->copyswap(buf2, NULL, swap, dummy);
+                nip2 = buf2;
             }
         }
         res = PyDataType_GetArrFuncs(new)->compare(nip1, nip2, dummy);
-        if (swap || new->alignment > 1) {
-            if (nip1 != ip1 + offset) {
-                /* destroy temporary buffer */
-                PyDataMem_UserFREE(nip1, new->elsize, mem_handler);
-            }
-            if (nip2 != ip2 + offset) {
-                /* destroy temporary buffer */
-                PyDataMem_UserFREE(nip2, new->elsize, mem_handler);
-            }
+        if (buf1 != NULL) {
+            /* destroy temporary buffer */
+            PyDataMem_UserFREE(buf1, new->elsize, mem_handler);
+        }
+        if (buf2 != NULL) {
+            /* destroy temporary buffer */
+            PyDataMem_UserFREE(buf2, new->elsize, mem_handler);
         }
         if (res != 0) {
             break;
@@ -3423,9 +3459,10 @@ finish:
  * #isdatetime = 0*4, 1*2#
  */
 static int
-@fname@_argmax(@type@ *ip, npy_intp n, npy_intp *max_ind,
-        PyArrayObject *NPY_UNUSED(aip))
+@fname@_argmax(void *ip_, npy_intp n, npy_intp *max_ind,
+        void *NPY_UNUSED(aip))
 {
+    @type@ *ip = ip_;
     npy_intp i;
     @type@ mp = *ip;
 #if @iscomplex@
@@ -3496,10 +3533,11 @@ static int
 /**end repeat**/
 
 static int
-BOOL_argmin(npy_bool *ip, npy_intp n, npy_intp *min_ind,
-            PyArrayObject *NPY_UNUSED(aip))
+BOOL_argmin(void *ip_, npy_intp n, npy_intp *min_ind,
+            void *NPY_UNUSED(aip))
 
 {
+    npy_bool *ip = ip_;
     npy_bool * p = memchr(ip, 0, n * sizeof(*ip));
     if (p == NULL) {
         *min_ind = 0;
@@ -3523,9 +3561,10 @@ BOOL_argmin(npy_bool *ip, npy_intp n, npy_intp *min_ind,
  * #isdatetime = 0*4, 1*2#
  */
 static int
-@fname@_argmin(@type@ *ip, npy_intp n, npy_intp *min_ind,
-        PyArrayObject *NPY_UNUSED(aip))
+@fname@_argmin(void *ip_, npy_intp n, npy_intp *min_ind,
+        void *NPY_UNUSED(aip))
 {
+    @type@ *ip = ip_;
     npy_intp i;
     @type@ mp = *ip;
 #if @iscomplex@
@@ -3598,9 +3637,10 @@ static int
 #undef _LESS_THAN_OR_EQUAL
 
 static int
-OBJECT_argmax(PyObject **ip, npy_intp n, npy_intp *max_ind,
-              PyArrayObject *NPY_UNUSED(aip))
+OBJECT_argmax(void *ip_, npy_intp n, npy_intp *max_ind,
+              void *NPY_UNUSED(aip))
 {
+    PyObject **ip = ip_;
     npy_intp i;
 
     *max_ind = 0;
@@ -3635,8 +3675,10 @@ OBJECT_argmax(PyObject **ip, npy_intp n, npy_intp *max_ind,
  * #type = npy_char, npy_ucs4#
  */
 static int
-@fname@_argmax(@type@ *ip, npy_intp n, npy_intp *max_ind, PyArrayObject *aip)
+@fname@_argmax(void *ip_, npy_intp n, npy_intp *max_ind, void *aip_)
 {
+    @type@ *ip = ip_;
+    PyArrayObject *aip = aip_;
     npy_intp i;
     int elsize = PyArray_ITEMSIZE(aip);
     @type@ *mp = (@type@ *)PyMem_RawMalloc(elsize);
@@ -3662,9 +3704,10 @@ static int
 #define VOID_argmax NULL
 
 static int
-OBJECT_argmin(PyObject **ip, npy_intp n, npy_intp *min_ind,
-              PyArrayObject *NPY_UNUSED(aip))
+OBJECT_argmin(void *ip_, npy_intp n, npy_intp *min_ind,
+              void *NPY_UNUSED(aip))
 {
+    PyObject **ip = ip_;
     npy_intp i;
 
     *min_ind = 0;
@@ -3699,8 +3742,10 @@ OBJECT_argmin(PyObject **ip, npy_intp n, npy_intp *min_ind,
  * #type = npy_char, npy_ucs4#
  */
 static int
-@fname@_argmin(@type@ *ip, npy_intp n, npy_intp *min_ind, PyArrayObject *aip)
+@fname@_argmin(void *ip_, npy_intp n, npy_intp *min_ind, void *aip_)
 {
+    @type@ *ip = ip_;
+    PyArrayObject *aip = aip_;
     npy_intp i;
     int elsize = PyArray_ITEMSIZE(aip);
     @type@ *mp = (@type@ *)PyMem_RawMalloc(elsize);
@@ -3745,9 +3790,11 @@ static int
  * #prefix = s, d#
  */
 NPY_NO_EXPORT void
-@name@_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op,
+@name@_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2, void *op,
            npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
 #if defined(HAVE_CBLAS)
     CBLAS_INT is1b = blas_stride(is1, sizeof(@type@));
     CBLAS_INT is2b = blas_stride(is2, sizeof(@type@));
@@ -3794,9 +3841,11 @@ NPY_NO_EXPORT void
  * #prefix = c, z#
  */
 NPY_NO_EXPORT void
-@name@_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
-           char *op, npy_intp n, void *NPY_UNUSED(ignore))
+@name@_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2,
+           void *op, npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
 #if defined(HAVE_CBLAS)
     CBLAS_INT is1b = blas_stride(is1, sizeof(@ctype@));
     CBLAS_INT is2b = blas_stride(is2, sizeof(@ctype@));
@@ -3846,9 +3895,11 @@ NPY_NO_EXPORT void
 /**************************** NO CBLAS VERSIONS *****************************/
 
 NPY_NO_EXPORT void
-BOOL_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp n,
+BOOL_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2, void *op, npy_intp n,
          void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     npy_bool tmp = NPY_FALSE;
     npy_intp i;
 
@@ -3880,9 +3931,11 @@ BOOL_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp n,
  *        npy_longdouble, npy_timedelta#
  */
 NPY_NO_EXPORT void
-@name@_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp n,
+@name@_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2, void *op, npy_intp n,
            void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     @out@ tmp = (@out@)0;
     npy_intp i;
 
@@ -3895,9 +3948,11 @@ NPY_NO_EXPORT void
 /**end repeat**/
 
 NPY_NO_EXPORT void
-HALF_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op,
+HALF_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2, void *op,
          npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     float tmp = 0.0f;
     npy_intp i;
 
@@ -3909,9 +3964,11 @@ HALF_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op,
 }
 
 NPY_NO_EXPORT void
-CLONGDOUBLE_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
-                            char *op, npy_intp n, void *NPY_UNUSED(ignore))
+CLONGDOUBLE_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2,
+                            void *op, npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     npy_longdouble tmpr = 0.0L;
     npy_longdouble tmpi = 0.0L;
     npy_intp i;
@@ -3930,9 +3987,11 @@ CLONGDOUBLE_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
 }
 
 NPY_NO_EXPORT void
-OBJECT_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp n,
+OBJECT_dot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2, void *op, npy_intp n,
            void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     /*
      * ALIGNMENT NOTE: np.dot, np.inner etc. enforce that the array is
      * BEHAVED before getting to this point, so unaligned pointers aren't
@@ -3998,7 +4057,8 @@ OBJECT_dot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp 
 
 /* Boolean fill never works, but define it so that it works up to length 2 */
 static int
-BOOL_fill(PyObject **buffer, npy_intp length, void *NPY_UNUSED(ignored))
+BOOL_fill(void *NPY_UNUSED(buffer), npy_intp NPY_UNUSED(length),
+          void *NPY_UNUSED(ignored))
 {
     npy_gil_error(PyExc_TypeError,
                   "arange() is only supported for booleans when the result has at "
@@ -4056,8 +4116,9 @@ finish:
  *         npy_datetime, npy_timedelta#
 */
 static int
-@NAME@_fill(@type@ *buffer, npy_intp length, void *NPY_UNUSED(ignored))
+@NAME@_fill(void *buffer_, npy_intp length, void *NPY_UNUSED(ignored))
 {
+    @type@ *buffer = buffer_;
     npy_intp i;
     @type@ start = buffer[0];
     @type@ delta = buffer[1];
@@ -4071,8 +4132,9 @@ static int
 /**end repeat**/
 
 static int
-HALF_fill(npy_half *buffer, npy_intp length, void *NPY_UNUSED(ignored))
+HALF_fill(void *buffer_, npy_intp length, void *NPY_UNUSED(ignored))
 {
+    npy_half *buffer = buffer_;
     npy_intp i;
     float start = npy_half_to_float(buffer[0]);
     float delta = npy_half_to_float(buffer[1]);
@@ -4091,8 +4153,9 @@ HALF_fill(npy_half *buffer, npy_intp length, void *NPY_UNUSED(ignored))
  * #t = f, , l#
 */
 static int
-@NAME@_fill(@type@ *buffer, npy_intp length, void *NPY_UNUSED(ignore))
+@NAME@_fill(void *buffer_, npy_intp length, void *NPY_UNUSED(ignore))
 {
+    @type@ *buffer = buffer_;
     npy_intp i;
     @type@ start;
     @type@ delta;
@@ -4131,11 +4194,12 @@ OBJECT_fillwithscalar(void *data, npy_intp length, void *value,
  * #NAME = BOOL, BYTE, UBYTE#
  * #type = npy_bool, npy_byte, npy_ubyte#
  */
-static void
-@NAME@_fillwithscalar(@type@ *buffer, npy_intp length, @type@ *value,
+static int
+@NAME@_fillwithscalar(void *buffer, npy_intp length, void *value,
         void *NPY_UNUSED(ignored))
 {
-    memset(buffer, *value, length);
+    memset(buffer, *(@type@ *)value, length);
+    return 0;
 }
 /**end repeat**/
 
@@ -4152,16 +4216,18 @@ static void
  *         npy_cfloat, npy_cdouble, npy_clongdouble,
  *         npy_datetime, npy_timedelta#
  */
-static void
-@NAME@_fillwithscalar(@type@ *buffer, npy_intp length, @type@ *value,
+static int
+@NAME@_fillwithscalar(void *buffer_, npy_intp length, void *value,
         void *NPY_UNUSED(ignored))
 {
+    @type@ *buffer = buffer_;
     npy_intp i;
-    @type@ val = *value;
+    @type@ val = *(@type@ *)value;
 
     for (i = 0; i < length; ++i) {
         buffer[i] = val;
     }
+    return 0;
 }
 /**end repeat**/
 
@@ -4271,6 +4337,12 @@ _datetime_dtype_metadata_clone(NpyAuxData *data)
     return (NpyAuxData *)newdata;
 }
 
+static void
+_datetime_dtype_metadata_free(NpyAuxData *auxdata)
+{
+    PyMem_RawFree(auxdata);
+}
+
 /*
  * Allocate and initialize a PyArray_DatetimeDTypeMetaData object
  */
@@ -4288,7 +4360,7 @@ _create_datetime_metadata(NPY_DATETIMEUNIT base, int num)
 
     /* Initialize the base aux data */
     memset(data, 0, sizeof(PyArray_DatetimeDTypeMetaData));
-    data->base.free = (NpyAuxData_FreeFunc *)PyMem_RawFree;
+    data->base.free = _datetime_dtype_metadata_free;
     data->base.clone = _datetime_dtype_metadata_clone;
 
     data->meta.base = base;
@@ -4339,14 +4411,14 @@ static PyArray_ArrFuncs _Py@NAME@_ArrFuncs = {
     },
     @from@_getitem,
     @from@_legacy_setitem,
-    (PyArray_CopySwapNFunc*)@from@_copyswapn,
-    (PyArray_CopySwapFunc*)@from@_copyswap,
-    (PyArray_CompareFunc*)@from@_compare,
-    (PyArray_ArgFunc*)@from@_argmax,
+    @from@_copyswapn,
+    @from@_copyswap,
+    @from@_compare,
+    @from@_argmax,
     (PyArray_DotFunc*)NULL,
-    (PyArray_ScanFunc*)@from@_scan,
+    @from@_scan,
     @from@_fromstr,
-    (PyArray_NonzeroFunc*)@from@_nonzero,
+    @from@_nonzero,
     (PyArray_FillFunc*)NULL,
     (PyArray_FillWithScalarFunc*)NULL,
     {
@@ -4362,7 +4434,7 @@ static PyArray_ArrFuncs _Py@NAME@_ArrFuncs = {
     NULL,
     NULL,
     NULL,
-    (PyArray_ArgFunc*)@from@_argmin
+    @from@_argmin
 };
 
 
@@ -4443,16 +4515,16 @@ static PyArray_ArrFuncs _Py@NAME@_ArrFuncs = {
     },
     @from@_getitem,
     @from@_legacy_setitem,
-    (PyArray_CopySwapNFunc*)@from@_copyswapn,
-    (PyArray_CopySwapFunc*)@from@_copyswap,
-    (PyArray_CompareFunc*)@from@_compare,
-    (PyArray_ArgFunc*)@from@_argmax,
-    (PyArray_DotFunc*)@from@_dot,
-    (PyArray_ScanFunc*)@from@_scan,
+    @from@_copyswapn,
+    @from@_copyswap,
+    @from@_compare,
+    @from@_argmax,
+    @from@_dot,
+    @from@_scan,
     @from@_fromstr,
-    (PyArray_NonzeroFunc*)@from@_nonzero,
-    (PyArray_FillFunc*)@from@_fill,
-    (PyArray_FillWithScalarFunc*)@from@_fillwithscalar,
+    @from@_nonzero,
+    @from@_fill,
+    @from@_fillwithscalar,
     {
         NULL, NULL, NULL
     },
@@ -4466,7 +4538,7 @@ static PyArray_ArrFuncs _Py@NAME@_ArrFuncs = {
     NULL,
     NULL,
     NULL,
-    (PyArray_ArgFunc*)@from@_argmin
+    @from@_argmin
 };
 
 /*
@@ -4816,14 +4888,14 @@ set_typeinfo(PyObject *dict)
     /**begin repeat1
      * #func = argmax, argmin#
      */
-    NPY_CPU_DISPATCH_CALL_XB(_Py@NAME@_ArrFuncs.@func@ = (PyArray_ArgFunc*)@FROM@_@func@);
+    NPY_CPU_DISPATCH_CALL_XB(_Py@NAME@_ArrFuncs.@func@ = @FROM@_@func@);
     {
         char sig[2] = {NPY_@FROM@LTR , '\0'};
         NPY_CPU_DISPATCH_TRACE("@func@", sig);
     }
     /**end repeat1**/
     /**end repeat**/
-    NPY_CPU_DISPATCH_CALL_XB(_PyBool_ArrFuncs.argmax = (PyArray_ArgFunc*)BOOL_argmax);
+    NPY_CPU_DISPATCH_CALL_XB(_PyBool_ArrFuncs.argmax = BOOL_argmax);
     NPY_CPU_DISPATCH_TRACE("argmax", "?");
     /*
      * Override the base class for all types, eventually all of this logic

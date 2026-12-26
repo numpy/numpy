@@ -701,7 +701,7 @@ _void_compare(PyArrayObject *self, PyArrayObject *other, int cmp_op)
                 return NULL;
             }
 
-            temp = array_richcompare(a, (PyObject *)b, cmp_op);
+            temp = array_richcompare((PyObject *)a, (PyObject *)b, cmp_op);
             Py_DECREF(a);
             Py_DECREF(b);
             if (temp == NULL) {
@@ -840,26 +840,26 @@ DEPRECATE_silence_error(const char *msg) {
 
 
 NPY_NO_EXPORT PyObject *
-array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op)
+array_richcompare(PyObject *self_obj, PyObject *other, int cmp_op)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     multiarray_umath_state *state = _npy_module_state;
     PyArrayObject *array_other;
-    PyObject *obj_self = (PyObject *)self;
     PyObject *result = NULL;
 
     switch (cmp_op) {
     case Py_LT:
-        RICHCMP_GIVE_UP_IF_NEEDED(obj_self, other);
+        RICHCMP_GIVE_UP_IF_NEEDED(self_obj, other);
         result = PyArray_GenericBinaryFunction(
                 (PyObject *)self, other, state->n_ops.less);
         break;
     case Py_LE:
-        RICHCMP_GIVE_UP_IF_NEEDED(obj_self, other);
+        RICHCMP_GIVE_UP_IF_NEEDED(self_obj, other);
         result = PyArray_GenericBinaryFunction(
                 (PyObject *)self, other, state->n_ops.less_equal);
         break;
     case Py_EQ:
-        RICHCMP_GIVE_UP_IF_NEEDED(obj_self, other);
+        RICHCMP_GIVE_UP_IF_NEEDED(self_obj, other);
         /*
          * The ufunc does not support void/structured types, so these
          * need to be handled specifically. Only a few cases are supported.
@@ -891,7 +891,7 @@ array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op)
                 (PyObject *)self, (PyObject *)other, state->n_ops.equal);
         break;
     case Py_NE:
-        RICHCMP_GIVE_UP_IF_NEEDED(obj_self, other);
+        RICHCMP_GIVE_UP_IF_NEEDED(self_obj, other);
         /*
          * The ufunc does not support void/structured types, so these
          * need to be handled specifically. Only a few cases are supported.
@@ -923,12 +923,12 @@ array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op)
                 (PyObject *)self, (PyObject *)other, state->n_ops.not_equal);
         break;
     case Py_GT:
-        RICHCMP_GIVE_UP_IF_NEEDED(obj_self, other);
+        RICHCMP_GIVE_UP_IF_NEEDED(self_obj, other);
         result = PyArray_GenericBinaryFunction(
                 (PyObject *)self, other, state->n_ops.greater);
         break;
     case Py_GE:
-        RICHCMP_GIVE_UP_IF_NEEDED(obj_self, other);
+        RICHCMP_GIVE_UP_IF_NEEDED(self_obj, other);
         result = PyArray_GenericBinaryFunction(
                 (PyObject *)self, other, state->n_ops.greater_equal);
         break;
@@ -1265,14 +1265,15 @@ array_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds)
 
 
 static PyObject *
-array_iter(PyArrayObject *arr)
+array_iter(PyObject *arr_obj)
 {
+    PyArrayObject *arr = (PyArrayObject *)arr_obj;
     if (PyArray_NDIM(arr) == 0) {
         PyErr_SetString(PyExc_TypeError,
                         "iteration over a 0-d array");
         return NULL;
     }
-    return PySeqIter_New((PyObject *)arr);
+    return PySeqIter_New(arr_obj);
 }
 
 
@@ -1282,17 +1283,17 @@ NPY_NO_EXPORT PyTypeObject PyArray_Type = {
     .tp_basicsize = sizeof(PyArrayObject_fields),
     /* methods */
     .tp_dealloc = array_dealloc,
-    .tp_repr = (reprfunc)array_repr,
+    .tp_repr = array_repr,
     .tp_as_number = &array_as_number,
     .tp_as_sequence = &array_as_sequence,
     .tp_as_mapping = &array_as_mapping,
-    .tp_str = (reprfunc)array_str,
+    .tp_str = array_str,
     .tp_as_buffer = &array_as_buffer,
     .tp_flags = (Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_SEQUENCE),
 
-    .tp_richcompare = (richcmpfunc)array_richcompare,
+    .tp_richcompare = array_richcompare,
     .tp_weaklistoffset = offsetof(PyArrayObject_fields, weakreflist),
-    .tp_iter = (getiterfunc)array_iter,
+    .tp_iter = array_iter,
     .tp_methods = array_methods,
     .tp_getset = array_getsetlist,
     .tp_new = (newfunc)array_new,

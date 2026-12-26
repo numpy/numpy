@@ -308,8 +308,9 @@ scalar_loop:
  * #iop = <, >#
  */
 NPY_NO_EXPORT int NPY_CPU_DISPATCH_CURFX(@TYPE@_@func@)
-(@type@ *ip, npy_intp n, npy_intp *mindx, PyArrayObject *NPY_UNUSED(aip))
+(void *ip_, npy_intp n, npy_intp *mindx, void *NPY_UNUSED(aip))
 {
+    @type@ *ip = ip_;
 #if @is_fp@
     if (npy_isnan(*ip)) {
         // nan encountered; it's maximal|minimal
@@ -349,9 +350,10 @@ NPY_NO_EXPORT int NPY_CPU_DISPATCH_CURFX(@TYPE@_@func@)
 /**end repeat**/
 
 NPY_NO_EXPORT int NPY_CPU_DISPATCH_CURFX(BOOL_argmax)
-(npy_bool *ip, npy_intp len, npy_intp *mindx, PyArrayObject *NPY_UNUSED(aip))
+(void *ip_, npy_intp len, npy_intp *mindx, void *NPY_UNUSED(aip))
 
 {
+    npy_bool *ip = ip_;
     npy_intp i = 0;
 #if NPY_SIMD
     const npyv_u8 zero = npyv_zero_u8();

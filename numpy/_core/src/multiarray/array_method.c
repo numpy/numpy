@@ -665,8 +665,9 @@ NPY_NO_EXPORT PyTypeObject PyArrayMethod_Type = {
 
 
 static PyObject *
-boundarraymethod_repr(PyBoundArrayMethodObject *self)
+boundarraymethod_repr(PyObject *self_obj)
 {
+    PyBoundArrayMethodObject *self = (PyBoundArrayMethodObject *)self_obj;
     int nargs = self->method->nin + self->method->nout;
     PyObject *dtypes = PyArray_TupleFromItems(
             nargs, (PyObject **)self->dtypes, 0);
@@ -1158,15 +1159,17 @@ PyMethodDef boundarraymethod_methods[] = {
 
 
 static PyObject *
-boundarraymethod__supports_unaligned(PyBoundArrayMethodObject *self)
+boundarraymethod__supports_unaligned(
+        PyObject *self_obj, void *NPY_UNUSED(ignored))
 {
+    PyBoundArrayMethodObject *self = (PyBoundArrayMethodObject *)self_obj;
     return PyBool_FromLong(self->method->flags & NPY_METH_SUPPORTS_UNALIGNED);
 }
 
 
 PyGetSetDef boundarraymethods_getters[] = {
     {"_supports_unaligned",
-     (getter)boundarraymethod__supports_unaligned, NULL,
+     boundarraymethod__supports_unaligned, NULL,
      "whether the method supports unaligned inputs/outputs.", NULL},
     {NULL, NULL, NULL, NULL, NULL},
 };
@@ -1177,7 +1180,7 @@ NPY_NO_EXPORT PyTypeObject PyBoundArrayMethod_Type = {
     .tp_name = "numpy._BoundArrayMethod",
     .tp_basicsize = sizeof(PyBoundArrayMethodObject),
     .tp_dealloc = boundarraymethod_dealloc,
-    .tp_repr = (reprfunc)boundarraymethod_repr,
+    .tp_repr = boundarraymethod_repr,
     .tp_flags = Py_TPFLAGS_DEFAULT,
     .tp_methods = boundarraymethod_methods,
     .tp_getset = boundarraymethods_getters,

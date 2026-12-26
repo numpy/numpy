@@ -2108,8 +2108,9 @@ PyArray_DescrNew(PyArray_Descr *base_descr)
  * there is a reference-count problem
  */
 static void
-arraydescr_dealloc(PyArray_Descr *self)
+arraydescr_dealloc(PyObject *self_obj)
 {
+    PyArray_Descr *self = (PyArray_Descr *)self_obj;
     Py_XDECREF(self->typeobj);
     if (!PyDataType_ISLEGACY(self)) {
         /* non legacy dtypes must not have fields, etc. */
@@ -3699,8 +3700,9 @@ arraydescr_debug_print(PyArray_Descr *descr)
 }
 
 static PyObject *
-arraydescr_richcompare(PyArray_Descr *self, PyObject *other, int cmp_op)
+arraydescr_richcompare(PyObject *self_obj, PyObject *other, int cmp_op)
 {
+    PyArray_Descr *self = (PyArray_Descr *)self_obj;
     PyArray_Descr *new = _convert_from_any(other, 0);
     if (new == NULL) {
         /* Cannot convert `other` to dtype */
@@ -3947,8 +3949,9 @@ fail:
 }
 
 static PyObject *
-descr_subscript(PyArray_Descr *self, PyObject *op)
+descr_subscript(PyObject *self_obj, PyObject *op)
 {
+    PyArray_Descr *self = (PyArray_Descr *)self_obj;
     _PyArray_LegacyDescr *lself = (_PyArray_LegacyDescr *)self;
     if (_check_has_fields(self) < 0) {
         return NULL;
@@ -4027,7 +4030,7 @@ static PySequenceMethods descr_as_sequence = {
 
 static PyMappingMethods descr_as_mapping = {
     descr_length,                                /* mp_length*/
-    (binaryfunc)descr_subscript,                 /* mp_subscript*/
+    descr_subscript,                             /* mp_subscript*/
     (objobjargproc)NULL,                         /* mp_ass_subscript*/
 };
 
@@ -4044,14 +4047,14 @@ NPY_NO_EXPORT PyArray_DTypeMeta PyArrayDescr_TypeFull = {
         PyVarObject_HEAD_INIT(NULL, 0)
         .tp_name = "numpy.dtype",
         .tp_basicsize = sizeof(PyArray_Descr),
-        .tp_dealloc = (destructor)arraydescr_dealloc,
+        .tp_dealloc = arraydescr_dealloc,
         .tp_repr = arraydescr_repr,
         .tp_as_number = &descr_as_number,
         .tp_as_sequence = &descr_as_sequence,
         .tp_as_mapping = &descr_as_mapping,
         .tp_str = arraydescr_str,
         .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
-        .tp_richcompare = (richcmpfunc)arraydescr_richcompare,
+        .tp_richcompare = arraydescr_richcompare,
         .tp_methods = arraydescr_methods,
         .tp_members = arraydescr_members,
         .tp_getset = arraydescr_getsets,

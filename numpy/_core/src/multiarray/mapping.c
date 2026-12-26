@@ -41,8 +41,9 @@ _nonzero_indices(PyObject *myBool, PyArrayObject **arrays);
  *****************************************************************************/
 
 NPY_NO_EXPORT Py_ssize_t
-array_length(PyArrayObject *self)
+array_length(PyObject *self_obj)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     if (PyArray_NDIM(self) != 0) {
         return PyArray_DIMS(self)[0];
     } else {
@@ -1360,7 +1361,7 @@ array_item(PyObject *self_obj, Py_ssize_t i)
 NPY_NO_EXPORT PyObject *
 array_subscript_asarray(PyArrayObject *self, PyObject *op)
 {
-    return PyArray_EnsureAnyArray(array_subscript(self, op));
+    return PyArray_EnsureAnyArray(array_subscript((PyObject *)self, op));
 }
 
 /*
@@ -1478,8 +1479,9 @@ _get_field_view(PyArrayObject *arr, PyObject *ind, PyArrayObject **view)
  * General function for indexing a NumPy array with a Python object.
  */
 NPY_NO_EXPORT PyObject *
-array_subscript(PyArrayObject *self, PyObject *op)
+array_subscript(PyObject *self_obj, PyObject *op)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     int index_type;
     int index_num;
     int i, ndim, fancy_ndim;
@@ -1765,8 +1767,9 @@ array_subscript(PyArrayObject *self, PyObject *op)
  * them to positive indices before calling this.
  */
 NPY_NO_EXPORT int
-array_assign_item(PyArrayObject *self, Py_ssize_t i, PyObject *op)
+array_assign_item(PyObject *self_obj, Py_ssize_t i, PyObject *op)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     npy_index_info indices[2];
 
     if (op == NULL) {
@@ -1854,8 +1857,9 @@ copy_if_overlap(PyArrayObject *self, PyArrayObject **tmp_arr,
  * General assignment with python indexing objects.
  */
 static int
-array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
+array_assign_subscript(PyObject *self_obj, PyObject *ind, PyObject *op)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     int index_type;
     int index_num;
     int i, ndim, fancy_ndim;
@@ -2233,9 +2237,9 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
 
 
 NPY_NO_EXPORT PyMappingMethods array_as_mapping = {
-    (lenfunc)array_length,              /*mp_length*/
-    (binaryfunc)array_subscript,        /*mp_subscript*/
-    (objobjargproc)array_assign_subscript,       /*mp_ass_subscript*/
+    array_length,                       /*mp_length*/
+    array_subscript,                    /*mp_subscript*/
+    array_assign_subscript,             /*mp_ass_subscript*/
 };
 
 /****************** End of Mapping Protocol ******************************/
@@ -3472,8 +3476,9 @@ PyArray_MapIterArrayCopyIfOverlap(PyArrayObject * a, PyObject * index,
 
 
 static void
-arraymapiter_dealloc(PyArrayMapIterObject *mit)
+arraymapiter_dealloc(PyObject *mit_obj)
 {
+    PyArrayMapIterObject *mit = (PyArrayMapIterObject *)mit_obj;
     PyArray_ResolveWritebackIfCopy(mit->array);
     Py_XDECREF(mit->array);
     Py_XDECREF(mit->subspace);
@@ -3505,7 +3510,7 @@ NPY_NO_EXPORT PyTypeObject PyArrayMapIter_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy.mapiter",
     .tp_basicsize = sizeof(PyArrayMapIterObject),
-    .tp_dealloc = (destructor)arraymapiter_dealloc,
+    .tp_dealloc = arraymapiter_dealloc,
     .tp_free = PyObject_Free,
     .tp_flags = Py_TPFLAGS_DEFAULT,
 };

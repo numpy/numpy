@@ -84,25 +84,27 @@ string_is_fully_read(char const* start, char const* end) {
 
 
 static int
-fromstr_next_element(char **s, void *dptr, PyArray_Descr *dtype,
-                     const char *end)
+fromstr_next_element(void **s, void *dptr, PyArray_Descr *dtype,
+                     void *end_)
 {
-    char *e = *s;
-    int r = PyDataType_GetArrFuncs(dtype)->fromstr(*s, dptr, &e, dtype);
+    char *str = *s;
+    const char *end = end_;
+    char *e = str;
+    int r = PyDataType_GetArrFuncs(dtype)->fromstr(str, dptr, &e, dtype);
     /*
      * fromstr always returns 0 for basic dtypes; s points to the end of the
      * parsed string. If s is not changed an error occurred or the end was
      * reached.
      */
-    if (*s == e || r < 0) {
+    if (str == e || r < 0) {
         /* Nothing read, could be end of string or an error (or both) */
-        if (string_is_fully_read(*s, end)) {
+        if (string_is_fully_read(str, end)) {
             return -1;
         }
         return -2;
     }
     *s = e;
-    if (end != NULL && *s > end) {
+    if (end != NULL && e > end) {
         /* Stop the iteration if we read far enough */
         return -1;
     }
@@ -110,7 +112,7 @@ fromstr_next_element(char **s, void *dptr, PyArray_Descr *dtype,
 }
 
 static int
-fromfile_next_element(FILE **fp, void *dptr, PyArray_Descr *dtype,
+fromfile_next_element(void **fp, void *dptr, PyArray_Descr *dtype,
                       void *NPY_UNUSED(stream_data))
 {
     /* the NULL argument is for backwards-compatibility */
@@ -187,9 +189,10 @@ swab_separator(const char *sep)
  * Otherwise, return 0.
  */
 static int
-fromstr_skip_separator(char **s, const char *sep, const char *end)
+fromstr_skip_separator(void **s, const char *sep, void *end_)
 {
     char *string = *s;
+    const char *end = end_;
     int result = 0;
 
     while (1) {
@@ -231,20 +234,21 @@ fromstr_skip_separator(char **s, const char *sep, const char *end)
 }
 
 static int
-fromfile_skip_separator(FILE **fp, const char *sep, void *NPY_UNUSED(stream_data))
+fromfile_skip_separator(void **fp_, const char *sep, void *NPY_UNUSED(stream_data))
 {
+    FILE *fp = *fp_;
     int result = 0;
     const char *sep_start = sep;
 
     while (1) {
-        int c = fgetc(*fp);
+        int c = fgetc(fp);
 
         if (c == EOF) {
             result = -1;
             break;
         }
         else if (*sep == '\0') {
-            ungetc(c, *fp);
+            ungetc(c, fp);
             if (sep != sep_start) {
                 /* matched separator */
                 result = 0;
@@ -261,14 +265,14 @@ fromfile_skip_separator(FILE **fp, const char *sep, void *NPY_UNUSED(stream_data
             if (!isspace(c)) {
                 sep++;
                 sep_start++;
-                ungetc(c, *fp);
+                ungetc(c, fp);
             }
             else if (sep == sep_start) {
                 sep_start--;
             }
         }
         else if (*sep != c) {
-            ungetc(c, *fp);
+            ungetc(c, fp);
             result = -2;
             break;
         }
@@ -3739,8 +3743,8 @@ PyArray_FromFile(FILE *fp, PyArray_Descr *dtype, npy_intp num, char *sep)
             return NULL;
         }
         ret = array_from_text(dtype, num, sep, &nread, fp,
-                (next_element) fromfile_next_element,
-                (skip_separator) fromfile_skip_separator, NULL);
+                fromfile_next_element,
+                fromfile_skip_separator, NULL);
     }
     if (ret == NULL) {
         Py_DECREF(dtype);
@@ -3995,8 +3999,8 @@ PyArray_FromString(char *data, npy_intp slen, PyArray_Descr *dtype,
         }
         ret = array_from_text(dtype, num, sep, &nread,
                               data,
-                              (next_element) fromstr_next_element,
-                              (skip_separator) fromstr_skip_separator,
+                              fromstr_next_element,
+                              fromstr_skip_separator,
                               end);
         Py_DECREF(dtype);
     }

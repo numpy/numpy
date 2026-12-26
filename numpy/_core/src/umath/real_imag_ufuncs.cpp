@@ -196,7 +196,7 @@ register_one_object_loop(const char *name)
 template <auto slot>
 static int
 real_imag_promoter(PyObject *ufunc,
-        PyArray_DTypeMeta *op_dtypes[], PyArray_DTypeMeta *signature[],
+        PyArray_DTypeMeta *const op_dtypes[], PyArray_DTypeMeta *const signature[],
         PyArray_DTypeMeta *new_op_dtypes[])
 {
     PyBoundArrayMethodObject *meth = NPY_DT_SLOTS(op_dtypes[0])->*slot;

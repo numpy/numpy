@@ -2287,7 +2287,7 @@ legacy_same_dtype_resolve_descriptors(
 NPY_NO_EXPORT int
 legacy_cast_get_strided_loop(
         PyArrayMethod_Context *context,
-        int aligned, int move_references, npy_intp *strides,
+        int aligned, int move_references, const npy_intp *strides,
         PyArrayMethod_StridedLoop **out_loop, NpyAuxData **out_transferdata,
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
@@ -2352,7 +2352,7 @@ simple_cast_resolve_descriptors(
 NPY_NO_EXPORT int
 get_byteswap_loop(
         PyArrayMethod_Context *context,
-        int aligned, int NPY_UNUSED(move_references), npy_intp *strides,
+        int aligned, int NPY_UNUSED(move_references), const npy_intp *strides,
         PyArrayMethod_StridedLoop **out_loop, NpyAuxData **out_transferdata,
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
@@ -2531,7 +2531,7 @@ PyArray_InitializeNumericCasts(void)
 }
 
 
-static int
+static NPY_CASTING
 cast_to_string_resolve_descriptors(
         PyArrayMethodObject *self,
         PyArray_DTypeMeta *const dtypes[2],

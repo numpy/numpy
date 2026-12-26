@@ -33,7 +33,7 @@ NPY_NO_EXPORT int
 init_string_na_object(PyObject *mod);
 
 NPY_NO_EXPORT int
-stringdtype_setitem(PyArray_StringDTypeObject *descr, PyObject *obj, char **dataptr);
+stringdtype_setitem(PyArray_Descr *descr, PyObject *obj, char *dataptr);
 
 // the locks on both allocators must be acquired before calling this function
 NPY_NO_EXPORT int

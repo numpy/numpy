@@ -2773,16 +2773,16 @@ array_vdot(PyObject *NPY_UNUSED(dummy), PyObject *const *args, Py_ssize_t len_ar
 
     switch (type->type_num) {
         case NPY_CFLOAT:
-            vdot = (PyArray_DotFunc *)CFLOAT_vdot;
+            vdot = CFLOAT_vdot;
             break;
         case NPY_CDOUBLE:
-            vdot = (PyArray_DotFunc *)CDOUBLE_vdot;
+            vdot = CDOUBLE_vdot;
             break;
         case NPY_CLONGDOUBLE:
-            vdot = (PyArray_DotFunc *)CLONGDOUBLE_vdot;
+            vdot = CLONGDOUBLE_vdot;
             break;
         case NPY_OBJECT:
-            vdot = (PyArray_DotFunc *)OBJECT_vdot;
+            vdot = OBJECT_vdot;
             break;
         default:
             vdot = PyDataType_GetArrFuncs(type)->dotfunc;
@@ -5136,8 +5136,8 @@ static struct PyMethodDef array_module_methods[] = {
         METH_FASTCALL | METH_KEYWORDS, NULL},
     {"_discover_array_parameters", (PyCFunction)_discover_array_parameters,
         METH_FASTCALL | METH_KEYWORDS, NULL},
-    {"_get_castingimpl",  (PyCFunction)_get_castingimpl,
-        METH_VARARGS | METH_KEYWORDS, NULL},
+    {"_get_castingimpl", _get_castingimpl,
+        METH_VARARGS, NULL},
     {"_get_all_cast_information", _get_all_cast_information,
         METH_NOARGS,
         "Return a list with info on all available casts. Some of the info "

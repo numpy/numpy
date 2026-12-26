@@ -88,18 +88,19 @@ static NPY_TLS wrapping_auxdata *wrapping_auxdata_freelist[WRAPPING_AUXDATA_FREE
 
 
 static void
-wrapping_auxdata_free(wrapping_auxdata *wrapping_auxdata)
+wrapping_auxdata_free(NpyAuxData *auxdata)
 {
+    wrapping_auxdata *data = (wrapping_auxdata *)auxdata;
     /* Free auxdata, everything else is borrowed: */
-    NPY_AUXDATA_FREE(wrapping_auxdata->orig_auxdata);
-    wrapping_auxdata->orig_auxdata = NULL;
+    NPY_AUXDATA_FREE(data->orig_auxdata);
+    data->orig_auxdata = NULL;
 
     if (wrapping_auxdata_freenum < WRAPPING_AUXDATA_FREELIST_SIZE) {
-        wrapping_auxdata_freelist[wrapping_auxdata_freenum] = wrapping_auxdata;
+        wrapping_auxdata_freelist[wrapping_auxdata_freenum] = data;
         wrapping_auxdata_freenum++;
     }
     else {
-        PyMem_Free(wrapping_auxdata);
+        PyMem_Free(data);
     }
 }
 
@@ -118,7 +119,7 @@ get_wrapping_auxdata(void)
             PyErr_NoMemory();
             return NULL;
         }
-        res->base.free = (void *)wrapping_auxdata_free;
+        res->base.free = &wrapping_auxdata_free;
         res->orig_context.descriptors = res->descriptors;
     }
 
@@ -129,8 +130,9 @@ get_wrapping_auxdata(void)
 static int
 wrapping_method_strided_loop(PyArrayMethod_Context *NPY_UNUSED(context),
         char *const data[], npy_intp const dimensions[],
-        npy_intp const strides[], wrapping_auxdata *auxdata)
+        npy_intp const strides[], NpyAuxData *auxdata_)
 {
+    wrapping_auxdata *auxdata = (wrapping_auxdata *)auxdata_;
     /*
      * If more things get stored on the context, it could be possible that
      * we would have to copy it here.  But currently, we do not.
@@ -173,7 +175,7 @@ wrapping_method_get_loop(
         return -1;
     }
 
-    *out_loop = (PyArrayMethod_StridedLoop *)&wrapping_method_strided_loop;
+    *out_loop = &wrapping_method_strided_loop;
     *out_transferdata = (NpyAuxData *)auxdata;
     return 0;
 }
@@ -188,7 +190,7 @@ wrapping_method_get_loop(
 static int
 wrapping_method_get_identity_function(
         PyArrayMethod_Context *context, npy_bool reduction_is_empty,
-        char *item)
+        void *item)
 {
     /* Copy the context, and replace descriptors: */
     PyArrayMethod_Context orig_context = *context;

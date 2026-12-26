@@ -129,8 +129,10 @@ array_converter_new(
 
 
 static PyObject *
-array_converter_get_scalar_input(PyArrayArrayConverterObject *self)
+array_converter_get_scalar_input(
+        PyObject *self_obj, void *NPY_UNUSED(ignored))
 {
+    PyArrayArrayConverterObject *self = (PyArrayArrayConverterObject *)self_obj;
     PyObject *ret = PyTuple_New(self->narrs);
     if (ret == NULL) {
         return NULL;
@@ -152,8 +154,10 @@ array_converter_get_scalar_input(PyArrayArrayConverterObject *self)
 
 
 static PyObject *
-array_converter_get_has_pyscalars(PyArrayArrayConverterObject *self)
+array_converter_get_has_pyscalars(
+        PyObject *self_obj, void *NPY_UNUSED(ignored))
 {
+    PyArrayArrayConverterObject *self = (PyArrayArrayConverterObject *)self_obj;
     for (int i = 0; i < self->narrs; i++) {
         if (self->items[i].descr == NULL) {
             Py_RETURN_TRUE;
@@ -410,11 +414,11 @@ array_converter_result_type(PyArrayArrayConverterObject *self,
 
 static PyGetSetDef array_converter_getsets[] = {
     {"has_pyscalars",
-        (getter)array_converter_get_has_pyscalars,
+        array_converter_get_has_pyscalars,
         NULL,
         NULL, NULL},
     {"scalar_input",
-        (getter)array_converter_get_scalar_input,
+        array_converter_get_scalar_input,
         NULL,
         NULL, NULL},
     {NULL, NULL, NULL, NULL, NULL},
@@ -441,8 +445,9 @@ static PyMethodDef array_converter_methods[] = {
  */
 static int
 array_converter_traverse(
-        PyArrayArrayConverterObject *self, visitproc visit, void *arg)
+        PyObject *self_obj, visitproc visit, void *arg)
 {
+    PyArrayArrayConverterObject *self = (PyArrayArrayConverterObject *)self_obj;
     Py_VISIT(Py_TYPE(self));
 
     creation_item *item = self->items;
@@ -459,8 +464,9 @@ array_converter_traverse(
 }
 
 static int
-array_converter_clear(PyArrayArrayConverterObject *self)
+array_converter_clear(PyObject *self_obj)
 {
+    PyArrayArrayConverterObject *self = (PyArrayArrayConverterObject *)self_obj;
     creation_item *item = self->items;
     int narrs = self->narrs;
     self->narrs = 0;
@@ -477,27 +483,29 @@ array_converter_clear(PyArrayArrayConverterObject *self)
 }
 
 static void
-array_converter_dealloc(PyArrayArrayConverterObject *self)
+array_converter_dealloc(PyObject *self_obj)
 {
-    PyObject_GC_UnTrack(self);
-    array_converter_clear(self);
+    PyObject_GC_UnTrack(self_obj);
+    array_converter_clear(self_obj);
 
-    PyTypeObject *type = Py_TYPE(self);
-    type->tp_free((PyObject *)self);
+    PyTypeObject *type = Py_TYPE(self_obj);
+    type->tp_free(self_obj);
     Py_DECREF(type);
 }
 
 
 static Py_ssize_t
-array_converter_length(PyArrayArrayConverterObject *self)
+array_converter_length(PyObject *self_obj)
 {
+    PyArrayArrayConverterObject *self = (PyArrayArrayConverterObject *)self_obj;
     return self->narrs;
 }
 
 
 static PyObject *
-array_converter_item(PyArrayArrayConverterObject *self, Py_ssize_t item)
+array_converter_item(PyObject *self_obj, Py_ssize_t item)
 {
+    PyArrayArrayConverterObject *self = (PyArrayArrayConverterObject *)self_obj;
     /* Python ensures no negative indices (and probably the below also) */
     if (item < 0 || item >= self->narrs) {
         PyErr_SetString(PyExc_IndexError, "invalid index");
