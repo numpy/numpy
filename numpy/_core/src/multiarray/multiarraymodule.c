@@ -2074,9 +2074,9 @@ array_copyto(PyObject *NPY_UNUSED(ignored),
         PyArray_Descr *descr;
         PyArray_DTypeMeta *dst_DType = NPY_DTYPE(PyArray_DESCR(dst));
         bool is_npy_nan = PyFloat_Check(src_obj) && npy_isnan(PyFloat_AsDouble(src_obj));
-        if (is_pyscalar && !is_npy_nan &&
-                (dst_DType->type_num == NPY_TIMEDELTA ||
-                 dst_DType->type_num == NPY_DATETIME)) {
+        if (is_pyscalar && ((dst_DType->flags & NPY_DT_REPACK_PYSCALARS) ||
+                (!is_npy_nan && (dst_DType->type_num == NPY_TIMEDELTA ||
+                                 dst_DType->type_num == NPY_DATETIME)))) {
             descr = PyArray_DESCR(dst);
             Py_INCREF(descr);
         }

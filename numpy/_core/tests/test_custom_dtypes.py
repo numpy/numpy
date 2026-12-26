@@ -365,6 +365,46 @@ class TestSFloat:
         with pytest.raises(TypeError):
             ufunc(a, a, out=np.empty(a.shape, dtype=int), casting="equiv")
 
+    @pytest.mark.parametrize("scale", [1., 2.])
+    def test_repack_python_scalar(self, scale):
+        # hypot resolves both inputs to the larger scale. Casting from
+        # the default scale (1) to 2 would fail under safe casting.
+        a = np.array([3.], dtype=SF(scale))
+        for args in [(a, 4.), (4., a)]:
+            result = np.hypot(*args, casting="safe")
+            assert result.dtype == a.dtype
+            assert_array_equal(result.astype(float), [5.])
+
+        resolved = np.hypot.resolve_dtypes((a.dtype, float, None), casting="safe")
+        assert resolved == (a.dtype,) * 3
+        np.hypot.at(a, 0, 4.)
+        assert_array_equal(a.astype(float), [5.])
+
+    @pytest.mark.parametrize("casting", ["no", "equiv"])
+    def test_repack_respects_casting(self, casting):
+        a = self._get_array(2.)
+        with pytest.raises(TypeError, match="cannot cast Python float"):
+            np.hypot(a, 4., casting=casting)
+        with pytest.raises(TypeError, match="cannot cast Python float"):
+            np.hypot.resolve_dtypes((a.dtype, float, None), casting=casting)
+        with pytest.raises(TypeError, match="cannot cast Python float"):
+            np.copyto(a, 4., casting=casting)
+
+    def test_repack_copyto(self):
+        a = self._get_array(2.)
+        np.copyto(a, 3., casting="safe")
+        assert_array_equal(a.astype(float), [3., 3., 3.])
+        assert_array_equal(np.full(2, 3, dtype=a.dtype).astype(float), [3., 3.])
+        assert_array_equal(np.ones(2, dtype=a.dtype).astype(float), [1., 1.])
+
+    def test_repack_excludes_zero_dimensional_arrays(self):
+        a = self._get_array(2.)
+        scalar_array = np.array(4., dtype=SF(1.))
+        with pytest.raises(TypeError):
+            np.hypot(a, scalar_array, casting="safe")
+        with pytest.raises(TypeError):
+            np.copyto(a, scalar_array, casting="safe")
+
     def test_wrapped_and_wrapped_reductions(self):
         a = self._get_array(2.)
         float_equiv = a.astype(float)

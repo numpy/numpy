@@ -3756,6 +3756,20 @@ Flags that can be set on the ``PyArrayDTypeMeta_Spec`` to initialize the DType.
 
    Indicates the DType represents a numerical value.
 
+.. c:macro:: NPY_DT_REPACK_PYSCALARS
+
+   .. versionadded:: 2.7
+
+   Convert Python ``int``, ``float``, and ``complex`` inputs directly to the
+   descriptor selected by the ufunc loop. When a scalar promotes to this
+   DType, the resolver still receives the discovered or default descriptor,
+   but NumPy waits until after resolution to store the scalar value.
+   :func:`numpy.copyto` uses the destination descriptor directly.
+
+   This is useful for parametric DTypes where casting between instances
+   can lose precision or is unsupported. The requested casting rule still
+   applies. NumPy scalars and zero-dimensional arrays are unaffected.
+
 
 .. _dtype-slots:
 
