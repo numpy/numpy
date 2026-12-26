@@ -6,7 +6,10 @@ extend-exclude = [
     # Submodules.
     "doc/source/_static/scipy-mathjax",
     "vendored-meson/meson",
-    "numpy/fft/pocketfft",
+    "numpy/fft/admiral",
+    "numpy/fft/poet",
+    "numpy/fft/snmalloc",
+    "numpy/fft/xsimd",
     "numpy/_core/src/umath/svml",
     "numpy/_core/src/npysort/x86-simd-sort",
     "numpy/_core/src/highway",

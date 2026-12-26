@@ -1,13 +1,5 @@
 /*
- * This file is part of pocketfft.
- * Licensed under a 3-clause BSD style license - see LICENSE.md
- */
-
-/*
- *  Main implementation file.
- *
- *  Copyright (C) 2004-2018 Max-Planck-Society
- *  \author Martin Reinecke
+ * FFT gufunc loops for numpy, running on the Admiral FFT engine.
  */
 #define NPY_NO_DEPRECATED_API NPY_API_VERSION
 
@@ -15,17 +7,25 @@
 #include <Python.h>
 #include <assert.h>
 
+#include <type_traits>
+#include <vector>
+
 #include "numpy/arrayobject.h"
 #include "numpy/ufuncobject.h"
 
 #include "npy_config.h"
 
-#define POCKETFFT_NO_MULTITHREADING
-#include "pocketfft/pocketfft_hdronly.h"
+#include <admiral/admiral.hpp>
+
+// nthreads = 0 lets Admiral pick the worker count from its cost model.
+// effort::fast adds the plan build to the route choice: each call builds
+// its plan and runs it once.
+static const admiral::options adm_options{
+    /*nthreads=*/0, admiral::effort::fast};
 
 /*
- * In order to ensure that C++ exceptions are converted to Python
- * ones before crossing over to the C machinery, we must catch them.
+ * C++ exceptions must become Python errors before they reach the C
+ * machinery, so the wrapper catches them.
  * This template can be used to wrap a C++ written ufunc to do this via:
  *      wrap_legacy_cpp_ufunc<cpp_ufunc>
  */
@@ -82,7 +82,7 @@ copy_output(T buff[], char *out, npy_intp step_out, size_t n)
 }
 
 /*
- * Gufunc loops calling the pocketfft code.
+ * Gufunc loops calling the Admiral engine.
  */
 template <typename T>
 static void
@@ -94,42 +94,55 @@ fft_loop(char **args, npy_intp const *dimensions, npy_intp const *steps,
     npy_intp si = steps[0], sf = steps[1], so = steps[2];
     size_t nin = (size_t)dimensions[1], nout = (size_t)dimensions[2];
     npy_intp step_in = steps[3], step_out = steps[4];
-    bool direction = *((bool *)func); /* pocketfft::FORWARD or BACKWARD */
+    bool direction = *((bool *)func); /* FORWARD or BACKWARD */
 
     assert (nout > 0);
 
-#ifndef POCKETFFT_NO_VECTORS
     /*
-     * For the common case of nin >= nout, fixed factor, and suitably sized
-     * outer loop, we call pocketfft directly to benefit from its vectorization.
-     * (For nin>nout, this just removes the extra input points, as required;
-     * the vlen constraint avoids compiling extra code for longdouble, which
-     * cannot be vectorized so does not benefit.)
+     * Full-length lines at positive whole-element strides with one scale
+     * factor (sf == 0): one strides_plan transforms every line, and strided
+     * columns run as batched SIMD passes. strides_plan takes float and double.
+     * One line (n_outer == 1) reads no outer step, and numpy passes 0 there.
      */
-    constexpr auto vlen = pocketfft::detail::VLEN<T>::val;
-    if (vlen > 1 && n_outer >= vlen && nin >= nout && sf == 0) {
-        std::vector<size_t> shape = { n_outer, nout };
-        std::vector<ptrdiff_t> strides_in = { si, step_in };
-        std::vector<ptrdiff_t> strides_out = { so, step_out};
-        std::vector<size_t> axes = { 1 };
-        pocketfft::c2c(shape, strides_in, strides_out, axes, direction,
-                       (std::complex<T> *)ip, (std::complex<T> *)op, *(T *)fp);
-        return;
+    if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
+        const npy_intp cs = (npy_intp)sizeof(std::complex<T>);
+        const bool one = n_outer == 1;
+        if (nin == nout && n_outer > 0 &&
+                (one || (sf == 0 && si > 0 && so > 0 &&
+                         si % cs == 0 && so % cs == 0)) &&
+                step_in > 0 && step_out > 0 &&
+                step_in % cs == 0 && step_out % cs == 0) {
+            admiral::strides_plan<T> lines(
+                    nout, n_outer, (size_t)(step_in / cs), one ? 0 : (size_t)(si / cs),
+                    (size_t)(step_out / cs), one ? 0 : (size_t)(so / cs), adm_options);
+            if (direction) {
+                lines.forward((std::complex<T> *)ip, (std::complex<T> *)op, *(T *)fp);
+            }
+            else {
+                lines.inverse((std::complex<T> *)ip, (std::complex<T> *)op, *(T *)fp);
+            }
+            return;
+        }
     }
-#endif
+
     /*
-     * Otherwise, use a non-vectorized loop in which we try to minimize copies.
-     * We do still need a buffer if the output is not contiguous.
+     * One line at a time, transformed in the output when it is contiguous,
+     * else in a buffer.
      */
-    auto plan = pocketfft::detail::get_plan<pocketfft::detail::pocketfft_c<T>>(nout);
+    admiral::plan<T> plan(nout, adm_options);
     auto buffered = (step_out != sizeof(std::complex<T>));
-    pocketfft::detail::arr<std::complex<T>> buff(buffered ? nout : 0);
+    std::vector<std::complex<T>> buff(buffered ? nout : 0);
     for (size_t i = 0; i < n_outer; i++, ip += si, fp += sf, op += so) {
         std::complex<T> *op_or_buff = buffered ? buff.data() : (std::complex<T> *)op;
         if (ip != (char*)op_or_buff) {
             copy_input(ip, step_in, nin, op_or_buff, nout);
         }
-        plan->exec((pocketfft::detail::cmplx<T> *)op_or_buff, *(T *)fp, direction);
+        if (direction) {
+            plan.forward(op_or_buff, *(T *)fp);
+        }
+        else {
+            plan.inverse(op_or_buff, *(T *)fp);
+        }
         if (buffered) {
             copy_output(op_or_buff, op, step_out, nout);
         }
@@ -150,46 +163,40 @@ rfft_impl(char **args, npy_intp const *dimensions, npy_intp const *steps,
 
     assert (nout > 0 && nout == npts / 2 + 1);
 
-#ifndef POCKETFFT_NO_VECTORS
     /*
-     * Call pocketfft directly if vectorization is possible.
+     * Admiral reads a contiguous real input line and writes the spectrum to
+     * a contiguous complex line. Stage the input when it is strided or short,
+     * and the output when it is strided.
      */
-    constexpr auto vlen = pocketfft::detail::VLEN<T>::val;
-    if (vlen > 1 && n_outer >= vlen && nin >= npts && sf == 0) {
-        std::vector<size_t> shape_in = { n_outer, npts };
-        std::vector<ptrdiff_t> strides_in = { si, step_in };
-        std::vector<ptrdiff_t> strides_out = { so, step_out};
-        std::vector<size_t> axes = { 1 };
-        pocketfft::r2c(shape_in, strides_in, strides_out, axes, pocketfft::FORWARD,
-                       (T *)ip, (std::complex<T> *)op, *(T *)fp);
+    auto buffered = (step_out != sizeof(std::complex<T>));
+    auto staged = !(step_in == sizeof(T) && nin >= npts);
+    /*
+     * Contiguous lines at whole-element distances with one scale factor, no
+     * two of them overlapping: one batch plan, and the engine runs the row
+     * loop.
+     */
+    const npy_intp rs = (npy_intp)sizeof(T), cs = (npy_intp)sizeof(std::complex<T>);
+    if (!staged && !buffered && sf == 0 && si >= 0 && si % rs == 0 &&
+            so >= 0 && so % cs == 0 &&
+            (n_outer == 1 ||
+             (si >= (npy_intp)npts * rs && so >= (npy_intp)nout * cs))) {
+        admiral::plan_r2c<T> batch(npts, n_outer, (size_t)(si / rs),
+                                   (size_t)(so / cs), adm_options);
+        batch.forward((const T *)ip, (std::complex<T> *)op, *(T *)fp);
         return;
     }
-#endif
-    /*
-     * Otherwise, use a non-vectorized loop in which we try to minimize copies.
-     * We do still need a buffer if the output is not contiguous.
-     */
-    auto plan = pocketfft::detail::get_plan<pocketfft::detail::pocketfft_r<T>>(npts);
-    auto buffered = (step_out != sizeof(std::complex<T>));
-    pocketfft::detail::arr<std::complex<T>> buff(buffered ? nout : 0);
+    admiral::plan_r2c<T> plan(npts, adm_options);
+    std::vector<std::complex<T>> obuff(buffered ? nout : 0);
+    std::vector<T> ibuff(staged ? npts : 0);
     auto nin_used = nin <= npts ? nin : npts;
     for (size_t i = 0; i < n_outer; i++, ip += si, fp += sf, op += so) {
-        std::complex<T> *op_or_buff = buffered ? buff.data() : (std::complex<T> *)op;
-        /*
-         * The internal pocketfft routines work in-place and for real
-         * transforms the frequency data thus needs to be compressed, using
-         * that there will be no imaginary component for the zero-frequency
-         * item (which is the sum of all inputs and thus has to be real), nor
-         * one for the Nyquist frequency for even number of points.
-         * Pocketfft uses FFTpack order, R0,R1,I1,...Rn-1,In-1,Rn[,In] (last
-         * for npts odd only). To make unpacking easy, we place the real data
-         * offset by one in the buffer, so that we just have to move R0 and
-         * create I0=0. Note that copy_input will zero the In component for
-         * even number of points.
-         */
-        copy_input(ip, step_in, nin_used, &((T *)op_or_buff)[1], nout*2 - 1);
-        plan->exec(&((T *)op_or_buff)[1], *(T *)fp, pocketfft::FORWARD);
-        op_or_buff[0] = op_or_buff[0].imag();  // I0->R0, I0=0
+        const T *src = (T *)ip;
+        if (staged) {
+            copy_input(ip, step_in, nin_used, ibuff.data(), npts);
+            src = ibuff.data();
+        }
+        std::complex<T> *op_or_buff = buffered ? obuff.data() : (std::complex<T> *)op;
+        plan.forward(src, op_or_buff, *(T *)fp);
         if (buffered) {
             copy_output(op_or_buff, op, step_out, nout);
         }
@@ -198,10 +205,9 @@ rfft_impl(char **args, npy_intp const *dimensions, npy_intp const *steps,
 }
 
 /*
- * For the forward real, we cannot know what the requested number of points is
- * just based on the number of points in the complex output array (e.g., 10
- * and 11 real input points both lead to 6 complex output points), so we
- * define versions for both even and odd number of points.
+ * The complex output length does not fix the real input length (10 and 11
+ * real points both give 6 complex points), so there is one loop for even
+ * and one for odd lengths.
  */
 template <typename T>
 static void
@@ -235,56 +241,41 @@ irfft_loop(char **args, npy_intp const *dimensions, npy_intp const *steps, void 
 
     assert(nout > 0);
 
-#ifndef POCKETFFT_NO_VECTORS
     /*
-     * Call pocketfft directly if vectorization is possible.
+     * The imaginary components of the zero-frequency item and of the Nyquist
+     * frequency (even nout) cannot contribute to the real output. At rank 1,
+     * the float and double inverse of Admiral ignores them, reads the
+     * spectrum and leaves it unchanged. Contiguous spectra at whole-element
+     * distances with one scale factor, no two of them overlapping: one batch
+     * plan reads them in place, and the engine runs the row loop.
      */
-    size_t npts_in = nout / 2 + 1;
-    constexpr auto vlen = pocketfft::detail::VLEN<T>::val;
-    if (vlen > 1 && n_outer >= vlen && nin >= npts_in && sf == 0) {
-        std::vector<size_t> axes = { 1 };
-        std::vector<size_t> shape_out = { n_outer, nout };
-        std::vector<ptrdiff_t> strides_in = { si, step_in };
-        std::vector<ptrdiff_t> strides_out = { so, step_out};
-        pocketfft::c2r(shape_out, strides_in, strides_out, axes, pocketfft::BACKWARD,
-                       (std::complex<T> *)ip, (T *)op, *(T *)fp);
+    size_t nspec = nout / 2 + 1;
+    const npy_intp rs = (npy_intp)sizeof(T), cs = (npy_intp)sizeof(std::complex<T>);
+    if (!std::is_same<T, npy_longdouble>::value && step_in == cs && nin >= nspec &&
+            step_out == rs && sf == 0 && si >= 0 && si % cs == 0 && so >= 0 &&
+            so % rs == 0 &&
+            (n_outer == 1 ||
+             (si >= (npy_intp)nspec * cs && so >= (npy_intp)nout * rs))) {
+        admiral::plan_r2c<T> batch(nout, n_outer, (size_t)(so / rs),
+                                   (size_t)(si / cs), adm_options);
+        batch.inverse((std::complex<T> *)ip, (T *)op, *(T *)fp);
         return;
     }
-#endif
     /*
-     * Otherwise, use a non-vectorized loop in which we try to minimize copies.
-     * We do still need a buffer if the output is not contiguous.
+     * Otherwise stage each spectrum and drop the two imaginary parts.
      */
-    auto plan = pocketfft::detail::get_plan<pocketfft::detail::pocketfft_r<T>>(nout);
+    admiral::plan_r2c<T> plan(nout, adm_options);
     auto buffered = (step_out != sizeof(T));
-    pocketfft::detail::arr<T> buff(buffered ? nout : 0);
+    std::vector<T> buff(buffered ? nout : 0);
+    std::vector<std::complex<T>> spec(nspec);
     for (size_t i = 0; i < n_outer; i++, ip += si, fp += sf, op += so) {
-        T *op_or_buff = buffered ? buff.data() : (T *)op;
-        /*
-         * Pocket_fft works in-place and for inverse real transforms the
-         * frequency data thus needs to be compressed, removing the imaginary
-         * component of the zero-frequency item (which is the sum of all
-         * inputs and thus has to be real), as well as the imaginary component
-         * of the Nyquist frequency for even number of points. We thus copy
-         * the data to the buffer in the following order (also used by
-         * FFTpack): R0,R1,I1,...Rn-1,In-1,Rn[,In] (last for npts odd only).
-         */
-        op_or_buff[0] = ((T *)ip)[0];  /* copy R0 */
-        if (nout > 1) {
-            /*
-             * Copy R1,I1... up to Rn-1,In-1 if possible, stopping earlier
-             * if not all the input points are needed or if the input is short
-             * (in the latter case, zeroing after).
-             */
-            copy_input(ip + step_in, step_in, nin - 1,
-                       (std::complex<T> *)&op_or_buff[1], (nout - 1) / 2);
-            /* For even nout, we still need to set Rn. */
-            if (nout % 2 == 0) {
-                op_or_buff[nout - 1] = (nout / 2 >= nin) ? (T)0 :
-                    ((T *)(ip + (nout / 2) * step_in))[0];
-            }
+        copy_input(ip, step_in, nin, spec.data(), nspec);
+        spec[0].imag(0);
+        if (nout % 2 == 0) {
+            spec[nspec - 1].imag(0);
         }
-        plan->exec(op_or_buff, *(T *)fp, pocketfft::BACKWARD);
+        T *op_or_buff = buffered ? buff.data() : (T *)op;
+        plan.inverse(spec.data(), op_or_buff, *(T *)fp);
         if (buffered) {
             copy_output(op_or_buff, op, step_out, nout);
         }
@@ -302,15 +293,17 @@ static const char fft_types[] = {
     NPY_CFLOAT, NPY_FLOAT, NPY_CFLOAT,
     NPY_CLONGDOUBLE, NPY_LONGDOUBLE, NPY_CLONGDOUBLE
 };
+static bool fft_forward_data = true;
+static bool fft_backward_data = false;
 static void *const fft_data[] = {
-    (void*)&pocketfft::FORWARD,
-    (void*)&pocketfft::FORWARD,
-    (void*)&pocketfft::FORWARD
+    (void*)&fft_forward_data,
+    (void*)&fft_forward_data,
+    (void*)&fft_forward_data
 };
 static void *const ifft_data[] = {
-    (void*)&pocketfft::BACKWARD,
-    (void*)&pocketfft::BACKWARD,
-    (void*)&pocketfft::BACKWARD
+    (void*)&fft_backward_data,
+    (void*)&fft_backward_data,
+    (void*)&fft_backward_data
 };
 
 static PyUFuncGenericFunction rfft_n_even_functions[] = {
@@ -390,7 +383,7 @@ add_gufuncs(PyObject *dictionary) {
 static int module_loaded = 0;
 
 static int
-_pocketfft_umath_exec(PyObject *m)
+_admiral_umath_exec(PyObject *m)
 {
     // https://docs.python.org/3/howto/isolating-extensions.html#opt-out-limiting-to-one-module-object-per-process
     if (module_loaded) {
@@ -417,8 +410,8 @@ _pocketfft_umath_exec(PyObject *m)
     return 0;
 }
 
-static struct PyModuleDef_Slot _pocketfft_umath_slots[] = {
-    {Py_mod_exec, (void*)_pocketfft_umath_exec},
+static struct PyModuleDef_Slot _admiral_umath_slots[] = {
+    {Py_mod_exec, (void*)_admiral_umath_exec},
 #if PY_VERSION_HEX >= 0x030c00f0  // Python 3.12+
     {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
 #endif
@@ -431,13 +424,13 @@ static struct PyModuleDef_Slot _pocketfft_umath_slots[] = {
 
 static struct PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT,  /* m_base */
-    "_pocketfft_umath",     /* m_name */
+    "_admiral_umath",     /* m_name */
     NULL,                   /* m_doc */
     0,                      /* m_size */
     NULL,                   /* m_methods */
-    _pocketfft_umath_slots, /* m_slots */
+    _admiral_umath_slots, /* m_slots */
 };
 
-PyMODINIT_FUNC PyInit__pocketfft_umath(void) {
+PyMODINIT_FUNC PyInit__admiral_umath(void) {
     return PyModuleDef_Init(&moduledef);
 }
