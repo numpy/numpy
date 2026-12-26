@@ -1827,6 +1827,20 @@ class TestShapeBase:
         sig = inspect.signature(fn)
         assert sig == sig_wrapped
 
+    @pytest.mark.parametrize("sections", [[1], 3])
+    def test_hsplit(self, sections):
+        data = np.array([[1, 2, 3], [4, 5, 6]])
+        mask = np.array([[False, True, False], [False, False, False]])
+
+        result = np.ma.hsplit(masked_array(data, mask=mask), sections)
+
+        assert isinstance(result, list)
+        expected = zip(np.hsplit(data, sections), np.hsplit(mask, sections))
+        for piece, (d, m) in zip(result, expected, strict=True):
+            assert isinstance(piece, MaskedArray)
+            assert_array_equal(piece.data, d)
+            assert_array_equal(piece.mask, m)
+
 
 class TestNDEnumerate:
 

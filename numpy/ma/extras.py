@@ -291,6 +291,18 @@ def _fromnxfunction_single(npfunc, a, /, *args, **kwargs):
 
 
 @_fromnxfunction_function
+def _fromnxfunction_split(npfunc, a, /, *args, **kwargs):
+    """
+    Wraps a NumPy function that splits a single array argument into a list of
+    sub-arrays. Auxiliary args are passed verbatim for both the data and mask calls.
+    """
+
+    data = npfunc(np.asarray(a), *args, **kwargs)
+    mask = npfunc(getmaskarray(a), *args, **kwargs)
+    return [masked_array(data=d, mask=m) for d, m in zip(data, mask)]
+
+
+@_fromnxfunction_function
 def _fromnxfunction_seq(npfunc, arys, /, *args, **kwargs):
     """
     Wraps a NumPy function that can be called with a single sequence of arrays followed
@@ -332,7 +344,7 @@ column_stack = _fromnxfunction_seq(np.column_stack)
 dstack = _fromnxfunction_seq(np.dstack)
 stack = _fromnxfunction_seq(np.stack)
 
-hsplit = _fromnxfunction_single(np.hsplit)
+hsplit = _fromnxfunction_split(np.hsplit)
 diagflat = _fromnxfunction_single(np.diagflat)
 
 
