@@ -1058,6 +1058,11 @@ foreach gen_mtargets : [
     ]
   ],
   [
+    'loops_arithmetic_floor_divide.dispatch.h',
+    'src/umath/loops_arithmetic_floor_divide.dispatch.cpp',
+    use_highway ? [SVE] : []
+  ],
+  [
     'loops_arithmetic_timedelta.dispatch.h',
     'src/umath/loops_arithmetic_timedelta.dispatch.cpp',
     [
