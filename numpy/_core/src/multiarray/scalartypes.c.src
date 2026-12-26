@@ -2132,7 +2132,7 @@ gentype_@name@(PyObject *self, PyObject *const *args, Py_ssize_t len_args)
 /**end repeat**/
 
 static PyObject *
-gentype___copy__(PyObject *self)
+gentype___copy__(PyObject *self, PyObject *NPY_UNUSED(ignored))
 {
     // scalars are immutable, so we can return a new reference
     // the only exceptions are scalars with void dtype
@@ -2869,7 +2869,7 @@ static PyMethodDef gentype_methods[] = {
 
     /* for the copy module */
     {"__copy__",
-        (PyCFunction)gentype___copy__,
+        gentype___copy__,
         METH_NOARGS, NULL},
     {"__deepcopy__",
         (PyCFunction)gentype___deepcopy__,
@@ -3177,8 +3177,9 @@ static PyMethodDef @name@type_methods[] = {
 /************* As_mapping functions for void array scalar ************/
 
 static Py_ssize_t
-voidtype_length(PyVoidScalarObject *self)
+voidtype_length(PyObject *self_obj)
 {
+    PyVoidScalarObject *self = (PyVoidScalarObject *)self_obj;
     if (!PyDataType_HASFIELDS(self->descr)) {
         return 0;
     }
@@ -3189,11 +3190,12 @@ voidtype_length(PyVoidScalarObject *self)
 }
 
 static PyObject *
-voidtype_subscript(PyVoidScalarObject *self, PyObject *ind);
+voidtype_subscript(PyObject *self_obj, PyObject *ind);
 
 static PyObject *
-voidtype_item(PyVoidScalarObject *self, Py_ssize_t n)
+voidtype_item(PyObject *self_obj, Py_ssize_t n)
 {
+    PyVoidScalarObject *self = (PyVoidScalarObject *)self_obj;
     npy_intp m;
     PyObject *flist=NULL;
 
@@ -3212,13 +3214,14 @@ voidtype_item(PyVoidScalarObject *self, Py_ssize_t n)
         return NULL;
     }
 
-    return voidtype_subscript(self, PyTuple_GetItem(flist, n));
+    return voidtype_subscript(self_obj, PyTuple_GetItem(flist, n));
 }
 
 /* get field by name or number */
 static PyObject *
-voidtype_subscript(PyVoidScalarObject *self, PyObject *ind)
+voidtype_subscript(PyObject *self_obj, PyObject *ind)
 {
+    PyVoidScalarObject *self = (PyVoidScalarObject *)self_obj;
     npy_intp n;
     PyObject *ret, *res;
 
@@ -3226,7 +3229,7 @@ voidtype_subscript(PyVoidScalarObject *self, PyObject *ind)
     if (PyDataType_HASFIELDS(self->descr)) {
         n = PyArray_PyIntAsIntp(ind);
         if (!error_converting(n)) {
-            return voidtype_item(self, (Py_ssize_t)n);
+            return voidtype_item(self_obj, (Py_ssize_t)n);
         }
         PyErr_Clear();
     }
@@ -3247,17 +3250,18 @@ voidtype_subscript(PyVoidScalarObject *self, PyObject *ind)
     }
 
     /* every other index behaves as it does on the equivalent 0d array */
-    ret = array_subscript((PyArrayObject *)res, ind);
+    ret = array_subscript(res, ind);
     Py_DECREF(res);
     return ret;
 }
 
 static int
-voidtype_ass_subscript(PyVoidScalarObject *self, PyObject *ind, PyObject *val);
+voidtype_ass_subscript(PyObject *self_obj, PyObject *ind, PyObject *val);
 
 static int
-voidtype_ass_item(PyVoidScalarObject *self, Py_ssize_t n, PyObject *val)
+voidtype_ass_item(PyObject *self_obj, Py_ssize_t n, PyObject *val)
 {
+    PyVoidScalarObject *self = (PyVoidScalarObject *)self_obj;
     npy_intp m;
     PyObject *flist=NULL;
 
@@ -3277,12 +3281,13 @@ voidtype_ass_item(PyVoidScalarObject *self, Py_ssize_t n, PyObject *val)
         return -1;
     }
 
-    return voidtype_ass_subscript(self, PyTuple_GetItem(flist, n), val);
+    return voidtype_ass_subscript(self_obj, PyTuple_GetItem(flist, n), val);
 }
 
 static int
-voidtype_ass_subscript(PyVoidScalarObject *self, PyObject *ind, PyObject *val)
+voidtype_ass_subscript(PyObject *self_obj, PyObject *ind, PyObject *val)
 {
+    PyVoidScalarObject *self = (PyVoidScalarObject *)self_obj;
     npy_intp n;
     char *msg = "invalid index";
 
@@ -3342,7 +3347,7 @@ voidtype_ass_subscript(PyVoidScalarObject *self, PyObject *ind, PyObject *val)
     if (error_converting(n)) {
         goto fail;
     }
-    return voidtype_ass_item(self, (Py_ssize_t)n, val);
+    return voidtype_ass_item(self_obj, (Py_ssize_t)n, val);
 
 fail:
     PyErr_SetString(PyExc_IndexError, msg);
@@ -3350,16 +3355,16 @@ fail:
 }
 
 static PyMappingMethods voidtype_as_mapping = {
-    .mp_length = (lenfunc)voidtype_length,
-    .mp_subscript = (binaryfunc)voidtype_subscript,
-    .mp_ass_subscript = (objobjargproc)voidtype_ass_subscript,
+    .mp_length = voidtype_length,
+    .mp_subscript = voidtype_subscript,
+    .mp_ass_subscript = voidtype_ass_subscript,
 };
 
 
 static PySequenceMethods voidtype_as_sequence = {
-    .sq_length = (lenfunc)voidtype_length,
-    .sq_item = (ssizeargfunc)voidtype_item,
-    .sq_ass_item = (ssizeobjargproc)voidtype_ass_item,
+    .sq_length = voidtype_length,
+    .sq_item = voidtype_item,
+    .sq_ass_item = voidtype_ass_item,
 };
 
 
@@ -3600,8 +3605,9 @@ NPY_NO_EXPORT PyTypeObject PyGenericArrType_Type = {
 
 
 static void
-void_dealloc(PyVoidScalarObject *v)
+void_dealloc(PyObject *self_obj)
 {
+    PyVoidScalarObject *v = (PyVoidScalarObject *)self_obj;
     if (v->flags & NPY_ARRAY_OWNDATA) {
         npy_free_cache(v->obval, Py_SIZE(v));
     }
@@ -4382,9 +4388,9 @@ void_arrtype_hash(PyObject *obj)
        PyErr_SetString(PyExc_TypeError, "unhashable type: 'writeable void-scalar'");
        return -1;
     }
-    len = voidtype_length(p);
+    len = voidtype_length(obj);
     for (n=0; n < len; n++) {
-        element = voidtype_item(p, n);
+        element = voidtype_item(obj, n);
         y = PyObject_Hash(element);
         Py_DECREF(element);
         if (y == -1)
@@ -4400,7 +4406,8 @@ void_arrtype_hash(PyObject *obj)
 
 /*object arrtype getattro and setattro */
 static PyObject *
-object_arrtype_getattro(PyObjectScalarObject *obj, PyObject *attr) {
+object_arrtype_getattro(PyObject *self_obj, PyObject *attr) {
+    PyObjectScalarObject *obj = (PyObjectScalarObject *)self_obj;
     PyObject *res;
 
     /* first look in object and then hand off to generic type */
@@ -4410,11 +4417,12 @@ object_arrtype_getattro(PyObjectScalarObject *obj, PyObject *attr) {
         return res;
     }
     PyErr_Clear();
-    return  PyObject_GenericGetAttr((PyObject *)obj, attr);
+    return  PyObject_GenericGetAttr(self_obj, attr);
 }
 
 static int
-object_arrtype_setattro(PyObjectScalarObject *obj, PyObject *attr, PyObject *val) {
+object_arrtype_setattro(PyObject *self_obj, PyObject *attr, PyObject *val) {
+    PyObjectScalarObject *obj = (PyObjectScalarObject *)self_obj;
     int res;
     /* first look in object and then hand off to generic type */
 
@@ -4423,76 +4431,85 @@ object_arrtype_setattro(PyObjectScalarObject *obj, PyObject *attr, PyObject *val
         return res;
     }
     PyErr_Clear();
-    return PyObject_GenericSetAttr((PyObject *)obj, attr, val);
+    return PyObject_GenericSetAttr(self_obj, attr, val);
 }
 
 static PyObject *
-object_arrtype_concat(PyObjectScalarObject *self, PyObject *other)
+object_arrtype_concat(PyObject *self_obj, PyObject *other)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PySequence_Concat(self->obval, other);
 }
 
 static Py_ssize_t
-object_arrtype_length(PyObjectScalarObject *self)
+object_arrtype_length(PyObject *self_obj)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PyObject_Length(self->obval);
 }
 
 static PyObject *
-object_arrtype_repeat(PyObjectScalarObject *self, Py_ssize_t count)
+object_arrtype_repeat(PyObject *self_obj, Py_ssize_t count)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PySequence_Repeat(self->obval, count);
 }
 
 static PyObject *
-object_arrtype_subscript(PyObjectScalarObject *self, PyObject *key)
+object_arrtype_subscript(PyObject *self_obj, PyObject *key)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PyObject_GetItem(self->obval, key);
 }
 
 static int
-object_arrtype_ass_subscript(PyObjectScalarObject *self, PyObject *key,
+object_arrtype_ass_subscript(PyObject *self_obj, PyObject *key,
                              PyObject *value)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PyObject_SetItem(self->obval, key, value);
 }
 
 static int
-object_arrtype_contains(PyObjectScalarObject *self, PyObject *ob)
+object_arrtype_contains(PyObject *self_obj, PyObject *ob)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PySequence_Contains(self->obval, ob);
 }
 
 static PyObject *
-object_arrtype_inplace_concat(PyObjectScalarObject *self, PyObject *o)
+object_arrtype_inplace_concat(PyObject *self_obj, PyObject *o)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PySequence_InPlaceConcat(self->obval, o);
 }
 
 static PyObject *
-object_arrtype_inplace_repeat(PyObjectScalarObject *self, Py_ssize_t count)
+object_arrtype_inplace_repeat(PyObject *self_obj, Py_ssize_t count)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     return PySequence_InPlaceRepeat(self->obval, count);
 }
 
 static PySequenceMethods object_arrtype_as_sequence = {
-    .sq_length = (lenfunc)object_arrtype_length,
-    .sq_concat = (binaryfunc)object_arrtype_concat,
-    .sq_repeat = (ssizeargfunc)object_arrtype_repeat,
-    .sq_contains = (objobjproc)object_arrtype_contains,
-    .sq_inplace_concat = (binaryfunc)object_arrtype_inplace_concat,
-    .sq_inplace_repeat = (ssizeargfunc)object_arrtype_inplace_repeat,
+    .sq_length = object_arrtype_length,
+    .sq_concat = object_arrtype_concat,
+    .sq_repeat = object_arrtype_repeat,
+    .sq_contains = object_arrtype_contains,
+    .sq_inplace_concat = object_arrtype_inplace_concat,
+    .sq_inplace_repeat = object_arrtype_inplace_repeat,
 };
 
 static PyMappingMethods object_arrtype_as_mapping = {
-    .mp_length = (lenfunc)object_arrtype_length,
-    .mp_subscript = (binaryfunc)object_arrtype_subscript,
-    .mp_ass_subscript = (objobjargproc)object_arrtype_ass_subscript,
+    .mp_length = object_arrtype_length,
+    .mp_subscript = object_arrtype_subscript,
+    .mp_ass_subscript = object_arrtype_ass_subscript,
 };
 
 static int
-object_arrtype_getbuffer(PyObjectScalarObject *self, Py_buffer *view, int flags)
+object_arrtype_getbuffer(PyObject *self_obj, Py_buffer *view, int flags)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     PyBufferProcs *pb = Py_TYPE(self->obval)->tp_as_buffer;
     if (pb == NULL || pb->bf_getbuffer == NULL) {
         PyErr_SetString(PyExc_TypeError,
@@ -4503,8 +4520,9 @@ object_arrtype_getbuffer(PyObjectScalarObject *self, Py_buffer *view, int flags)
 }
 
 static void
-object_arrtype_releasebuffer(PyObjectScalarObject *self, Py_buffer *view)
+object_arrtype_releasebuffer(PyObject *self_obj, Py_buffer *view)
 {
+    PyObjectScalarObject *self = (PyObjectScalarObject *)self_obj;
     PyBufferProcs *pb = Py_TYPE(self->obval)->tp_as_buffer;
     if (pb == NULL) {
         PyErr_SetString(PyExc_TypeError,
@@ -4517,13 +4535,14 @@ object_arrtype_releasebuffer(PyObjectScalarObject *self, Py_buffer *view)
 }
 
 static PyBufferProcs object_arrtype_as_buffer = {
-    .bf_getbuffer = (getbufferproc)object_arrtype_getbuffer,
-    .bf_releasebuffer = (releasebufferproc)object_arrtype_releasebuffer,
+    .bf_getbuffer = object_arrtype_getbuffer,
+    .bf_releasebuffer = object_arrtype_releasebuffer,
 };
 
 static PyObject *
-object_arrtype_call(PyObjectScalarObject *obj, PyObject *args, PyObject *kwds)
+object_arrtype_call(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
+    PyObjectScalarObject *obj = (PyObjectScalarObject *)self_obj;
     return PyObject_Call(obj->obval, args, kwds);
 }
 
@@ -4534,9 +4553,9 @@ NPY_NO_EXPORT PyTypeObject PyObjectArrType_Type = {
     .tp_dealloc = (destructor)object_arrtype_dealloc,
     .tp_as_sequence = &object_arrtype_as_sequence,
     .tp_as_mapping = &object_arrtype_as_mapping,
-    .tp_call = (ternaryfunc)object_arrtype_call,
-    .tp_getattro = (getattrofunc)object_arrtype_getattro,
-    .tp_setattro = (setattrofunc)object_arrtype_setattro,
+    .tp_call = object_arrtype_call,
+    .tp_getattro = object_arrtype_getattro,
+    .tp_setattro = object_arrtype_setattro,
     .tp_as_buffer = &object_arrtype_as_buffer,
     .tp_alloc = object_arrtype_alloc,
 };
@@ -4555,7 +4574,7 @@ gen_arrtype_subscript(PyObject *self, PyObject *key)
 
     res = PyArray_FromScalar(self, NULL);
 
-    ret = array_subscript((PyArrayObject *)res, key);
+    ret = array_subscript(res, key);
     Py_DECREF(res);
     if (ret == NULL) {
         PyErr_SetString(PyExc_IndexError,
@@ -4983,7 +5002,7 @@ initialize_numeric_types(void)
     /**end repeat**/
 
     PyStringArrType_Type.tp_itemsize = sizeof(char);
-    PyVoidArrType_Type.tp_dealloc = (destructor) void_dealloc;
+    PyVoidArrType_Type.tp_dealloc = void_dealloc;
 
     PyArrayIter_Type.tp_iter = PyObject_SelfIter;
     PyArrayMapIter_Type.tp_iter = PyObject_SelfIter;

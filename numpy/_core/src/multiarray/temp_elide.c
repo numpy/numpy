@@ -358,13 +358,13 @@ can_elide_temp(PyObject *olhs, PyObject *orhs, int *cannot)
  */
 NPY_NO_EXPORT int
 try_binary_elide(PyObject * m1, PyObject * m2,
-                 PyObject * (inplace_op)(PyArrayObject * m1, PyObject * m2),
+                 PyObject * (inplace_op)(PyObject * m1, PyObject * m2),
                  PyObject ** res, int commutative)
 {
     /* set when no elision can be done independent of argument order */
     int cannot = 0;
     if (can_elide_temp(m1, m2, &cannot)) {
-        *res = inplace_op((PyArrayObject *)m1, m2);
+        *res = inplace_op(m1, m2);
 #if NPY_ELIDE_DEBUG != 0
         puts("elided temporary in binary op");
 #endif
@@ -372,7 +372,7 @@ try_binary_elide(PyObject * m1, PyObject * m2,
     }
     else if (commutative && !cannot) {
         if (can_elide_temp(m2, m1, &cannot)) {
-            *res = inplace_op((PyArrayObject *)m2, m1);
+            *res = inplace_op(m2, m1);
 #if NPY_ELIDE_DEBUG != 0
             puts("elided temporary in commutative binary op");
 #endif
@@ -414,8 +414,8 @@ can_elide_temp_unary(PyArrayObject * m1)
 }
 
 NPY_NO_EXPORT int
-try_binary_elide(PyArrayObject * m1, PyObject * m2,
-                 PyObject * (inplace_op)(PyArrayObject * m1, PyObject * m2),
+try_binary_elide(PyObject * m1, PyObject * m2,
+                 PyObject * (inplace_op)(PyObject * m1, PyObject * m2),
                  PyObject ** res, int commutative)
 {
     *res = NULL;

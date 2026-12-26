@@ -6118,8 +6118,9 @@ _PyUFuncObject_GET_ITEM_DATA(const PyUFuncObject *obj)
 }
 
 static void
-ufunc_dealloc(PyUFuncObject *ufunc)
+ufunc_dealloc(PyObject *self_obj)
 {
+    PyUFuncObject *ufunc = (PyUFuncObject *)self_obj;
     PyObject_GC_UnTrack((PyObject *)ufunc);
     PyMem_RawFree(ufunc->core_num_dims);
     PyMem_RawFree(ufunc->core_dim_ixs);
@@ -6143,14 +6144,16 @@ ufunc_dealloc(PyUFuncObject *ufunc)
 }
 
 static PyObject *
-ufunc_repr(PyUFuncObject *ufunc)
+ufunc_repr(PyObject *self_obj)
 {
+    PyUFuncObject *ufunc = (PyUFuncObject *)self_obj;
     return PyUnicode_FromFormat("<ufunc '%s'>", ufunc->name);
 }
 
 static int
-ufunc_traverse(PyUFuncObject *self, visitproc visit, void *arg)
+ufunc_traverse(PyObject *self_obj, visitproc visit, void *arg)
 {
+    PyUFuncObject *self = (PyUFuncObject *)self_obj;
     Py_VISIT(self->obj);
     if (self->identity == PyUFunc_IdentityValue) {
         Py_VISIT(self->identity_value);
@@ -7606,15 +7609,15 @@ NPY_NO_EXPORT PyTypeObject PyUFunc_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy.ufunc",
     .tp_basicsize = sizeof(PyUFuncObject),
-    .tp_dealloc = (destructor)ufunc_dealloc,
+    .tp_dealloc = ufunc_dealloc,
     .tp_vectorcall_offset = offsetof(PyUFuncObject, vectorcall),
-    .tp_repr = (reprfunc)ufunc_repr,
+    .tp_repr = ufunc_repr,
     .tp_call = &PyVectorcall_Call,
-    .tp_str = (reprfunc)ufunc_repr,
+    .tp_str = ufunc_repr,
     .tp_flags = Py_TPFLAGS_DEFAULT |
         Py_TPFLAGS_HAVE_VECTORCALL |
         Py_TPFLAGS_HAVE_GC,
-    .tp_traverse = (traverseproc)ufunc_traverse,
+    .tp_traverse = ufunc_traverse,
     .tp_methods = ufunc_methods,
     .tp_getset = ufunc_getset,
     .tp_getattro = PyObject_GenericGetAttr,

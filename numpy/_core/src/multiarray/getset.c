@@ -387,8 +387,9 @@ array_descr_set_internal(PyArrayObject *self, PyObject *arg)
 }
 
 static int
-array_descr_set(PyArrayObject *self, PyObject *arg)
+array_descr_set(PyObject *self_obj, PyObject *arg, void *NPY_UNUSED(ignored))
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     if (arg == NULL) {
         PyErr_SetString(PyExc_AttributeError,
                 "Cannot delete array dtype");
@@ -786,7 +787,7 @@ NPY_NO_EXPORT PyGetSetDef array_getsetlist[] = {
         NULL, NULL},
     {"dtype",
         (getter)array_descr_get,
-        (setter)array_descr_set,
+        array_descr_set,
         NULL, NULL},
     {"real",
         (getter)array_real_get,

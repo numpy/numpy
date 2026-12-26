@@ -336,8 +336,9 @@ arrayiter_next(PyObject *it_obj)
 }
 
 static void
-arrayiter_dealloc(PyArrayIterObject *it)
+arrayiter_dealloc(PyObject *it_obj)
 {
+    PyArrayIterObject *it = (PyArrayIterObject *)it_obj;
     /*
      * Note that it is possible to statically allocate a PyArrayIterObject,
      * which does not call this function.
@@ -347,8 +348,9 @@ arrayiter_dealloc(PyArrayIterObject *it)
 }
 
 static Py_ssize_t
-iter_length(PyArrayIterObject *self)
+iter_length(PyObject *self_obj)
 {
+    PyArrayIterObject *self = (PyArrayIterObject *)self_obj;
     return self->size;
 }
 
@@ -512,8 +514,9 @@ iter_subscript_int(PyArrayIterObject *self, PyArrayObject *ind,
 
 /* Always returns arrays */
 NPY_NO_EXPORT PyObject *
-iter_subscript(PyArrayIterObject *self, PyObject *ind)
+iter_subscript(PyObject *self_obj, PyObject *ind)
 {
+    PyArrayIterObject *self = (PyArrayIterObject *)self_obj;
     PyObject *ret = NULL;
 
     int index_type;
@@ -549,7 +552,7 @@ iter_subscript(PyArrayIterObject *self, PyObject *ind)
             goto finish;
         }
 
-        ret = iter_subscript(self, ind);
+        ret = iter_subscript(self_obj, ind);
         Py_DECREF(ind);
         goto finish;
     }
@@ -770,8 +773,9 @@ iter_ass_sub_int(PyArrayIterObject *self, PyArrayObject *ind,
 }
 
 NPY_NO_EXPORT int
-iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
+iter_ass_subscript(PyObject *self_obj, PyObject *ind, PyObject *val)
 {
+    PyArrayIterObject *self = (PyArrayIterObject *)self_obj;
     if (val == NULL) {
         PyErr_SetString(PyExc_TypeError,
                 "Cannot delete iterator elements");
@@ -823,7 +827,7 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
             goto finish;
         }
 
-        ret = iter_ass_subscript(self, ind, val);
+        ret = iter_ass_subscript(self_obj, ind, val);
         Py_DECREF(ind);
         goto finish;
     }
@@ -944,9 +948,9 @@ finish:
 
 
 static PyMappingMethods iter_as_mapping = {
-    (lenfunc)iter_length,                   /*mp_length*/
-    (binaryfunc)iter_subscript,             /*mp_subscript*/
-    (objobjargproc)iter_ass_subscript,      /*mp_ass_subscript*/
+    iter_length,                            /*mp_length*/
+    iter_subscript,                         /*mp_subscript*/
+    iter_ass_subscript,                     /*mp_ass_subscript*/
 };
 
 
@@ -1030,15 +1034,16 @@ static PyMethodDef iter_methods[] = {
 };
 
 static PyObject *
-iter_richcompare(PyArrayIterObject *self, PyObject *other, int cmp_op)
+iter_richcompare(PyObject *self_obj, PyObject *other, int cmp_op)
 {
+    PyArrayIterObject *self = (PyArrayIterObject *)self_obj;
     PyArrayObject *new;
     PyObject *ret;
     new = (PyArrayObject *)iter_array(self, NULL, NULL);
     if (new == NULL) {
         return NULL;
     }
-    ret = array_richcompare(new, other, cmp_op);
+    ret = array_richcompare((PyObject *)new, other, cmp_op);
     PyArray_ResolveWritebackIfCopy(new);
     Py_DECREF(new);
     return ret;
@@ -1098,11 +1103,11 @@ NPY_NO_EXPORT PyTypeObject PyArrayIter_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy.flatiter",
     .tp_basicsize = sizeof(PyArrayIterObject),
-    .tp_dealloc = (destructor)arrayiter_dealloc,
+    .tp_dealloc = arrayiter_dealloc,
     .tp_free = PyObject_Free,
     .tp_as_mapping = &iter_as_mapping,
     .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_richcompare = (richcmpfunc)iter_richcompare,
+    .tp_richcompare = iter_richcompare,
     .tp_iternext = arrayiter_next,
     .tp_methods = iter_methods,
     .tp_members = iter_members,
@@ -1394,8 +1399,9 @@ arraymultiter_new(PyTypeObject *NPY_UNUSED(subtype), PyObject *args,
 }
 
 static PyObject *
-arraymultiter_next(PyArrayMultiIterObject *multi)
+arraymultiter_next(PyObject *multi_obj)
 {
+    PyArrayMultiIterObject *multi = (PyArrayMultiIterObject *)multi_obj;
     PyObject *ret;
     int i, n;
 
@@ -1419,8 +1425,9 @@ arraymultiter_next(PyArrayMultiIterObject *multi)
 }
 
 static void
-arraymultiter_dealloc(PyArrayMultiIterObject *multi)
+arraymultiter_dealloc(PyObject *multi_obj)
 {
+    PyArrayMultiIterObject *multi = (PyArrayMultiIterObject *)multi_obj;
     int i;
 
     for (i = 0; i < multi->numiter; i++) {
@@ -1522,10 +1529,10 @@ NPY_NO_EXPORT PyTypeObject PyArrayMultiIter_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy.broadcast",
     .tp_basicsize = sizeof(PyArrayMultiIterObject),
-    .tp_dealloc = (destructor)arraymultiter_dealloc,
+    .tp_dealloc = arraymultiter_dealloc,
     .tp_free = PyObject_Free,
     .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_iternext = (iternextfunc)arraymultiter_next,
+    .tp_iternext = arraymultiter_next,
     .tp_methods = arraymultiter_methods,
     .tp_members = arraymultiter_members,
     .tp_getset = arraymultiter_getsetlist,
@@ -1534,7 +1541,7 @@ NPY_NO_EXPORT PyTypeObject PyArrayMultiIter_Type = {
 
 /*========================= Neighborhood iterator ======================*/
 
-static void neighiter_dealloc(PyArrayNeighborhoodIterObject* iter);
+static void neighiter_dealloc(PyObject *iter_obj);
 
 static char* _set_constant(PyArrayNeighborhoodIterObject* iter,
         PyArrayObject *fill)
@@ -1787,8 +1794,9 @@ clean_x:
     return NULL;
 }
 
-static void neighiter_dealloc(PyArrayNeighborhoodIterObject* iter)
+static void neighiter_dealloc(PyObject *iter_obj)
 {
+    PyArrayNeighborhoodIterObject *iter = (PyArrayNeighborhoodIterObject *)iter_obj;
     if (iter->mode == NPY_NEIGHBORHOOD_ITER_CONSTANT_PADDING) {
         if (PyArray_ISOBJECT(iter->_internal_iter->ao)) {
             Py_DECREF(*(PyObject**)iter->constant);
@@ -1805,7 +1813,7 @@ NPY_NO_EXPORT PyTypeObject PyArrayNeighborhoodIter_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy.neigh_internal_iter",
     .tp_basicsize = sizeof(PyArrayNeighborhoodIterObject),
-    .tp_dealloc = (destructor)neighiter_dealloc,
+    .tp_dealloc = neighiter_dealloc,
     .tp_free = PyObject_Free,
     .tp_flags = Py_TPFLAGS_DEFAULT,
 };

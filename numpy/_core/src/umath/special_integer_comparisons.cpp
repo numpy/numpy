@@ -175,8 +175,8 @@ get_value_range(PyObject *value, int type_num, int *range)
  */
 static NPY_CASTING
 resolve_descriptors_with_scalars(
-    PyArrayMethodObject *self, PyArray_DTypeMeta **dtypes,
-    PyArray_Descr **given_descrs, PyObject *const *input_scalars,
+    PyArrayMethodObject *self, PyArray_DTypeMeta *const *dtypes,
+    PyArray_Descr *const *given_descrs, PyObject *const *input_scalars,
     PyArray_Descr **loop_descrs, npy_intp *view_offset)
 {
     int value_range = 0;
@@ -314,8 +314,8 @@ get_loop(PyArrayMethod_Context *context,
  * check for that.
  */
 static int
-pyint_comparison_promoter(PyUFuncObject *NPY_UNUSED(ufunc),
-        PyArray_DTypeMeta *op_dtypes[], PyArray_DTypeMeta *signature[],
+pyint_comparison_promoter(PyObject *NPY_UNUSED(ufunc),
+        PyArray_DTypeMeta *const op_dtypes[], PyArray_DTypeMeta *const signature[],
         PyArray_DTypeMeta *new_op_dtypes[])
 {
     new_op_dtypes[0] = NPY_DT_NewRef(&PyArray_ObjectDType);

@@ -28,31 +28,31 @@
  * Forward declarations. Might want to move functions around instead
  */
 static PyObject *
-array_inplace_add(PyArrayObject *m1, PyObject *m2);
+array_inplace_add(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_subtract(PyArrayObject *m1, PyObject *m2);
+array_inplace_subtract(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_multiply(PyArrayObject *m1, PyObject *m2);
+array_inplace_multiply(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_true_divide(PyArrayObject *m1, PyObject *m2);
+array_inplace_true_divide(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_floor_divide(PyArrayObject *m1, PyObject *m2);
+array_inplace_floor_divide(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_bitwise_and(PyArrayObject *m1, PyObject *m2);
+array_inplace_bitwise_and(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_bitwise_or(PyArrayObject *m1, PyObject *m2);
+array_inplace_bitwise_or(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_bitwise_xor(PyArrayObject *m1, PyObject *m2);
+array_inplace_bitwise_xor(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_left_shift(PyArrayObject *m1, PyObject *m2);
+array_inplace_left_shift(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_right_shift(PyArrayObject *m1, PyObject *m2);
+array_inplace_right_shift(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_remainder(PyArrayObject *m1, PyObject *m2);
+array_inplace_remainder(PyObject *m1, PyObject *m2);
 static PyObject *
-array_inplace_power(PyArrayObject *a1, PyObject *o2, PyObject *NPY_UNUSED(modulo));
+array_inplace_power(PyObject *a1, PyObject *o2, PyObject *NPY_UNUSED(modulo));
 static PyObject *
-array_inplace_matrix_multiply(PyArrayObject *m1, PyObject *m2);
+array_inplace_matrix_multiply(PyObject *self_obj, PyObject *other);
 
 /*
  * Dictionary can contain any of the numeric operations, by name.
@@ -221,10 +221,10 @@ PyArray_GenericUnaryFunction(PyArrayObject *m1, PyObject *op)
 }
 
 static PyObject *
-PyArray_GenericInplaceBinaryFunction(PyArrayObject *m1,
+PyArray_GenericInplaceBinaryFunction(PyObject *m1,
                                      PyObject *m2, PyObject *op)
 {
-    PyObject *args[3] = {(PyObject *)m1, m2, (PyObject *)m1};
+    PyObject *args[3] = {m1, m2, m1};
     return PyObject_Vectorcall(op, args, 3, NULL);
 }
 
@@ -293,13 +293,14 @@ array_matrix_multiply(PyObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_matrix_multiply(PyArrayObject *self, PyObject *other)
+array_inplace_matrix_multiply(PyObject *self_obj, PyObject *other)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     multiarray_umath_state *state = _npy_module_state;
-    INPLACE_GIVE_UP_IF_NEEDED(self, other,
+    INPLACE_GIVE_UP_IF_NEEDED(self_obj, other,
             nb_inplace_matrix_multiply, array_inplace_matrix_multiply);
 
-    PyObject *args = PyTuple_Pack(3, self, other, self);
+    PyObject *args = PyTuple_Pack(3, self_obj, other, self_obj);
     if (args == NULL) {
         return NULL;
     }
@@ -414,8 +415,9 @@ array_power(PyObject *a1, PyObject *o2, PyObject *modulo)
 }
 
 static PyObject *
-array_positive(PyArrayObject *m1)
+array_positive(PyObject *m1_obj)
 {
+    PyArrayObject *m1 = (PyArrayObject *)m1_obj;
     multiarray_umath_state *state = _npy_module_state;
     if (can_elide_temp_unary(m1)) {
         return PyArray_GenericInplaceUnaryFunction(m1, state->n_ops.positive);
@@ -424,8 +426,9 @@ array_positive(PyArrayObject *m1)
 }
 
 static PyObject *
-array_negative(PyArrayObject *m1)
+array_negative(PyObject *m1_obj)
 {
+    PyArrayObject *m1 = (PyArrayObject *)m1_obj;
     multiarray_umath_state *state = _npy_module_state;
     if (can_elide_temp_unary(m1)) {
         return PyArray_GenericInplaceUnaryFunction(m1, state->n_ops.negative);
@@ -434,8 +437,9 @@ array_negative(PyArrayObject *m1)
 }
 
 static PyObject *
-array_absolute(PyArrayObject *m1)
+array_absolute(PyObject *m1_obj)
 {
+    PyArrayObject *m1 = (PyArrayObject *)m1_obj;
     multiarray_umath_state *state = _npy_module_state;
     if (can_elide_temp_unary(m1) && !PyArray_ISCOMPLEX(m1)) {
         return PyArray_GenericInplaceUnaryFunction(m1, state->n_ops.absolute);
@@ -444,8 +448,9 @@ array_absolute(PyArrayObject *m1)
 }
 
 static PyObject *
-array_invert(PyArrayObject *m1)
+array_invert(PyObject *m1_obj)
 {
+    PyArrayObject *m1 = (PyArrayObject *)m1_obj;
     multiarray_umath_state *state = _npy_module_state;
     if (can_elide_temp_unary(m1)) {
         return PyArray_GenericInplaceUnaryFunction(m1, state->n_ops.invert);
@@ -514,7 +519,7 @@ array_bitwise_xor(PyObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_add(PyArrayObject *m1, PyObject *m2)
+array_inplace_add(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_add, array_inplace_add);
@@ -522,7 +527,7 @@ array_inplace_add(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_subtract(PyArrayObject *m1, PyObject *m2)
+array_inplace_subtract(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_subtract, array_inplace_subtract);
@@ -530,7 +535,7 @@ array_inplace_subtract(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_multiply(PyArrayObject *m1, PyObject *m2)
+array_inplace_multiply(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_multiply, array_inplace_multiply);
@@ -538,7 +543,7 @@ array_inplace_multiply(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_remainder(PyArrayObject *m1, PyObject *m2)
+array_inplace_remainder(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_remainder, array_inplace_remainder);
@@ -546,7 +551,7 @@ array_inplace_remainder(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_power(PyArrayObject *a1, PyObject *o2, PyObject *NPY_UNUSED(modulo))
+array_inplace_power(PyObject *a1, PyObject *o2, PyObject *NPY_UNUSED(modulo))
 {
     /* modulo is ignored! */
     PyObject *value = NULL;
@@ -554,14 +559,14 @@ array_inplace_power(PyArrayObject *a1, PyObject *o2, PyObject *NPY_UNUSED(modulo
     INPLACE_GIVE_UP_IF_NEEDED(
             a1, o2, nb_inplace_power, array_inplace_power);
 
-    if (fast_scalar_power((PyObject *) a1, o2, 1, &value) != 0) {
+    if (fast_scalar_power(a1, o2, 1, &value) != 0) {
         value = PyArray_GenericInplaceBinaryFunction(a1, o2, _npy_module_state->n_ops.power);
     }
     return value;
 }
 
 static PyObject *
-array_inplace_left_shift(PyArrayObject *m1, PyObject *m2)
+array_inplace_left_shift(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_lshift, array_inplace_left_shift);
@@ -569,7 +574,7 @@ array_inplace_left_shift(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_right_shift(PyArrayObject *m1, PyObject *m2)
+array_inplace_right_shift(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_rshift, array_inplace_right_shift);
@@ -577,7 +582,7 @@ array_inplace_right_shift(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_bitwise_and(PyArrayObject *m1, PyObject *m2)
+array_inplace_bitwise_and(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_and, array_inplace_bitwise_and);
@@ -585,7 +590,7 @@ array_inplace_bitwise_and(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_bitwise_or(PyArrayObject *m1, PyObject *m2)
+array_inplace_bitwise_or(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_or, array_inplace_bitwise_or);
@@ -593,7 +598,7 @@ array_inplace_bitwise_or(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_bitwise_xor(PyArrayObject *m1, PyObject *m2)
+array_inplace_bitwise_xor(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_xor, array_inplace_bitwise_xor);
@@ -628,7 +633,7 @@ array_true_divide(PyObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_floor_divide(PyArrayObject *m1, PyObject *m2)
+array_inplace_floor_divide(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_floor_divide, array_inplace_floor_divide);
@@ -637,7 +642,7 @@ array_inplace_floor_divide(PyArrayObject *m1, PyObject *m2)
 }
 
 static PyObject *
-array_inplace_true_divide(PyArrayObject *m1, PyObject *m2)
+array_inplace_true_divide(PyObject *m1, PyObject *m2)
 {
     INPLACE_GIVE_UP_IF_NEEDED(
             m1, m2, nb_inplace_true_divide, array_inplace_true_divide);
@@ -723,20 +728,23 @@ array_scalar_forward(PyArrayObject *v,
 
 
 NPY_NO_EXPORT PyObject *
-array_float(PyArrayObject *v)
+array_float(PyObject *v_obj)
 {
-    return array_scalar_forward(v, &PyNumber_Float, " in ndarray.__float__");
+    return array_scalar_forward((PyArrayObject *)v_obj, &PyNumber_Float,
+                                " in ndarray.__float__");
 }
 
 NPY_NO_EXPORT PyObject *
-array_int(PyArrayObject *v)
+array_int(PyObject *v_obj)
 {
-    return array_scalar_forward(v, &PyNumber_Long, " in ndarray.__int__");
+    return array_scalar_forward((PyArrayObject *)v_obj, &PyNumber_Long,
+                                " in ndarray.__int__");
 }
 
 static PyObject *
-array_index(PyArrayObject *v)
+array_index(PyObject *v_obj)
 {
+    PyArrayObject *v = (PyArrayObject *)v_obj;
     if (!PyArray_ISINTEGER(v) || PyArray_NDIM(v) != 0) {
         PyErr_SetString(PyExc_TypeError,
             "only integer scalar arrays can be converted to a scalar index");
@@ -753,38 +761,38 @@ NPY_NO_EXPORT PyNumberMethods array_as_number = {
     .nb_remainder = array_remainder,
     .nb_divmod = array_divmod,
     .nb_power = (ternaryfunc)array_power,
-    .nb_negative = (unaryfunc)array_negative,
-    .nb_positive = (unaryfunc)array_positive,
-    .nb_absolute = (unaryfunc)array_absolute,
+    .nb_negative = array_negative,
+    .nb_positive = array_positive,
+    .nb_absolute = array_absolute,
     .nb_bool = _array_nonzero,
-    .nb_invert = (unaryfunc)array_invert,
+    .nb_invert = array_invert,
     .nb_lshift = array_left_shift,
     .nb_rshift = array_right_shift,
     .nb_and = array_bitwise_and,
     .nb_xor = array_bitwise_xor,
     .nb_or = array_bitwise_or,
 
-    .nb_int = (unaryfunc)array_int,
-    .nb_float = (unaryfunc)array_float,
+    .nb_int = array_int,
+    .nb_float = array_float,
 
-    .nb_inplace_add = (binaryfunc)array_inplace_add,
-    .nb_inplace_subtract = (binaryfunc)array_inplace_subtract,
-    .nb_inplace_multiply = (binaryfunc)array_inplace_multiply,
-    .nb_inplace_remainder = (binaryfunc)array_inplace_remainder,
-    .nb_inplace_power = (ternaryfunc)array_inplace_power,
-    .nb_inplace_lshift = (binaryfunc)array_inplace_left_shift,
-    .nb_inplace_rshift = (binaryfunc)array_inplace_right_shift,
-    .nb_inplace_and = (binaryfunc)array_inplace_bitwise_and,
-    .nb_inplace_xor = (binaryfunc)array_inplace_bitwise_xor,
-    .nb_inplace_or = (binaryfunc)array_inplace_bitwise_or,
+    .nb_inplace_add = array_inplace_add,
+    .nb_inplace_subtract = array_inplace_subtract,
+    .nb_inplace_multiply = array_inplace_multiply,
+    .nb_inplace_remainder = array_inplace_remainder,
+    .nb_inplace_power = array_inplace_power,
+    .nb_inplace_lshift = array_inplace_left_shift,
+    .nb_inplace_rshift = array_inplace_right_shift,
+    .nb_inplace_and = array_inplace_bitwise_and,
+    .nb_inplace_xor = array_inplace_bitwise_xor,
+    .nb_inplace_or = array_inplace_bitwise_or,
 
     .nb_floor_divide = array_floor_divide,
     .nb_true_divide = array_true_divide,
-    .nb_inplace_floor_divide = (binaryfunc)array_inplace_floor_divide,
-    .nb_inplace_true_divide = (binaryfunc)array_inplace_true_divide,
+    .nb_inplace_floor_divide = array_inplace_floor_divide,
+    .nb_inplace_true_divide = array_inplace_true_divide,
 
-    .nb_index = (unaryfunc)array_index,
+    .nb_index = array_index,
 
     .nb_matrix_multiply = array_matrix_multiply,
-    .nb_inplace_matrix_multiply = (binaryfunc)array_inplace_matrix_multiply,
+    .nb_inplace_matrix_multiply = array_inplace_matrix_multiply,
 };

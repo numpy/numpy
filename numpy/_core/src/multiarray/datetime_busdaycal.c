@@ -345,8 +345,9 @@ fail:
 }
 
 static int
-busdaycalendar_init(NpyBusDayCalendar *self, PyObject *args, PyObject *kwds)
+busdaycalendar_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
+    NpyBusDayCalendar *self = (NpyBusDayCalendar *)self_obj;
     static char *kwlist[] = {"weekmask", "holidays", NULL};
     int i, busdays_in_weekmask;
 
@@ -397,15 +398,16 @@ busdaycalendar_init(NpyBusDayCalendar *self, PyObject *args, PyObject *kwds)
 
 /* The holidays list is raw memory, so the only reference held is the type. */
 static int
-busdaycalendar_traverse(NpyBusDayCalendar *self, visitproc visit, void *arg)
+busdaycalendar_traverse(PyObject *self_obj, visitproc visit, void *arg)
 {
-    Py_VISIT(Py_TYPE(self));
+    Py_VISIT(Py_TYPE(self_obj));
     return 0;
 }
 
 static void
-busdaycalendar_dealloc(NpyBusDayCalendar *self)
+busdaycalendar_dealloc(PyObject *self_obj)
 {
+    NpyBusDayCalendar *self = (NpyBusDayCalendar *)self_obj;
     PyObject_GC_UnTrack(self);
 
     /* Clear the holidays */
