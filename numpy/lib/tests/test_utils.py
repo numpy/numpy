@@ -78,3 +78,14 @@ def test_drop_metadata_identity_and_copy(dtype):
     # If there is any, it is dropped (subforms are checked above)
     dtype = np.dtype(dtype, metadata={1: 2})
     assert _utils_impl.drop_metadata(dtype).metadata is None
+
+
+@pytest.mark.parametrize("obj, expected", [
+    (None, "Get help information for an array"),
+    ("polyval", "Evaluate a polynomial at specific values."),
+])
+def test_info_respects_output(obj, expected):
+    # gh-33524: the docstring went to stdout instead of output
+    out = StringIO()
+    np.info(obj, output=out)
+    assert expected in out.getvalue()
