@@ -2034,7 +2034,12 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     Parameters
     ----------
     A : {(M,), (..., M, N)} array_like
-        Input vector or stack of matrices.
+        Input vector or stack of matrices. A vector is treated as a
+        ``(1, M)`` matrix, whose only singular value is ``norm(A)``.
+        If ``tol`` and ``rtol`` are both None, a nonzero vector has rank 1.
+        This differs from the equivalent ``(1, M)`` matrix when
+        ``M * eps >= 1``, since the default threshold is then at least
+        the singular value and that matrix has rank 0.
     tol : (...) array_like, float, optional
         Threshold below which SVD values are considered zero. If `tol` is
         None, and ``S`` is an array with singular values for `M`, and
@@ -2043,7 +2048,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     hermitian : bool, optional
         If True, `A` is assumed to be Hermitian (symmetric if real-valued),
         enabling a more efficient method for finding singular values.
-        Defaults to False.
+        Defaults to False. Ignored for vector input.
     rtol : (...) array_like, float, optional
         Parameter for the relative tolerance component. Only ``tol`` or
         ``rtol`` can be set at a time. Defaults to ``max(M, N) * eps``.
@@ -2120,7 +2125,46 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
 
     A = asarray(A)
     if A.ndim < 2:
-        return int(not all(A == 0))
+        # A vector (or scalar) is treated as a 1 x N matrix, whose only
+        # singular value S is its 2-norm.
+
+        # Default tolerance: the historical 1-D result, 1 unless all entries
+        # are zero, is kept.  For the equivalent 1 x N matrix, S > S * N * eps
+        # only holds for nonzero S when N * eps < 1, so when N * eps >= 1 that
+        # matrix has rank 0 even if it is nonzero.
+        if tol is None and rtol is None:
+            return int(not all(A == 0))
+
+        # Compute in floating point.
+        if not issubclass(A.dtype.type, inexact):
+            A = A.astype(float)
+
+        # Largest absolute entry (0 for an empty input).
+        amax = abs(A).max(initial=0)
+
+        # 2-norm, scaled by amax to avoid overflow/underflow.
+        if amax == 0:
+            # all zeros (or empty)
+            S = amax
+        elif not isfinite(amax):
+            # inf or nan entries: scaling is not possible
+            S = amax
+        else:
+            S = amax * norm(A / amax)
+
+        # Apply the tolerance as in the 2-D path, so that array-like ``tol``
+        # and ``rtol`` broadcast the same way.
+        S = asarray(S)
+        if tol is None:
+            rtol = asarray(rtol)[..., newaxis]
+            tol = S * rtol
+        else:
+            tol = asarray(tol)[..., newaxis]
+
+        rank = count_nonzero(S > tol, axis=-1)
+        if rank.ndim == 0:
+            return int(rank)
+        return rank
 
     S = svd(A, compute_uv=False, hermitian=hermitian)
 
