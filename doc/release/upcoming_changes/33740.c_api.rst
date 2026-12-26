@@ -1,0 +1,5 @@
+``traverse_context`` may be non-``NULL``
+----------------------------------------
+The ``traverse_context`` argument that NumPy passes to a traverse loop, such
+as the clear loop of a user DType, was always ``NULL`` and may now point to
+data that is private to NumPy.
