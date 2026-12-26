@@ -42,6 +42,10 @@ jobs:
             args: "-Dallow-noblas=false"
             runner: ubuntu-24.04-ppc64le-p10
             compiler: "clang"
+          - name: "ppc64le/gcc - baseline(Power10/VSX4)"
+            args: "-Dallow-noblas=false -Dcpu-baseline=vsx4 -Dcpu-dispatch=none"
+            runner: ubuntu-24.04-ppc64le-p10
+            compiler: "gcc"
           - name: "s390x/gcc - baseline(default)"
             args: "-Dallow-noblas=false"
             runner: ubuntu-24.04-s390x
