@@ -170,9 +170,6 @@ class FlatIterIndexing(Benchmark):
     def time_flat_ellipsis_index(self):
         self.a.flat[...]
 
-    def time_flat_bool_index_0d(self):
-        self.a.flat[True]
-
     def time_flat_int_index(self):
         self.a.flat[1_000_000]
 

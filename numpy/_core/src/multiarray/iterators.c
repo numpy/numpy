@@ -554,29 +554,6 @@ iter_subscript(PyArrayIterObject *self, PyObject *ind)
         goto finish;
     }
 
-    // Single boolean index
-    else if (indices[0].type == HAS_0D_BOOL) {
-        /* Deprecated 2025-07, NumPy 2.4 */
-        if (DEPRECATE("Indexing flat iterators with a 0-dimensional boolean index is deprecated "
-                      "and may be removed in a future version. (Deprecated NumPy 2.4)") < 0) {
-            goto finish;
-        }
-        if (indices[0].value) {
-            ret = PyArray_ToScalar(self->dataptr, self->ao);
-            goto finish;
-        }
-        else { /* empty array */
-            npy_intp ii = 0;
-            Py_INCREF(dtype);
-            ret = PyArray_NewFromDescr(Py_TYPE(self->ao),
-                                       dtype,
-                                       1, &ii,
-                                       NULL, NULL, 0,
-                                       (PyObject *)self->ao);
-            goto finish;
-        }
-    }
-
     PyArray_ITER_RESET(self);
 
     if (index_type == HAS_INTEGER) {
@@ -825,20 +802,6 @@ iter_ass_subscript(PyArrayIterObject *self, PyObject *ind, PyObject *val)
 
         ret = iter_ass_subscript(self, ind, val);
         Py_DECREF(ind);
-        goto finish;
-    }
-
-    // Single boolean index
-    else if (indices[0].type == HAS_0D_BOOL) {
-        /* Deprecated 2025-07, NumPy 2.4 */
-        if (DEPRECATE("Indexing flat iterators with a 0-dimensional boolean index is deprecated "
-                      "and may be removed in a future version. (Deprecated NumPy 2.4)") < 0) {
-            goto finish;
-        }
-        ret = 0;
-        if (indices[0].value) {
-            ret = PyArray_Pack(PyArray_DESCR(self->ao), self->dataptr, val);
-        }
         goto finish;
     }
 
