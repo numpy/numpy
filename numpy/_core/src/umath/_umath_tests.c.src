@@ -936,10 +936,9 @@ UMath_Tests_restore_loop(PyObject *NPY_UNUSED(dummy), PyObject *args)
 }
 
 /*
- * create_unary_ufunc(): Return a fresh unary d->d ufunc (negation).
- * A new ufunc is created on every call, so its dispatch state is
- * guaranteed to be untouched (used to test loop replacement before
- * the first call).
+ * Return a fresh ufunc so tests can control when dispatch is cached.
+ * Float64 negation tests loop replacement. The intp resolver must raise
+ * even after its method has been cached.
  */
 static void
 _double_negation_loop(char **args, npy_intp const *dimensions,
@@ -959,14 +958,60 @@ static PyUFuncGenericFunction _fresh_unary_functions[] = {
 static const char _fresh_unary_types[] = {NPY_DOUBLE, NPY_DOUBLE};
 static void *const _fresh_unary_data[] = {NULL};
 
+static NPY_CASTING
+unary_error_resolve_descriptors(
+        struct PyArrayMethodObject_tag *NPY_UNUSED(method),
+        PyArray_DTypeMeta *const *NPY_UNUSED(dtypes),
+        PyArray_Descr *const *NPY_UNUSED(given_descrs),
+        PyArray_Descr **NPY_UNUSED(loop_descrs),
+        npy_intp *NPY_UNUSED(view_offset))
+{
+    PyErr_SetString(PyExc_TypeError, "unary descriptor resolution failed");
+    return (NPY_CASTING)-1;
+}
+
+static int
+unary_unexpected_loop(PyArrayMethod_Context *NPY_UNUSED(context),
+        char *const *NPY_UNUSED(data),
+        const npy_intp *NPY_UNUSED(dimensions),
+        const npy_intp *NPY_UNUSED(strides), NpyAuxData *NPY_UNUSED(auxdata))
+{
+    PyErr_SetString(PyExc_AssertionError,
+            "unary loop executed without descriptor resolution");
+    return -1;
+}
+
 static PyObject *
 UMath_Tests_create_unary_ufunc(PyObject *NPY_UNUSED(dummy),
                                PyObject *NPY_UNUSED(args))
 {
-    return PyUFunc_FromFuncAndData(
+    PyObject *ufunc = PyUFunc_FromFuncAndData(
             _fresh_unary_functions, _fresh_unary_data, _fresh_unary_types,
             1, 1, 1, PyUFunc_None, "fresh_unary",
-            "fresh unary float64 test ufunc (negation)", 0);
+            "Negate float64 and reject intp during descriptor resolution.", 0);
+    if (ufunc == NULL) {
+        return NULL;
+    }
+    PyArray_DTypeMeta *dtypes[] = {&PyArray_IntpDType, &PyArray_IntpDType};
+    PyType_Slot slots[] = {
+        {NPY_METH_resolve_descriptors, &unary_error_resolve_descriptors},
+        {NPY_METH_strided_loop, &unary_unexpected_loop},
+        {0, NULL},
+    };
+    PyArrayMethod_Spec spec = {
+        .name = "unary_resolver_error",
+        .nin = 1,
+        .nout = 1,
+        .casting = NPY_NO_CASTING,
+        .flags = NPY_METH_REQUIRES_PYAPI,
+        .dtypes = dtypes,
+        .slots = slots,
+    };
+    if (PyUFunc_AddLoopFromSpec(ufunc, &spec) < 0) {
+        Py_DECREF(ufunc);
+        return NULL;
+    }
+    return ufunc;
 }
 
 static PyMethodDef UMath_TestsMethods[] = {
@@ -984,8 +1029,7 @@ static PyMethodDef UMath_TestsMethods[] = {
      "Restore a ufunc loop previously replaced by replace_loop().\n"
      "Arguments: ufunc, capsule\n"},
     {"create_unary_ufunc", UMath_Tests_create_unary_ufunc, METH_NOARGS,
-     "Create a fresh unary float64 ufunc (negation) with untouched "
-     "dispatch state.\n"},
+     "Create a fresh unary ufunc that negates float64 and rejects intp.\n"},
     {NULL, NULL, 0, NULL}        /* Sentinel */
 };
 
