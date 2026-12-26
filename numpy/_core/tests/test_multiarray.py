@@ -271,6 +271,19 @@ class TestFlags:
         assert a.__array_interface__['data'][1] is not writeable
         assert np.asarray(MyArr()).flags.writeable is writeable
 
+    def test_array_struct_structured_dtype(self):
+        a = np.zeros(3, dtype=[("a", "i4"), ("b", "f8")])
+
+        class MyArr:
+            __array_struct__ = a.__array_struct__
+
+        b = np.asarray(MyArr())
+        assert b.dtype == a.dtype
+        assert b.flags.writeable
+        assert b.flags.c_contiguous
+        b["a"] = 1
+        assert_equal(a["a"], 1)
+
     def test_otherflags(self):
         arr = np.arange(10)
         assert_equal(arr.flags.carray, True)
