@@ -40,9 +40,13 @@
 #include "npy_config.h"
 
 #include "numpy/arrayscalars.h"
+#include "bfloat16/bfloat16_math.h"
 
 /* Half binary format */
 #define NPY_HALF_BINFMT_NAME IEEE_binary16
+
+/* BFloat16 binary format */
+#define NPY_BFLOAT16_BINFMT_NAME bfloat16
 
 /* Float binary format */
 #if NPY_BITSOF_FLOAT == 32
@@ -119,6 +123,7 @@ typedef enum TrimMode
                               TrimMode trim, int pad_left, int exp_digits);
 
 make_dragon4_typedecl(Half, npy_half)
+make_dragon4_typedecl(BFloat16, npy_bfloat16)
 make_dragon4_typedecl(Float, npy_float)
 make_dragon4_typedecl(Double, npy_double)
 make_dragon4_typedecl(LongDouble, npy_longdouble)

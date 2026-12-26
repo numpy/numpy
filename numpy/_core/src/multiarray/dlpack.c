@@ -292,6 +292,9 @@ fill_dl_tensor_information(
     else if (PyDataType_ISUNSIGNED(dtype)) {
         managed_dtype.code = kDLUInt;
     }
+    else if (PyDataType_TYPENUM(dtype) == NPY_BFLOAT16) {
+        managed_dtype.code = kDLBfloat;
+    }
     else if (PyDataType_ISFLOAT(dtype)) {
         // We can't be sure that the dtype is
         // IEEE or padded.
@@ -869,8 +872,15 @@ from_dlpack(PyObject *self,
         }
     }
     else {
+        /* Check registry first so third-party dtypes (e.g. ml_dtypes) can override kDLBfloat -> fallback to native bfloat16. */
         descr = dlpack_dtype_registry_lookup(
                 (uint8_t)dl_tensor.dtype.code, bits);
+        if (descr == NULL &&
+                dl_tensor.dtype.code == kDLBfloat && bits == 16 &&
+                PyErr_ExceptionMatches(PyExc_BufferError)) {
+            PyErr_Clear();
+            descr = PyArray_DescrFromType(NPY_BFLOAT16);
+        }
         if (descr == NULL) {
             Py_DECREF(capsule);
             return NULL;
