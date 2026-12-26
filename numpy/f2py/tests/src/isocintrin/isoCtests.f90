@@ -68,4 +68,20 @@
         integer(c_long), intent(out), dimension(3) :: C
         C = A + B
       end subroutine add_clong_arr
+      subroutine not_cbool(a, b, c)
+        use iso_c_binding, only: c_bool
+        implicit none
+        logical(c_bool), intent(in) :: a
+        logical(c_bool), intent(out) :: b
+        logical(c_bool), intent(inout), dimension(3) :: c
+        b = .not. a
+        c = .not. c
+      end subroutine not_cbool
+      function is_positive_cbool(n) result(r)
+        use iso_c_binding, only: c_bool
+        implicit none
+        integer, intent(in) :: n
+        logical(c_bool) :: r
+        r = n > 0
+      end function is_positive_cbool
   end module coddity

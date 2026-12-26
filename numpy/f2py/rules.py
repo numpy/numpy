@@ -741,7 +741,14 @@ rout_rules = [
 
 ################ Rules for arguments ##################
 
+def _islogical_unsigned_char(var):
+    # logical(c_bool) is mapped to unsigned_char (see _isocbind.py)
+    return (var.get('typespec') == 'logical'
+            and capi_maps.getctype(var) == 'unsigned_char')
+
+
 typedef_need_dict = {islong_long: 'long_long',
+                     _islogical_unsigned_char: 'unsigned_char',
                      islong_double: 'long_double',
                      islong_complex: 'complex_long_double',
                      isunsigned_char: 'unsigned_char',
