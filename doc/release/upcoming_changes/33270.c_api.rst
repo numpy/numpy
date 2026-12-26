@@ -1,0 +1,6 @@
+User DTypes can convert Python scalars after descriptor resolution
+-----------------------------------------------------------------
+The new ``NPY_DT_REPACK_PYSCALARS`` flag lets a DType convert Python numeric
+scalars directly to the input descriptor selected by a ufunc or the
+destination descriptor of `numpy.copyto`. This avoids an intermediate cast
+between potentially incompatible instances of a parametric DType.

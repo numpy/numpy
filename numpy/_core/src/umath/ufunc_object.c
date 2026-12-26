@@ -4679,6 +4679,9 @@ resolve_descriptors(int nop,
     int n_cleanup = 0;
     PyArray_Descr *original_descrs[NPY_MAXARGS];
 
+    int deferred[NPY_MAXARGS];
+    int n_deferred = 0;
+
     NPY_UF_DBG_PRINT("Resolving the descriptors\n");
 
     if (NPY_UNLIKELY(ufuncimpl->resolve_descriptors_with_scalars != NULL)) {
@@ -4766,6 +4769,20 @@ resolve_descriptors(int nop,
             if (new_descr == NULL) {
                 goto finish;
             }
+            /*
+             * Let the resolver see the usual descriptor, but avoid packing
+             * the scalar into an instance that may not cast to the one
+             * selected by the loop.
+             */
+            if (i < ufunc->nin &&
+                    (signature[i]->flags & NPY_DT_REPACK_PYSCALARS) &&
+                    (PyArray_FLAGS(operands[i]) & NPY_ARRAY_WAS_PYTHON_LITERAL) &&
+                    NPY_DTYPE(new_descr) == signature[i]) {
+                original_descrs[i] = new_descr;
+                n_cleanup = i + 1;
+                deferred[n_deferred++] = i;
+                continue;
+            }
             int res = npy_update_operand_for_scalar(
                 &operands[i], input, new_descr, casting);
             Py_DECREF(new_descr);
@@ -4822,6 +4839,14 @@ resolve_descriptors(int nop,
                 "signature is not possible under the casting rule %s",
                 ufunc_get_name_cstr(ufunc), npy_casting_to_string(casting));
         goto finish;
+    }
+    for (int j = 0; j < n_deferred; j++) {
+        int i = deferred[j];
+        PyObject *input = inputs == NULL ? NULL : inputs[i];
+        if (npy_update_operand_for_scalar(
+                &operands[i], input, dtypes[i], casting) < 0) {
+            goto finish;
+        }
     }
     retval = 0;
 

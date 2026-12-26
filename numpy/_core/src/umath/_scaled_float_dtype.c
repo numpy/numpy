@@ -18,6 +18,7 @@
 #include "numpy/ndarrayobject.h"
 #include "numpy/ufuncobject.h"
 
+#include "abstractdtypes.h"
 #include "array_method.h"
 #include "common.h"
 #include "numpy/npy_math.h"
@@ -78,7 +79,8 @@ sfloat_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
     if (other == &PyArray_HalfDType) {
         return NPY_DT_NewRef(other);
     }
-    if (NPY_DT_is_legacy(other) && other->type_num == NPY_DOUBLE) {
+    if (other == &PyArray_PyFloatDType || other == &PyArray_PyLongDType ||
+            (NPY_DT_is_legacy(other) && other->type_num == NPY_DOUBLE)) {
         Py_INCREF(cls);
         return cls;
     }
@@ -122,14 +124,17 @@ sfloat_getitem(char *data, PyArrayObject *arr)
 static int
 sfloat_setitem(PyArray_Descr *descr_, PyObject *obj, char *data)
 {
-    if (!PyFloat_CheckExact(obj)) {
+    if (!PyFloat_CheckExact(obj) && !PyLong_CheckExact(obj)) {
         PyErr_SetString(PyExc_NotImplementedError,
-                "Currently only accepts floats");
+                "Currently only accepts floats and integers");
         return -1;
     }
 
     PyArray_SFloatDescr *descr = (PyArray_SFloatDescr *)descr_;
     double value = PyFloat_AsDouble(obj);
+    if (value == -1.0 && PyErr_Occurred()) {
+        return -1;
+    }
     value /= descr->scaling;
 
     memcpy(data, &value, sizeof(double));
@@ -262,7 +267,7 @@ static PyArray_DTypeMeta PyArray_SFloatDType = {{{
     }},
     .type_num = -1,
     .scalar_type = NULL,
-    .flags = NPY_DT_PARAMETRIC | NPY_DT_NUMERIC,
+    .flags = NPY_DT_PARAMETRIC | NPY_DT_NUMERIC | NPY_DT_REPACK_PYSCALARS,
     .dt_slots = &sfloat_slots,
 };
 
@@ -1224,6 +1229,17 @@ sfloat_init_ufuncs(void) {
     promoter_dtypes[0] = double_DType;
     promoter_dtypes[1] = &PyArray_SFloatDType;
     res = sfloat_add_loop("multiply", 3, promoter_dtypes, promoter);
+
+    /* Exercise descriptor resolution with Python scalar inputs. */
+    if (res == 0) {
+        promoter_dtypes[0] = &PyArray_PyFloatDType;
+        res = sfloat_add_loop("hypot", 3, promoter_dtypes, promoter);
+    }
+    if (res == 0) {
+        promoter_dtypes[0] = &PyArray_SFloatDType;
+        promoter_dtypes[1] = &PyArray_PyFloatDType;
+        res = sfloat_add_loop("hypot", 3, promoter_dtypes, promoter);
+    }
     Py_DECREF(promoter);
     if (res < 0) {
         return -1;

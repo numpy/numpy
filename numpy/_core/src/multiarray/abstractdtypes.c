@@ -419,11 +419,13 @@ npy_update_operand_for_scalar(
 {
     if (PyArray_EquivTypes(PyArray_DESCR(*operand), descr)) {
         /*
-        * TODO: This is an unfortunate work-around for legacy type resolvers
-        *       (see `convert_ufunc_arguments` in `ufunc_object.c`), that
-        *       currently forces us to replace the array.
-        */
-        if (!(PyArray_FLAGS(*operand) & NPY_ARRAY_WAS_PYTHON_INT)) {
+         * Python integers require replacement for legacy type resolvers
+         * (see `convert_ufunc_arguments` in `ufunc_object.c`). Opted-in
+         * DTypes also need their own descriptor even when it is equivalent
+         * to the temporary's descriptor.
+         */
+        if (!(PyArray_FLAGS(*operand) & NPY_ARRAY_WAS_PYTHON_INT) &&
+                !(NPY_DTYPE(descr)->flags & NPY_DT_REPACK_PYSCALARS)) {
             return 0;
         }
     }
