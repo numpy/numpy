@@ -1598,17 +1598,39 @@ def polyroots(c):
     if len(c) == 2:
         return np.array([-c[0] / c[1]])
 
-    # Use a rotated companion matrix for numerical precision.
-    # Reversing the companion matrix is a similarity transform, so the
-    # eigenvalues (the roots) are unchanged mathematically, but the balancing
-    # performed by the eigenvalue solver is more accurate when the matrix is
-    # well-scaled for the solver. This matters for polynomials with a large
-    # dynamic range between coefficients, e.g. ``Polynomial([-1, -4e7, 1]).``
-    # roots() where the small root is near the origin and the large root is
-    # ~4e7.  Without the rotation, the small root loses ~19% relative precision
-    # (gh-33768).  See gh-27881 for the related inconsistency with numpy.roots.
-    m = polycompanion(c)[::-1, ::-1]
+    m = polycompanion(c)
     r = np.linalg.eigvals(m)
+
+    # The eigenvalue solver can lose relative accuracy on small isolated
+    # roots when the coefficients span a large dynamic range (gh-33768).
+    # Polish such roots with a few Newton steps, accepting a step only if it
+    # is small compared with the largest root magnitude so that poor initial
+    # estimates are never moved far away.
+    r = np.asarray(r)
+    if r.size:
+        max_abs = np.max(np.abs(r))
+        if np.isfinite(max_abs) and max_abs > 0:
+            step_limit = 1e-3 * max_abs
+            for i in range(r.size):
+                x = r[i]
+                if not (np.isfinite(x) and np.abs(x) < 0.5):
+                    continue
+                for _ in range(2):
+                    p = c[-1]
+                    dp = 0
+                    for k in range(len(c) - 2, -1, -1):
+                        dp = dp * x + p
+                        p = p * x + c[k]
+                    if dp == 0 or not np.isfinite(p) or not np.isfinite(dp):
+                        break
+                    step = p / dp
+                    if not np.isfinite(step) or np.abs(step) > step_limit:
+                        break
+                    nx = x - step
+                    if not np.isfinite(nx):
+                        break
+                    x = nx
+                r[i] = x
     r.sort()
 
     # backwards compat: return real values if possible

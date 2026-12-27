@@ -12,6 +12,7 @@ import numpy as np
 import numpy.polynomial.polynomial as poly
 from numpy.testing import (
     assert_,
+    assert_allclose,
     assert_almost_equal,
     assert_array_equal,
     assert_equal,
@@ -591,7 +592,13 @@ class TestMisc:
         # gh-33768: polynomials with a very large dynamic range between
         # coefficients must not lose accuracy in the small root.
         res = poly.polyroots([-1, -4e7, 1])
-        assert_almost_equal(res, [-2.5e-08, 4e7], decimal=7)
+        assert_allclose(res, [-2.5e-8, 4e7], rtol=1e-6)
+        res = poly.polyroots([-1, 1e8, 1])
+        assert_allclose(res, [-1e8, 1e-8], rtol=1e-6)
+        res = poly.polyroots([-1, -4e8, 1])
+        assert_allclose(res, [-2.5e-9, 4e8], rtol=1e-6)
+        res = poly.polyroots([-1e8, -4e15, 1e8])
+        assert_allclose(res, [-2.5e-8, 4e7], rtol=1e-6)
 
     def test_polyfit(self):
         def f(x):
