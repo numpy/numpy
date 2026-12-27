@@ -120,7 +120,12 @@ _add_pytype_mapping(multiarray_umath_state *state,
                 state->pytype_to_dtype_hash, &key, value, &stored) < 0) {
         return -1;
     }
-    assert(stored == value);
+    if (stored != value) {
+        /* Already mapped, possibly by a concurrent registration. */
+        PyErr_SetString(PyExc_RuntimeError,
+                "Can only map one python type to DType.");
+        return -1;
+    }
     Py_INCREF(key);
     Py_INCREF(value);
     return 0;
