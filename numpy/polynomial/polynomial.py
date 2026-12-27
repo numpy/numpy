@@ -1598,7 +1598,16 @@ def polyroots(c):
     if len(c) == 2:
         return np.array([-c[0] / c[1]])
 
-    m = polycompanion(c)
+    # Use a rotated companion matrix for numerical precision.
+    # Reversing the companion matrix is a similarity transform, so the
+    # eigenvalues (the roots) are unchanged mathematically, but the balancing
+    # performed by the eigenvalue solver is more accurate when the matrix is
+    # well-scaled for the solver. This matters for polynomials with a large
+    # dynamic range between coefficients, e.g. ``Polynomial([-1, -4e7, 1]).``
+    # roots() where the small root is near the origin and the large root is
+    # ~4e7.  Without the rotation, the small root loses ~19% relative precision
+    # (gh-33768).  See gh-27881 for the related inconsistency with numpy.roots.
+    m = polycompanion(c)[::-1, ::-1]
     r = np.linalg.eigvals(m)
     r.sort()
 

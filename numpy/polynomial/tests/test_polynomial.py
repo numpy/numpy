@@ -588,6 +588,11 @@ class TestMisc:
             # to take into account numerical calculation error.
             assert_almost_equal(res, tgt, 14 - int(np.log10(i)))
 
+        # gh-33768: polynomials with a very large dynamic range between
+        # coefficients must not lose accuracy in the small root.
+        res = poly.polyroots([-1, -4e7, 1])
+        assert_almost_equal(res, [-2.5e-08, 4e7], decimal=7)
+
     def test_polyfit(self):
         def f(x):
             return x * (x - 1) * (x - 2)
