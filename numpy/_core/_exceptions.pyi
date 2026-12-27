@@ -14,8 +14,12 @@ class _UFuncNoLoopError(UFuncTypeError):
     dtypes: tuple[np.dtype, ...]
     def __init__(self, /, ufunc: np.ufunc, dtypes: Iterable[np.dtype]) -> None: ...
 
+class _UFuncNoReductionLoopError(_UFuncNoLoopError):
+    method: Final[str]
+    def __init__(self, /, ufunc: np.ufunc, dtypes: Iterable[np.dtype], method: str) -> None: ...
+
 class _UFuncBinaryResolutionError(_UFuncNoLoopError):
-    dtypes: tuple[np.dtype, np.dtype]  # pyrefly: ignore[bad-override]
+    dtypes: tuple[np.dtype, np.dtype]  # pyrefly: ignore[bad-override]  # ty: ignore[incompatible-mutable-override]
     def __init__(self, /, ufunc: np.ufunc, dtypes: Iterable[np.dtype]) -> None: ...
 
 class _UFuncCastingError(UFuncTypeError):

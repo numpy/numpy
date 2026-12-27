@@ -470,7 +470,8 @@ _check_compatibility_with_new_dtype(
             return NULL;
         }
         PyObject *safe = PyObject_CallFunctionObjArgs(
-                state->runtime_imports._view_is_safe, dtype, type, NULL);
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._view_is_safe),
+                dtype, type, NULL);
         if (safe == NULL) {
             return NULL;
         }

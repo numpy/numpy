@@ -191,8 +191,9 @@ npy_ObjectGCD(PyObject *i1, PyObject *i2)
                 &state->runtime_imports.internal_gcd_func) == -1) {
             return NULL;
         }
-        gcd = PyObject_Vectorcall(state->runtime_imports.internal_gcd_func,
-                                  args, 2, NULL);
+        gcd = PyObject_Vectorcall(
+                NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.internal_gcd_func),
+                args, 2, NULL);
         if (gcd == NULL) {
             return NULL;
         }

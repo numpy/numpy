@@ -1265,7 +1265,7 @@ def gradient(f, *varargs, axis=None, edge_order=1):
                 # take the sign from a comparison in the original dtype since
                 # the true difference may need 65 bits.
                 if distances.dtype.itemsize == 8:
-                    u = distances.view(np.uint64)
+                    u = distances.view(f"{distances.dtype.byteorder}u8")
                 else:
                     u = distances.astype(np.uint64)
                 d = np.diff(u)

@@ -308,7 +308,8 @@ def _set_mem_rlimit(max_mem=None):
 
 
 def _commit_to_sha(commit):
-    p = spin.util.run(['git', 'rev-parse', commit], output=False, echo=False)
+    p = spin.util.run(['git', 'rev-parse', '--verify', f'{commit}^{{commit}}'],
+                      output=False, echo=False, sys_exit=False)
     if p.returncode != 0:
         raise (
             click.ClickException(
@@ -320,13 +321,20 @@ def _commit_to_sha(commit):
 
 
 def _dirty_git_working_dir():
-    # Changes to the working directory
-    p0 = spin.util.run(['git', 'diff-files', '--quiet'])
+    # `git status` ignores timestamp-only changes.
+    # Capture stderr separately so Git diagnostics don't trigger the warning.
+    p = spin.util.run(['git', 'status', '--porcelain', '--untracked-files=no'],
+                      output=False, echo=False, sys_exit=False,
+                      stderr=subprocess.PIPE)
 
-    # Staged changes
-    p1 = spin.util.run(['git', 'diff-index', '--quiet', '--cached', 'HEAD'])
+    if p.returncode != 0:
+        # A failing `git` is not mistaken for uncommitted changes.
+        raise click.ClickException(
+            'Could not check for uncommitted changes:\n'
+            f'{p.stderr.decode("utf-8", errors="replace").strip()}'
+        )
 
-    return (p0.returncode != 0 or p1.returncode != 0)
+    return bool(p.stdout.strip())
 
 
 def _run_asv(cmd):
@@ -495,7 +503,9 @@ def bench(ctx, tests, compare, verbose, quick, factor, cpu_affinity,
         # Ensure that we don't have uncommitted changes
         commit_a, commit_b = [_commit_to_sha(c) for c in commits]
 
-        if commit_b == 'HEAD' and _dirty_git_working_dir():
+        # Uncommitted changes differ from what is benchmarked only if the
+        # second commit is the one checked out, however it was named.
+        if commit_b == _commit_to_sha('HEAD') and _dirty_git_working_dir():
             click.secho(
                 "WARNING: you have uncommitted changes --- "
                 "these will NOT be benchmarked!",

@@ -1,18 +1,16 @@
-from __future__ import annotations
-
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 
 
 class Object:
-    def __ceil__(self) -> Object:
+    def __ceil__(self) -> Self:
         return self
 
-    def __floor__(self) -> Object:
+    def __floor__(self) -> Self:
         return self
 
-    def __trunc__(self) -> Object:
+    def __trunc__(self) -> Self:
         return self
 
     def __ge__(self, value: object) -> bool:

@@ -5,6 +5,9 @@
 
 #include "numpy/npy_common.h"
 #include "module_state_fields.h"
+#ifndef __cplusplus
+#include "npy_atomic_helpers.h"
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -44,9 +47,6 @@ npy_import(const char *module, const char *attr)
     return ret;
 }
 
-NPY_NO_EXPORT int
-init_import_mutex(void);
-
 /*! \brief Import a Python object from an entry point string.
 
  * The name should be of the form "(module ':')? (object '.')* attr".
@@ -72,6 +72,12 @@ npy_import_entry_point(const char *entry_point);
  */
 NPY_NO_EXPORT int
 npy_cache_import_runtime(const char *module, const char *attr, PyObject **obj);
+
+/*
+ * Read a slot filled by npy_cache_import_runtime with
+ * NPY_ATOMIC_LOAD_PTR_RELAXED. A relaxed load suffices because that call
+ * already synchronized with the thread that filled it.
+ */
 
 #ifdef __cplusplus
 }

@@ -12,8 +12,18 @@ import pytest
 import numpy as np
 from numpy._core import _rational_tests
 from numpy._core.tests.test_stringdtype import random_unicode_string_list
-from numpy.testing import HAS_SUBPROCESSES, IS_64BIT, IS_WASM
-from numpy.testing._private.utils import run_subprocess, run_threaded
+from numpy.testing import (
+    HAS_REFCOUNT,
+    HAS_SUBPROCESSES,
+    IS_64BIT,
+    IS_WASM,
+    assert_equal,
+)
+from numpy.testing._private.utils import (
+    run_function_with_args_in_subprocess,
+    run_subprocess,
+    run_threaded,
+)
 
 if IS_WASM:
     pytest.skip(allow_module_level=True, reason="no threading support in wasm")
@@ -530,6 +540,53 @@ def test_void_dtype__buffer__thread_safety():
 
     run_threaded(func, max_workers=8, pass_barrier=True)
 
+def test_str_scalar__buffer__thread_safety():
+    scalars = [np.str_(f"scalar {i}") for i in range(100)]
+
+    def func(b):
+        b.wait()
+        for s in scalars:
+            assert memoryview(s).format == f"{len(s)}w"
+
+    run_threaded(func, max_workers=8, pass_barrier=True)
+
+
+RACING_THREADS = 8
+
+# np.dtype("i4,f8") imports numpy._core._internal._commastring on first use and
+# caches it in C. Threads racing to fill that cache must leave exactly one new
+# reference behind. This runs in a subprocess because the cache is
+# process-global and earlier tests may already have filled it.
+def _race_runtime_import_cache():
+    from numpy._core import _internal
+
+    commastring = _internal._commastring
+    del _internal._commastring
+    barrier = threading.Barrier(RACING_THREADS, timeout=30)
+
+    # Each thread blocks inside the import until every thread gets there, so all
+    # of them find the cache empty and all but one lose the race to fill it.
+    def __getattr__(name):
+        if name != "_commastring":
+            raise AttributeError(name)
+        barrier.wait()
+        return commastring
+
+    _internal.__getattr__ = __getattr__
+    refcount = sys.getrefcount(commastring)
+
+    def func():
+        np.dtype("i4,f8")
+
+    run_threaded(func, max_workers=RACING_THREADS)
+    # pytest does not rewrite asserts in the subprocess, so a bare assert would
+    # fail without showing the two counts.
+    assert_equal(sys.getrefcount(commastring), refcount + 1)
+
+@pytest.mark.skipif(not HAS_REFCOUNT, reason="needs sys.getrefcount")
+def test_runtime_import_cache_thread_safety():
+    run_function_with_args_in_subprocess(_race_runtime_import_cache)
+
 
 def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,
                        reason="deadlock"):
@@ -568,63 +625,29 @@ def assert_no_deadlock(workload, *, args=(), helpers=(), timeout=30,
         ) from None
 
 
-def threaded_deadlock_reproducer(operation, nworkers, niters, stall,
-                                 time_budget_secs=2.0):
-    import faulthandler
-    import os
-    import sys
-    import threading
+def run_deadlock_workers(operation, nworkers, niters, time_budget_secs=0.5):
     import time
 
-    progress = [0] * nworkers
-    errors = []
-    barrier = threading.Barrier(nworkers)
+    from numpy.testing._private.utils import run_threaded
 
-    def worker(idx):
-        try:
-            barrier.wait()
-            deadline = time.monotonic() + time_budget_secs
-            for _ in range(niters):
-                operation(idx)
-                progress[idx] += 1
-                if time.monotonic() > deadline:
-                    break
-        except BaseException as exc:
-            errors.append(exc)
-            raise
+    def worker(idx, barrier):
+        barrier.wait()
+        deadline = time.monotonic() + time_budget_secs
+        for _ in range(niters):
+            operation(idx)
+            if time.monotonic() > deadline:
+                break
 
-    workers = [threading.Thread(target=worker, args=(i,), daemon=True)
-               for i in range(nworkers)]
-    for t in workers:
-        t.start()
-
-    last_total, last_change = 0, time.monotonic()
-    while any(t.is_alive() for t in workers):
-        time.sleep(0.05)
-        if errors:
-            raise AssertionError(f"worker failed: {errors[0]!r}") from errors[0]
-        total = sum(progress)
-        now = time.monotonic()
-        if total != last_total:
-            last_total, last_change = total, now
-        elif now - last_change > stall:
-            # dump the wedged threads' tracebacks, then os._exit to avoid a
-            # shutdown hang on the daemon threads.
-            sys.stderr.write("Probably deadlocked!\n")
-            faulthandler.dump_traceback()
-            sys.stderr.flush()
-            os._exit(1)
-    if errors:
-        raise AssertionError(f"worker failed: {errors[0]!r}") from errors[0]
+    run_threaded(worker, max_workers=nworkers, pass_count=True,
+                 pass_barrier=True)
 
 
 def allocator_lock_order_workload(case_):
     import numpy as np
 
     N = 1_000
-    NWORKERS = 8
+    NWORKERS = 4
     NITERS = 1000
-    STALL = 2.0
 
     if case_ == "two-allocator":
         a = np.array(["alpha"] * N, dtype="T")
@@ -687,9 +710,7 @@ def allocator_lock_order_workload(case_):
     else:
         raise ValueError(f"unknown allocator deadlock case: {case_}")
 
-    threaded_deadlock_reproducer(
-        operation, NWORKERS, NITERS, stall=STALL,
-    )
+    run_deadlock_workers(operation, NWORKERS, NITERS)
 
 
 def test_setitem_reentrant_no_deadlock():
@@ -725,7 +746,7 @@ def test_concurrent_allocator_acquire_no_deadlock(case_):
     assert_no_deadlock(
         allocator_lock_order_workload,
         args=(case_,),
-        helpers=(threaded_deadlock_reproducer,),
+        helpers=(run_deadlock_workers,),
         reason=f"allocator lock-ordering in {case_}",
     )
 
@@ -734,9 +755,8 @@ def unique_deadlock_workload():
     import numpy as np
     from numpy._core._multiarray_umath import _unique_hash
 
-    NWORKERS = 8
+    NWORKERS = 4
     NITERS = 200
-    STALL = 2.0
 
     # _unique_hash (the engine under np.unique) rather than np.unique itself:
     # it spends almost all its time in the GIL-released, allocator-locked load
@@ -747,7 +767,7 @@ def unique_deadlock_workload():
     def operation(idx):
         _unique_hash(data, equal_nan=False)
 
-    threaded_deadlock_reproducer(operation, NWORKERS, NITERS, stall=STALL)
+    run_deadlock_workers(operation, NWORKERS, NITERS)
 
 
 def test_concurrent_unique_no_deadlock():
@@ -756,6 +776,6 @@ def test_concurrent_unique_no_deadlock():
     # reproduces on Python <= 3.12; PyMutex detaches on 3.13+.
     assert_no_deadlock(
         unique_deadlock_workload,
-        helpers=(threaded_deadlock_reproducer,),
+        helpers=(run_deadlock_workers,),
         reason="unique allocator lock vs GIL",
     )

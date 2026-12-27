@@ -643,7 +643,7 @@ def histogram_bin_edges(a, bins=10, range=None, weights=None):
     Examples
     --------
     >>> import numpy as np
-    >>> arr = np.array([0, 0, 0, 1, 2, 3, 3, 4, 5])
+    >>> arr = np.array([0, 0, 0, 1, 2, 3, 3, 4, 5], dtype=float)
     >>> np.histogram_bin_edges(arr, bins='auto', range=(0, 1))
     array([0.  , 0.25, 0.5 , 0.75, 1.  ])
     >>> np.histogram_bin_edges(arr, bins=2)

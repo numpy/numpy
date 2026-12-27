@@ -123,7 +123,8 @@ assert_type(def_gen.standard_normal(size=_nd), np.ndarray[Any, Any])  # mypy qui
 assert_type(def_gen.standard_normal(size=_2d), npt.Array2D[np.float64])
 assert_type(def_gen.standard_normal(size=1, dtype=np.float32), npt.Array1D[np.float32])
 assert_type(def_gen.standard_normal(size=1, dtype="f4"), npt.Array1D[np.float32])
-assert_type(def_gen.standard_normal(size=_nd, dtype=np.float32), np.ndarray[Any, Any])  # mypy quirk; pyright infers NDArray[float32]
+# mypy quirk; pyright infers NDArray[float32]
+assert_type(def_gen.standard_normal(size=_nd, dtype=np.float32), np.ndarray[Any, Any])
 assert_type(def_gen.standard_normal(size=_2d, dtype=np.float32), npt.Array2D[np.float32])
 assert_type(def_gen.standard_normal(size=_2d, dtype="float32"), npt.Array2D[np.float32])
 assert_type(def_gen.standard_normal(size=1, dtype=np.float64), npt.Array1D[np.float64])
@@ -1016,7 +1017,8 @@ assert_type(def_gen.multinomial([[10], [20]], [1 / 6.0] * 6), npt.NDArray[np.int
 assert_type(def_gen.multivariate_hypergeometric([3, 5, 7], 2), npt.Array1D[np.int64])
 assert_type(def_gen.multivariate_hypergeometric(np.array([3, 5, 7]), 2), npt.Array1D[np.int64])
 assert_type(def_gen.multivariate_hypergeometric(np.array([3, 5, 7]), 2, size=4), npt.Array2D[np.int64])
-assert_type(def_gen.multivariate_hypergeometric(np.array([3, 5, 7]), 2, size=_nd), np.ndarray[Any, Any])  # mypy quirk; pyright infers NDArray[int64]
+# mypy quirk; pyright infers NDArray[int64]
+assert_type(def_gen.multivariate_hypergeometric(np.array([3, 5, 7]), 2, size=_nd), np.ndarray[Any, Any])
 assert_type(def_gen.multivariate_hypergeometric(np.array([3, 5, 7]), 2, size=_1d), npt.Array2D[np.int64])
 assert_type(def_gen.multivariate_hypergeometric(np.array([3, 5, 7]), 2, size=_2d), npt.Array3D[np.int64])
 assert_type(def_gen.multivariate_hypergeometric([3, 5, 7], 2, method="count"), npt.Array1D[np.int64])
@@ -1611,7 +1613,10 @@ assert_type(random_st.choice(["pooh", "rabbit", "piglet", "Christopher"]), Any)
 assert_type(random_st.choice(["pooh", "rabbit", "piglet", "Christopher"], 3), npt.NDArray[Any])
 assert_type(random_st.choice(["pooh", "rabbit", "piglet", "Christopher"], 3, p=[1 / 4] * 4), npt.NDArray[Any])
 assert_type(random_st.choice(["pooh", "rabbit", "piglet", "Christopher"], 3, replace=True), npt.NDArray[Any])
-assert_type(random_st.choice(["pooh", "rabbit", "piglet", "Christopher"], 3, replace=False, p=np.array([1 / 8, 1 / 8, 1 / 2, 1 / 4])), npt.NDArray[Any])
+assert_type(
+    random_st.choice(["pooh", "rabbit", "piglet", "Christopher"], 3, replace=False, p=np.array([1 / 8, 1 / 8, 1 / 2, 1 / 4])),
+    npt.NDArray[Any],
+)
 
 assert_type(random_st.dirichlet([0.5, 0.5]), npt.NDArray[np.float64])
 assert_type(random_st.dirichlet(np.array([0.5, 0.5])), npt.NDArray[np.float64])

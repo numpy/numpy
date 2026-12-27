@@ -110,9 +110,9 @@ class finfo(Generic[_FloatingT_co]):
 
     #
     @cached_property
-    def epsneg(self, /) -> _FloatingT_co: ...
+    def epsneg(self, /) -> _FloatingT_co: ...  # ty: ignore[invalid-generic-class]
     @cached_property
-    def resolution(self, /) -> _FloatingT_co: ...
+    def resolution(self, /) -> _FloatingT_co: ...  # ty: ignore[invalid-generic-class]
     @cached_property
     def machep(self, /) -> int: ...
     @cached_property
@@ -122,4 +122,4 @@ class finfo(Generic[_FloatingT_co]):
     @cached_property
     def iexp(self, /) -> int: ...
     @cached_property
-    def tiny(self, /) -> _FloatingT_co: ...
+    def tiny(self, /) -> _FloatingT_co: ...  # ty: ignore[invalid-generic-class]

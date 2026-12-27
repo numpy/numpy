@@ -1404,6 +1404,13 @@ class TestGradient:
 
         assert_array_equal(result, np.ones(4))
 
+    @pytest.mark.parametrize("dtype", ["<i8", ">i8", "<u8", ">u8"])
+    def test_integer_spacing_byteorder(self, dtype):
+        f = np.array([0.0, 2.0, 6.0, 12.0])
+        x = np.array([0, 1, 3, 6], dtype=dtype)
+        assert_array_equal(gradient(f, x), np.full(4, 2.0))
+        assert_array_equal(gradient(-f[::-1], x[::-1]), np.full(4, -2.0))
+
     def test_return_type(self):
         res = np.gradient(([1, 2], [2, 3]))
         assert type(res) is tuple
@@ -2493,6 +2500,18 @@ class TestUnwrap:
         p = np.array([0, 1, 2, -1, 0], dtype=np.int32)
         swapped = p.astype(p.dtype.newbyteorder())
         assert_array_equal(unwrap(swapped, period=4), unwrap(p, period=4))
+
+    @pytest.mark.parametrize("dtype",
+        [np.float16, np.float32, np.float64, np.longdouble])
+    def test_nan_no_invalid_fpe(self, dtype):
+        a = np.array([0.0, np.nan, 3.0, -3.0], dtype=dtype)
+        with np.errstate(invalid="raise"):
+            res = unwrap(a)
+        assert_array_equal(res, np.array([0.0, np.nan, np.nan, np.nan], dtype=dtype))
+        p = np.array([0.0, 3.0, -3.0], dtype=dtype)
+        with np.errstate(invalid="raise"):
+            res_disc = unwrap(p, discont=np.nan)
+        assert_array_equal(res_disc, unwrap(p, discont=0))
 
     def test_custom_dtype(self):
         # quaddtype <= 1.0.0 corrupts unrelated dtype promotions for the

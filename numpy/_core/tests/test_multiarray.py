@@ -24,6 +24,7 @@ from contextlib import contextmanager
 # Need to test an object that does not fully implement math interface
 from datetime import datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -284,6 +285,16 @@ class TestFlags:
         assert_equal(arr.flags.writebackifcopy, False)
         assert_equal(arr.flags['X'], False)
         assert_equal(arr.flags['WRITEBACKIFCOPY'], False)
+
+    def test_setflags_uic_false_keeps_base(self):
+        # gh-11255: clearing uic released the base of any view
+        base = np.arange(10)
+        view = base[2:5]
+        base_ref = weakref.ref(base)
+        del base
+        view.setflags(uic=False)
+        assert base_ref() is not None
+        assert view.base is base_ref()
 
     def test_non_ascii_flag_setitem_raises_keyerror(self):
         arr = np.arange(10)
@@ -675,6 +686,67 @@ class TestArrayConstruction:
 
 
 class TestAssignment:
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
+    @pytest.mark.parametrize("dtype, assign", [
+        pytest.param("O", lambda a: a.__setitem__(0, None), id="setitem"),
+        pytest.param("O", lambda a: a.__setitem__(..., np.arange(1)), id="cast"),
+        *[pytest.param(dt, lambda a: a.__setitem__(0, np.zeros_like(a)[0]), id=name)
+          for dt, name in [("i8,O", "copyswap"), ("u1,O", "copyswap_unaligned"),
+                           ("i8,(2,)O", "copyswapn"),
+                           ("u1,(2,)O", "copyswapn_unaligned")]],
+        # The unaligned output is buffered and the result moved into place.
+        pytest.param("u1,O", lambda a: np.negative(1, out=a["f1"], dtype="O"),
+                     id="buffered_move"),
+        pytest.param("O", lambda a: np.negative(1, out=a, dtype="O"), id="O_O"),
+        pytest.param("O", lambda a: np.conjugate(1, out=a, dtype="O"),
+                     id="O_O_method"),
+        pytest.param("O", lambda a: np.add(1, 1, out=a, dtype="O"), id="OO_O"),
+        pytest.param("O", lambda a: np.equal(1, 1, out=a, dtype="O"),
+                     id="object_comparison"),
+        pytest.param("O", lambda a: np.fmod(SimpleNamespace(fmod=id), 1, out=a),
+                     id="OO_O_method"),
+        pytest.param("O", lambda a: np.clip(1, 0, 1, out=a, dtype="O"), id="OOO_O"),
+        pytest.param("O", lambda a: np.sign(1, out=a, dtype="O"), id="sign"),
+        pytest.param("O", lambda a: np.frompyfunc(id, 1, 1)(1, out=a),
+                     id="frompyfunc"),
+        pytest.param("O", lambda a: np.frompyfunc(divmod, 2, 2)(1, 1, out=(a, None)),
+                     id="frompyfunc_nout2"),
+    ])
+    def test_object_assignment_replaces_reference_before_decref(self, dtype, assign):
+        arr = np.empty(1, dtype=dtype)
+        item = arr["f1"] if arr.dtype.names else arr
+        item[...] = set()
+        observed = []
+        # Snapshot the slot without taking a reference to the object being freed.
+        weakref.finalize(item.flat[0], lambda: observed.append(item.tobytes()))
+
+        assign(arr)
+        assert observed == [item.tobytes()]
+
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
+    def test_object_clear_nulls_slot_before_decref(self):
+        arr = np.empty(1, dtype=object)
+        arr[0] = set()
+        observed = []
+        weakref.finalize(arr[0], lambda: observed.append(arr.tobytes()))
+
+        arr.resize(0, refcheck=False)
+        assert observed == [bytes(arr.itemsize)]
+
+    @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
+    def test_object_einsum_replaces_reference_before_decref(self):
+        out = np.empty((), dtype=object)
+        partial_sums = [set()]
+        observed = []
+        weakref.finalize(partial_sums[0], lambda: observed.append(out.tobytes()))
+
+        class Acc:
+            def __radd__(self, other):
+                return partial_sums.pop() if partial_sums else None
+
+        np.einsum("i->", np.array([Acc(), Acc()]), out=out)
+        assert observed == [out.tobytes()]
+
     def test_assignment_broadcasting(self):
         a = np.arange(6).reshape(2, 3)
 
@@ -6690,6 +6762,15 @@ class TestTake:
         y = np.take(x, [1, 2, 3], out=x[2:5], mode='wrap')
         assert_equal(y, np.array([1, 2, 3]))
 
+    @pytest.mark.parametrize('mode', ['raise', 'clip', 'wrap'])
+    def test_out_overlaps_indices(self, mode):
+        x = np.arange(20, dtype=np.intp)[::-1].reshape(2, 10).copy()
+        out = np.zeros((2, 3), dtype=np.intp)
+        out[0] = [1, 2, 3]
+        expected = np.take(x, out[0].copy(), axis=1)
+        np.take(x, out[0], axis=1, out=out, mode=mode)
+        assert_equal(out, expected)
+
     @pytest.mark.parametrize('shape', [(1, 2), (1,), ()])
     def test_ret_is_out(self, shape):
         # 0d arrays should not be an exception to this rule
@@ -6698,6 +6779,38 @@ class TestTake:
         out = np.zeros(shape, dtype=x.dtype)
         ret = np.take(x, inds, out=out)
         assert ret is out
+
+    def test_out_matches_no_out(self):
+        # gh-28636: with out=, take now writes directly into out instead of
+        # through a temporary copy. The result must match a plain take.
+        rng = np.random.default_rng(1)
+        for dtype in (np.float64, np.int32, np.complex128, np.uint8):
+            x = (rng.random((4, 5, 6)) * 100).astype(dtype)
+            for axis in (0, 1, 2, -1):
+                idx = rng.integers(0, x.shape[axis], size=7)
+                expected = np.take(x, idx, axis=axis)
+                out = np.empty_like(expected)
+                ret = np.take(x, idx, axis=axis, out=out)
+                assert ret is out
+                assert_array_equal(out, expected)
+
+    def test_out_raise_still_raises(self):
+        # gh-28636: an out-of-bounds index must still raise with out=.
+        x = np.arange(10.0)
+        out = np.empty(3)
+        assert_raises(IndexError, np.take, x, [1, 20, 3], out=out)
+        assert_raises(IndexError, np.take, x, [-11, 1, 2], out=out)
+        # valid indices into the same out still work
+        assert_array_equal(np.take(x, [1, 2, 3], out=out), [1, 2, 3])
+
+    def test_out_object_identity(self):
+        # object dtype. references must be copied into out.
+        a, b, c = [1], [2], [3]
+        x = np.empty(3, dtype=object)
+        x[0], x[1], x[2] = a, b, c
+        out = np.empty(3, dtype=object)
+        np.take(x, [2, 0, 1], out=out)
+        assert out[0] is c and out[1] is a and out[2] is b
 
 
 class TestLexsort:
@@ -6768,6 +6881,20 @@ class TestLexsort:
             assert_array_equal(np.lexsort((first_names, surnames)), [1, 2, 0])
             assert_array_equal(
                 np.lexsort((first_names[::-1], surnames[::-1])), [1, 0, 2])
+
+    @pytest.mark.parametrize("byteorder", ["<", ">"])
+    @pytest.mark.parametrize("dtype", ["U5", "S5", "i8", "f8", "c16"])
+    def test_byteswapped(self, dtype, byteorder):  # gh-33747
+        if dtype[0] in "US":
+            values = ["pear", "apple", "fig", "apple", "kiwi"]
+        elif dtype == "c16":
+            values = [1 + 3j, 2 + 1j, 1 + 2j, 2 + 0j, 1 + 2j]
+        else:
+            values = [3, -1, 2, -1, 0]
+        a = np.array(values, dtype=byteorder + dtype)
+        expected = np.argsort(np.array(values, dtype=dtype), kind="stable")
+        assert_array_equal(np.lexsort((a,)), expected)
+        assert_array_equal(np.lexsort((a, np.zeros(5))), expected)
 
     def test_invalid_axis(self):  # gh-7528
         x = np.linspace(0., 1., 42 * 3).reshape(42, 3)
@@ -11718,6 +11845,17 @@ class TestWritebackIfCopy:
         arr_wb[...] = 100
         assert_equal(arr, orig)
 
+    def test_setflags_uic_false_discards(self):
+        from numpy._core._multiarray_tests import npy_create_writebackifcopy
+
+        arr = np.arange(9).reshape(3, 3).T
+        orig = arr.copy()
+        arr_wb = npy_create_writebackifcopy(arr)
+        arr_wb[...] = -100
+        arr_wb.setflags(uic=False)
+        assert_equal(arr, orig)
+        assert arr.flags.writeable
+
 
 class TestArange:
     @pytest.mark.parametrize("stop", [np.inf, float(np.iinfo(np.intp).max + 1)])
@@ -12781,11 +12919,7 @@ class TestSubinterpreterTeardown:
         interp = interpreters.create()
         try:
             with pytest.raises(interpreters.ExecutionFailed) as exc:
-                # Ensure that the full site path of the parent interpreter
-                # is preserved in the subinterpreter. This is an issue on
-                # iOS, which can't install into the system site-packages.
-                interp.prepare_main(sys_path=tuple(sys.path))
-                interp.exec("import sys; sys.path[:] = sys_path; import numpy")
+                interp.exec("import numpy")
             # numpy rewraps every C-extension ImportError in a generic
             # message, so the type alone would also pass for a broken build.
             msg = exc.value.excinfo.msg

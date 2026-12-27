@@ -771,7 +771,8 @@ _convert_from_commastring(PyObject *obj, int align)
             &state->runtime_imports._commastring) == -1) {
         return NULL;
     }
-    parsed = PyObject_Vectorcall(state->runtime_imports._commastring, &obj, 1, NULL);
+    parsed = PyObject_Vectorcall(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._commastring), &obj, 1, NULL);
     if (parsed == NULL) {
         return NULL;
     }
@@ -1079,7 +1080,7 @@ _convert_from_field_dict(PyObject *obj, int align)
     }
 
     return (PyArray_Descr *)PyObject_CallFunctionObjArgs(
-        state->runtime_imports._usefields, obj,
+        NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._usefields), obj,
         align ? Py_True : Py_False, NULL);
 }
 
@@ -2271,7 +2272,9 @@ arraydescr_name_get(PyArray_Descr *self, void *NPY_UNUSED(ignored))
             &state->runtime_imports._name_get) < 0) {
         return NULL;
     }
-    return PyObject_CallOneArg(state->runtime_imports._name_get, (PyObject *)self);
+    return PyObject_CallOneArg(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._name_get),
+            (PyObject *)self);
 }
 
 static PyObject *
@@ -3640,7 +3643,7 @@ is_dtype_struct_simple_unaligned_layout(PyArray_Descr *dtype)
  * The general dtype repr function.
  */
 static PyObject *
-arraydescr_repr(PyArray_Descr *dtype)
+arraydescr_repr(PyObject *dtype)
 {
     PyObject *_numpy_dtype;
     PyObject *res;
@@ -3656,7 +3659,7 @@ arraydescr_repr(PyArray_Descr *dtype)
  * The general dtype str function.
  */
 static PyObject *
-arraydescr_str(PyArray_Descr *dtype)
+arraydescr_str(PyObject *dtype)
 {
     PyObject *_numpy_dtype;
     PyObject *res;
@@ -4042,11 +4045,11 @@ NPY_NO_EXPORT PyArray_DTypeMeta PyArrayDescr_TypeFull = {
         .tp_name = "numpy.dtype",
         .tp_basicsize = sizeof(PyArray_Descr),
         .tp_dealloc = (destructor)arraydescr_dealloc,
-        .tp_repr = (reprfunc)arraydescr_repr,
+        .tp_repr = arraydescr_repr,
         .tp_as_number = &descr_as_number,
         .tp_as_sequence = &descr_as_sequence,
         .tp_as_mapping = &descr_as_mapping,
-        .tp_str = (reprfunc)arraydescr_str,
+        .tp_str = arraydescr_str,
         .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
         .tp_richcompare = (richcmpfunc)arraydescr_richcompare,
         .tp_methods = arraydescr_methods,

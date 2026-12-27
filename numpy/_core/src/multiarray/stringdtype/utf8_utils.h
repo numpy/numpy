@@ -62,10 +62,6 @@ utf8_size(const char *codepoints, long max_length, size_t *num_codepoints,
 NPY_NO_EXPORT size_t
 ucs4_code_to_utf8_char(Py_UCS4 code, char *c);
 
-NPY_NO_EXPORT void
-find_start_end_locs(char* buf, size_t buffer_size, npy_int64 start_index, npy_int64 end_index,
-                    char **start_loc, char **end_loc);
-
 NPY_NO_EXPORT size_t
 utf8_character_index(
         const char* start_loc, size_t start_byte_offset, size_t start_index,

@@ -140,7 +140,9 @@ jobs:
         pip install --group dev-cli --group test
 
     # Reuse compilation between LP64 and ILP64 without uploading a cache.
+    # Homebrew builds ccache and its dependencies from source on Intel.
     - name: Install compiler cache
+      if: runner.arch == 'ARM64'
       run: brew install ccache
 
     - name: Build against Accelerate (LP64)
@@ -165,5 +167,5 @@ jobs:
         spin test -p 4 -- -s --timeout=600 --durations=10
 
     - name: Compiler cache statistics
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && runner.arch == 'ARM64' }}
       run: ccache -s

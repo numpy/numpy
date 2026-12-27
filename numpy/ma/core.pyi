@@ -1217,7 +1217,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
     @property
     def shape(self) -> _ShapeT_co: ...
     @shape.setter
-    def shape[ShapeT: _Shape](self: MaskedArray[ShapeT, Any], shape: ShapeT, /) -> None: ...
+    def shape[ShapeT: _Shape](self: MaskedArray[ShapeT, Any], shape: ShapeT, /) -> None: ...  # ty: ignore[incompatible-property-override]
 
     def __setmask__(self, mask: _ArrayLikeInt_co, copy: bool = False) -> None: ...
     @property
@@ -1243,12 +1243,12 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
     @property
     def _data(self) -> ndarray[_ShapeT_co, _DTypeT_co]: ...
     @property
-    def data(self) -> ndarray[_ShapeT_co, _DTypeT_co]: ...  # type: ignore[override]
+    def data(self) -> ndarray[_ShapeT_co, _DTypeT_co]: ...  # type: ignore[override]  # ty: ignore[incompatible-property-override]
 
     @property  # type: ignore[override]
     def flat(self) -> MaskedIterator[_ShapeT_co, _DTypeT_co]: ...
     @flat.setter
-    def flat(self, value: ArrayLike, /) -> None: ...
+    def flat(self, value: ArrayLike, /) -> None: ...  # ty: ignore[incompatible-property-override]
 
     @property
     def fill_value[ScalarT: np.generic](self: _MaskedArray[ScalarT]) -> ScalarT: ...
@@ -1796,7 +1796,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
 
     #
     @property  # type: ignore[misc]
-    def imag[ScalarT: np.generic](  # type: ignore[override]
+    def imag[ScalarT: np.generic](  # type: ignore[override]  # ty: ignore[incompatible-property-override]
         self: _HasDTypeWithRealAndImag[object, ScalarT],
         /,
     ) -> MaskedArray[_ShapeT_co, np.dtype[ScalarT]]: ...
@@ -1807,7 +1807,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
 
     #
     @property  # type: ignore[misc]
-    def real[ScalarT: np.generic](  # type: ignore[override]
+    def real[ScalarT: np.generic](  # type: ignore[override]  # ty: ignore[incompatible-property-override]
         self: _HasDTypeWithRealAndImag[ScalarT, object],
         /,
     ) -> MaskedArray[_ShapeT_co, np.dtype[ScalarT]]: ...
@@ -2894,14 +2894,14 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         axis: None = None,
     ) -> MaskedArray[tuple[int], _DTypeT_co]: ...
     @overload  # >=1d, axis=<given>
-    def repeat[DTypeT: dtype, ShapeT: tuple[int, *tuple[int, ...]]](
+    def repeat[DTypeT: np.dtype, ShapeT: tuple[int, *tuple[int, ...]]](
         self: MaskedArray[ShapeT, DTypeT],
         repeats: _ArrayLikeInt_co,
         /,
         axis: SupportsIndex,
     ) -> MaskedArray[ShapeT, DTypeT]: ...
     @overload  # 0d, axis=<given>
-    def repeat[DTypeT: dtype](
+    def repeat[DTypeT: np.dtype](
         self: MaskedArray[tuple[()], DTypeT],
         repeats: _ArrayLikeInt_co,
         /,
@@ -2923,13 +2923,13 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         axis: SupportsIndex | tuple[SupportsIndex, ...] | None = None,
     ) -> MaskedArray[ShapeT, DTypeT]: ...
     @overload  # 1d, axis=<single>
-    def squeeze[DTypeT: dtype](
+    def squeeze[DTypeT: np.dtype](
         self: MaskedArray[tuple[int], DTypeT],
         /,
         axis: SupportsIndex | tuple[SupportsIndex],
     ) -> MaskedArray[tuple[()], DTypeT]: ...
     @overload  # 2d, axis=<single>
-    def squeeze[DTypeT: dtype](
+    def squeeze[DTypeT: np.dtype](
         self: MaskedArray[tuple[int, int], DTypeT],
         /,
         axis: SupportsIndex | tuple[SupportsIndex],
@@ -2941,7 +2941,7 @@ class MaskedArray(ndarray[_ShapeT_co, _DTypeT_co]):
         axis: SupportsIndex | tuple[SupportsIndex],
     ) -> MaskedArray[tuple[int, int], DTypeT]: ...
     @overload  # 4d, axis=<single>
-    def squeeze[DTypeT: dtype](
+    def squeeze[DTypeT: np.dtype](
         self: MaskedArray[tuple[int, int, int, int], DTypeT],
         /,
         axis: SupportsIndex | tuple[SupportsIndex],

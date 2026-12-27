@@ -237,9 +237,7 @@ The `numpy.ndarray` class is a `generic type`_ that accepts two type arguments:
 # NOTE: The API section will be appended with additional entries
 # further down in this file
 
-# pyright: reportDeprecated=false
-
-from numpy._typing import (  # type: ignore[deprecated]
+from numpy._typing import (
     Array0D,
     Array1D,
     Array2D,
@@ -247,7 +245,6 @@ from numpy._typing import (  # type: ignore[deprecated]
     Array4D,
     ArrayLike,
     DTypeLike,
-    NBitBase,
     NDArray,
 )
 
@@ -259,13 +256,12 @@ __all__ = [
     "Array4D",
     "ArrayLike",
     "DTypeLike",
-    "NBitBase",
+    "NBitBase",  # ruff: ignore[undefined-export]
     "NDArray",
 ]
 
 
 __DIR = __all__ + [k for k in globals() if k.startswith("__") and k.endswith("__")]
-__DIR_SET = frozenset(__DIR)
 
 
 def __dir__() -> list[str]:
@@ -274,6 +270,8 @@ def __dir__() -> list[str]:
 def __getattr__(name: str) -> object:
     if name == "NBitBase":
         import warnings
+
+        from numpy._typing import NBitBase
 
         # Deprecated in NumPy 2.3, 2025-05-01
         warnings.warn(
@@ -284,9 +282,6 @@ def __getattr__(name: str) -> object:
             stacklevel=2,
         )
         return NBitBase
-
-    if name in __DIR_SET:
-        return globals()[name]
 
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 

@@ -117,12 +117,12 @@ dev-cli = [
 ]
 
 openblas32 = [
-    "scipy-openblas32==0.3.34.481.5",
+    "scipy-openblas32==0.3.34.481.7",
     'pkgconf==2.5.1.post1; sys_platform == "win32"',
 ]
 
 openblas64 = [
-    "scipy-openblas64==0.3.34.481.5",
+    "scipy-openblas64==0.3.34.481.7",
     'pkgconf==2.5.1.post1; sys_platform == "win32"',
 ]
 
@@ -162,6 +162,7 @@ typing = [
     { include-group = "test" },
     "mypy==2.4.0",
     "pyrefly==1.4.1",
+    "ty==1.4.0",
 ]
 
 linter = [
@@ -445,3 +446,12 @@ errors = { bad-override = "ignore" }
 [[tool.pyrefly.sub-config]]
 matches = "numpy/matrixlib/defmatrix.pyi"
 errors = { bad-override = "ignore" }
+
+[tool.ty.src]
+include = ["numpy/**/*.pyi"]
+exclude = ["numpy/typing/tests/**"]
+
+[tool.ty.rules]
+deprecated = "ignore"
+incompatible-method-override = "ignore"
+subclass-of-final-class = "ignore"

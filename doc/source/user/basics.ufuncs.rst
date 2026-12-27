@@ -85,7 +85,7 @@ reduction loop registered, so calling its methods raises an error::
    >>> np.divmod.reduce([1, 2, 3])
    Traceback (most recent call last):
        ...
-   TypeError: divmod.reduce is not supported: the resolved loop does not register a reduction loop
+   numpy._core._exceptions._UFuncNoReductionLoopError: divmod.reduce is not supported: the resolved loop does not register a reduction loop
 
 For a ufunc with more than one output whose loop *does* register a reduction
 loop, :meth:`~numpy.ufunc.reduce`, :meth:`~numpy.ufunc.reduceat`, and
@@ -135,6 +135,7 @@ an integer (or Boolean) data-type and smaller than the size of the
 Finally, the *out* keyword allows you to
 provide an output array (or a tuple of output arrays for multi-output ufuncs).
 If *out* is given, the *dtype* argument is only used for the internal computations.
+The result is cast to the data type of *out* when the computation is complete.
 Considering ``x`` from the previous example::
 
    >>> y = np.zeros(3, dtype=np.int_)

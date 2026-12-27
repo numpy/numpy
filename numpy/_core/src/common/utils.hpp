@@ -93,7 +93,7 @@ inline int BitScanReverse(uint64_t a)
         // Due to use __builtin_clzll which is undefined behavior
         return 0;
     }
-    #if defined(_M_AMD64) && defined(_MSC_VER)
+    #if (defined(_M_AMD64) || defined(_M_ARM64)) && defined(_MSC_VER)
     unsigned long rl;
     (void)_BitScanReverse64(&rl, a);
     return static_cast<int>(rl);

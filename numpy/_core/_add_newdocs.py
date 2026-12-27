@@ -1337,7 +1337,7 @@ add_newdoc('numpy._core.multiarray', 'empty',
     shape : int or tuple of int
         Shape of the empty array, e.g., ``(2, 3)`` or ``2``.
     dtype : data-type, optional
-        Desired output data-type for the array, e.g, `numpy.int8`. Default is
+        Desired output data-type for the array, e.g., `numpy.int8`. Default is
         `numpy.float64`.
     order : {'C', 'F'}, optional, default: 'C'
         Whether to store multi-dimensional data in row-major
@@ -5462,6 +5462,10 @@ add_newdoc('numpy._core', 'ufunc', ('reduce',
         For a ufunc with a single output, a 1-element tuple is also
         accepted.
 
+        If the data type of the operation (see ``dtype``) cannot be cast
+        safely to that of ``out``, the result is calculated in a temporary
+        array of the same shape and cast to ``out`` at the end.
+
         .. versionadded:: 2.3
             Support for ``out=...`` was added.
 
@@ -5690,7 +5694,9 @@ add_newdoc('numpy._core', 'ufunc', ('reduceat',
         argument, can be Ellipses (``out=...``, which has the same effect
         as None as an array is always returned), or a tuple with one entry
         per output. For a ufunc with a single output, a 1-element tuple is
-        also accepted.
+        also accepted. An output array must have the shape of the result,
+        which is the shape of ``array`` with ``len(indices)`` along `axis`,
+        optionally followed by dimensions of length one.
 
     Returns
     -------
@@ -7182,7 +7188,7 @@ for _dtype_name, _signature, _sctype_name in (
         {_extra_docs}
         See `numpy.dtype` for the typical way to create dtype instances
         and :ref:`arrays.dtypes` for additional information.
-        """, warn_on_python=False)
+        """)
 
     del _dtype_name, _signature, _sctype_name, _extra_docs  # avoid namespace pollution
 

@@ -133,7 +133,7 @@ _T_1d: np.ndarray[tuple[int], np.dtypes.StringDType]
 @type_check_only
 class _ArrayAndUFunc:
     def __array__(self, dtype: None = None, /, *, copy: bool | None = None) -> npt.NDArray[np.float64]: ...
-    def __array_ufunc__(self, ufunc: np.ufunc, method: Literal["__call__", "outer"], /, *inputs: Any, **kwargs: Any) -> Self: ...
+    def __array_ufunc__(self, ufunc: np.ufunc, method: str, /, *inputs: Any, **kwargs: Any) -> Self: ...
 
 @type_check_only
 class _IntArrayAndUFunc:
@@ -176,6 +176,14 @@ assert_type(np.add.outer(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
 assert_type(np.divmod(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
 assert_type(np.matvec(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
 assert_type(np.matmul(_array_and_ufunc, _array_and_ufunc), _ArrayAndUFunc)
+
+assert_type(np.sin(_array_and_ufunc, out=_f64_nd), _ArrayAndUFunc)
+assert_type(np.add(_f64_nd, _array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.outer(_f64_nd, _array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.at(_f64_nd, _i64_nd, _array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.reduce(_array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.accumulate(_array_and_ufunc), _ArrayAndUFunc)
+assert_type(np.add.reduceat(_array_and_ufunc, _i64_nd), _ArrayAndUFunc)
 
 # _ufunc_11_m_b
 # (isnat)
@@ -293,6 +301,10 @@ assert_type(np.isinf(_td_ns_0d), np.bool)
 assert_type(np.isinf(_td_ns_1d), npt.Array1D[np.bool])
 assert_type(np.isinf(_td_ns_2d), npt.Array2D[np.bool])
 assert_type(np.isinf(_td_ns_nd), npt.NDArray[np.bool])
+
+assert_type(np.isnan(_T_1d), npt.Array1D[np.bool])
+assert_type(np.isnan(_T_1d, out=_bool_1d), npt.Array1D[np.bool])
+assert_type(np.isnan.at(_T_1d, 0), None)
 
 assert_type(np.isinf(_py_i_2d, out=_f32_2d), npt.Array2D[np.float32])
 
@@ -435,6 +447,8 @@ assert_type(np.sin(_py_i_1d, dtype="f4"), np.ndarray)
 assert_type(np.sin(_i16_2d, dtype="f4"), np.ndarray[tuple[int, int]])
 
 assert_type(np.sin(_py_i_2d, out=_c64_2d), npt.Array2D[np.complex64])
+
+assert_type(np.sin.at(_f32_1d, ...), None)
 
 # _ufunc_11_ifco
 # (conj[ugate], reciprocal, square)
@@ -910,6 +924,12 @@ assert_type(np.less(_td_ns_0d, _td_ns_0d), np.bool)
 assert_type(np.less(_td_ns_1d, _td_ns_1d), npt.Array1D[np.bool])
 assert_type(np.less(_td_ns_2d, _td_ns_2d), npt.Array2D[np.bool])
 assert_type(np.less(_td_ns_nd, _td_ns_nd), npt.NDArray[np.bool])
+
+assert_type(np.equal(None, None), np.bool)
+assert_type(np.equal(None, _obj_1d), npt.Array1D[np.bool])
+assert_type(np.not_equal(_obj_1d, None), npt.Array1D[np.bool])
+assert_type(np.equal(_py_f_1d, None), npt.NDArray[np.bool])
+assert_type(np.not_equal(None, _py_f_1d), npt.NDArray[np.bool])
 
 assert_type(np.less(_py_i_2d, _py_i_2d, out=_f32_2d), npt.Array2D[np.float32])
 
@@ -3961,6 +3981,8 @@ assert_type(np.maximum.reduce(_T_1d), np.ndarray[tuple[Any, ...], np.dtypes.Stri
 assert_type(np.maximum.reduce(_T_1d, axis=None), str)
 assert_type(np.maximum.reduce(_T_1d, keepdims=True), np.ndarray[tuple[Any, ...], np.dtypes.StringDType])
 
+assert_type(np.maximum.reduceat(_T_1d, (0,)), np.ndarray[tuple[int], np.dtypes.StringDType])
+
 assert_type(np.maximum.accumulate(_T_1d), np.ndarray[tuple[int], np.dtypes.StringDType])
 
 ###
@@ -4373,6 +4395,7 @@ assert_type(np.add.outer(_i16_1d, _i16_1d), npt.Array2D[np.int16])
 assert_type(np.add.at(_bool_1d, 1, _py_b_1d), None)
 assert_type(np.add.at(_i16_1d, 1, _py_i_1d), None)
 assert_type(np.add.at(_f32_1d, 1, _py_f_1d), None)
+assert_type(np.add.at(_f32_2d, (..., 0), _py_f_1d), None)
 assert_type(np.add.at(_c64_1d, 1, _py_c_1d), None)
 assert_type(np.add.at(_td_ns_1d, 1, _py_i_1d), None)
 assert_type(np.add.at(_dt_ns_1d, 1, _py_i_1d), None)
@@ -4457,6 +4480,7 @@ assert_type(np.add.reduceat(_f64_nd, (1,)), npt.NDArray[np.float64])
 assert_type(np.add.reduceat(_c64_nd, (1,)), npt.NDArray[np.complex64])
 assert_type(np.add.reduceat(_c128_nd, (1,)), npt.NDArray[np.complex128])
 assert_type(np.add.reduceat(_td_ns_nd, (1,)), npt.NDArray[np.timedelta64[int]])
+assert_type(np.add.reduceat(_T_1d, (1,)), np.ndarray[tuple[int], np.dtypes.StringDType])
 assert_type(np.add.reduceat(_obj_nd, (1,)), npt.NDArray[np.object_[int]])
 assert_type(np.add.reduceat(_py_i_1d, (0,), dtype=np.int16), npt.NDArray[np.int16])
 assert_type(np.add.reduceat(_py_i_1d, (0,), dtype="i2"), npt.NDArray[Any])

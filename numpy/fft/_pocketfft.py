@@ -678,7 +678,7 @@ def ihfft(a, n=None, axis=-1, norm=None, out=None):
     return conjugate(out, out=out)
 
 
-def _cook_nd_args(a, s=None, axes=None, invreal=0):
+def _cook_nd_args(a, s=None, axes=None, invreal=0, allow_empty_axes=False):
     if s is None:
         shapeless = True
         if axes is None:
@@ -700,6 +700,15 @@ def _cook_nd_args(a, s=None, axes=None, invreal=0):
         axes = list(range(-len(s), 0))
     if len(s) != len(axes):
         raise ValueError("Shape and axes have different lengths.")
+    if len(axes) == 0:
+        if not allow_empty_axes:
+            raise ValueError("N-D transforms need at least one axis to transform.")
+        # Deprecated in NumPy 2.6, 2026-12-17
+        warnings.warn(
+            "N-D transforms with no axes to transform are deprecated "
+            "and will raise a ValueError in a future version of NumPy. "
+            "(Deprecated NumPy 2.6)",
+            DeprecationWarning, stacklevel=3)
     if invreal and shapeless:
         s[-1] = (a.shape[axes[-1]] - 1) * 2
     if None in s:
@@ -717,7 +726,7 @@ def _cook_nd_args(a, s=None, axes=None, invreal=0):
 
 def _raw_fftnd(a, s=None, axes=None, function=fft, norm=None, out=None):
     a = asarray(a)
-    s, axes = _cook_nd_args(a, s, axes)
+    s, axes = _cook_nd_args(a, s, axes, allow_empty_axes=True)
     axes = [normalize_axis_index(axis, a.ndim) for axis in axes]
     # The 1-D transforms are done in reverse order, ending with the first
     # axis. Since out has the shape of the final result, it can only be used

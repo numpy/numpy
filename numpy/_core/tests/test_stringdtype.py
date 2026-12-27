@@ -3936,11 +3936,17 @@ def test_reduce_distinct_allocators():
     a, acc_out, a_obj, acc_out_obj = _make_distinct_arena_arrays(50)
     assert_array_equal(np.maximum.reduce(a), np.maximum.reduce(a_obj))
     assert_array_equal(np.add.accumulate(a), np.add.accumulate(a_obj))
+    # the repeated index gives a segment with a single element
+    ind = [0, 10, 10, 40]
+    assert_array_equal(np.add.reduceat(a, ind), np.add.reduceat(a_obj, ind))
 
     # no outer iterator, but the independently-allocated output still has a
     # different descriptor from the input
     np.add.accumulate(a, out=acc_out)
     np.add.accumulate(a_obj, out=acc_out_obj)
+    assert_array_equal(acc_out, acc_out_obj)
+    np.add.reduceat(a, ind, out=acc_out[:4])
+    np.add.reduceat(a_obj, ind, out=acc_out_obj[:4])
     assert_array_equal(acc_out, acc_out_obj)
 
     # a multidimensional accumulate uses an outer iterator and allocates a
@@ -3949,6 +3955,10 @@ def test_reduce_distinct_allocators():
     c, c_obj = c.reshape(2, 3), c_obj.reshape(2, 3)
     assert_array_equal(
         np.add.accumulate(c, axis=1), np.add.accumulate(c_obj, axis=1)
+    )
+    assert_array_equal(
+        np.add.reduceat(c[:, ::-1], [0, 2, 1], axis=1),
+        np.add.reduceat(c_obj[:, ::-1], [0, 2, 1], axis=1),
     )
 
     # a long initial value exercises the finalized reduction descriptors used
@@ -3964,12 +3974,40 @@ def test_reduce_distinct_allocators():
     np.add.accumulate(a_obj, out=a_obj)
     assert_array_equal(a, a_obj)
 
+    # reduceat with out= overlapping the operand
+    np.add.reduceat(a, ind, out=a[10:14])
+    np.add.reduceat(a_obj, ind, out=a_obj[10:14])
+    assert_array_equal(a, a_obj)
+
     # reduce with out= overlapping the operand
     b, _, b_obj, _ = _make_distinct_arena_arrays(6, prefix_a="B")
     b, b_obj = b.reshape(2, 3), b_obj.reshape(2, 3)
     np.maximum.reduce(b, axis=0, out=b[0])
     np.maximum.reduce(b_obj, axis=0, out=b_obj[0])
     assert_array_equal(b, b_obj)
+
+
+@pytest.mark.parametrize("convert", [
+    lambda words: np.array(words, dtype="T"),
+    lambda words: np.array(words, dtype="U"),
+    list,
+], ids=["T", "U", "list"])
+def test_accumulate_reduceat_out_na_object(convert):
+    # results can be stored in an array that supports missing data
+    words = ["numpy", "strings", "of", "arbitrary" * 3, "width"]
+    a = convert(words)
+    dtype = StringDType(na_object=np.nan)
+
+    out = np.empty(5, dtype=dtype)
+    np.add.accumulate(a, out=out)
+    assert out.tolist() == list(itertools.accumulate(words))
+
+    np.maximum.accumulate(a, out=out)
+    assert out.tolist() == list(itertools.accumulate(words, max))
+
+    out = np.empty(2, dtype=dtype)
+    np.maximum.reduceat(a, [0, 3], out=out)
+    assert out.tolist() == [max(words[:3]), max(words[3:])]
 
 
 def test_nditer_distinct_allocators():

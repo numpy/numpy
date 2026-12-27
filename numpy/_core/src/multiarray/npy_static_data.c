@@ -181,6 +181,14 @@ initialize_static_globals(void)
 
     IMPORT_GLOBAL("numpy._globals", "_NoValue",
                   static_pydata->_NoValue);
+#if defined(Py_GIL_DISABLED) && PY_VERSION_HEX >= 0x030e0000
+    /*
+     * _NoValue is the default of many Python-level functions, so each call
+     * copies it into the new frame. Deferred reference counting avoids
+     * contention on its reference count between threads.
+     */
+    PyUnstable_Object_EnableDeferredRefcount(static_pydata->_NoValue);
+#endif
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_ArrayMemoryError",
                   static_pydata->_ArrayMemoryError);
@@ -193,6 +201,9 @@ initialize_static_globals(void)
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncNoLoopError",
                   static_pydata->_UFuncNoLoopError);
+
+    IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncNoReductionLoopError",
+                  static_pydata->_UFuncNoReductionLoopError);
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncOutputCastingError",
                   static_pydata->_UFuncOutputCastingError);
