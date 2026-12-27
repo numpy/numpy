@@ -594,6 +594,75 @@ class TestAppendFields:
                            dtype=[('f0', int), ('A', int)],)
         assert_equal(test, control)
 
+    def test_append_fields_fill_value(self):
+        base = np.array(
+            [(1, 2), (3, 4)],
+            dtype=[("A", "u1"), ("B", "f8")],
+        )
+
+        result = append_fields(
+            base,
+            names=["C"],
+            data=[[]],
+            dtypes=[np.uint8],
+            fill_value=0,
+            usemask=False,
+        )
+
+        np.testing.assert_array_equal(
+            result["C"],
+            np.array([0, 0], dtype=np.uint8),
+        )
+
+    @pytest.mark.parametrize("fill_value", [0, 7, 42])
+    def test_append_fields_partial_fill_value(self, fill_value):
+        base = np.array(
+            [(1, 2), (3, 4)],
+            dtype=[("A", "u1"), ("B", "f8")],
+        )
+
+        result = append_fields(
+            base,
+            names="C",
+            data=np.array([10], dtype=np.uint8),
+            fill_value=fill_value,
+            usemask=False,
+        )
+
+        np.testing.assert_array_equal(
+            result["C"],
+            np.array([10, fill_value], dtype=np.uint8),
+        )
+        np.testing.assert_array_equal(result["A"], base["A"])
+        np.testing.assert_array_equal(result["B"], base["B"])
+
+    @pytest.mark.parametrize("dtype", [np.int32, np.float64])
+    def test_append_fields_negative_fill_value(self, dtype):
+        base = np.array(
+            [(1,), (2,)], dtype=[("A", np.uint8)]
+        )
+
+        result = append_fields(
+            base, "B", np.array([10], dtype=dtype),
+            fill_value=-1, usemask=False,
+        )
+
+        assert_equal(result["B"], np.array([10, -1], dtype=dtype))
+        assert_equal(result["A"], base["A"])
+
+    def test_append_fields_equal_length_unsigned(self):
+        base = np.array(
+            [(1,), (2,)], dtype=[("A", np.uint8)]
+        )
+
+        result = append_fields(
+            base, "B", np.array([10, 20], dtype=np.uint8),
+            usemask=False,
+        )
+
+        assert_equal(result["B"], [10, 20])
+        assert_equal(result["A"], base["A"])
+
     def test_append_double(self):
         # Test simple case
         x = self._create_arrays()[1]

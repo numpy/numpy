@@ -718,7 +718,17 @@ def append_fields(base, names, data, dtypes=None,
         dtype=_get_fieldspec(base.dtype) + _get_fieldspec(data.dtype))
     output = recursive_fill_fields(base, output)
     output = recursive_fill_fields(data, output)
-    #
+    
+    if not usemask:
+        def fill_missing(array):
+            if array.dtype.names is not None:
+                for name in array.dtype.names:
+                    fill_missing(array[name])
+            elif np.any(ma.getmaskarray(array)):
+                array.set_fill_value(fill_value)
+
+        fill_missing(output)
+
     return _fix_output(output, usemask=usemask, asrecarray=asrecarray)
 
 
