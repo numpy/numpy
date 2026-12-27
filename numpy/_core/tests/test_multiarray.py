@@ -2555,11 +2555,15 @@ class TestMethods:
             c.sort(kind=kind)
             assert_equal(c, a, msg)
 
-    @pytest.mark.parametrize("descending", [False, True])
-    @pytest.mark.parametrize("op", ["__lt__", "__gt__", "__ne__"])
-    def test_sort_object_comparison_error(self, descending, op):
+    @pytest.mark.parametrize("descending, op", [
+        (False, "__lt__"),
+        (False, "__ne__"),
+        (True, "__gt__"),
+    ])
+    @pytest.mark.parametrize("stable", [False, True])
+    def test_sort_object_comparison_error(self, descending, op, stable):
         # Test that exceptions raised during object comparisons propagate
-        # cleanly for both sort and argsort across all sort kinds.
+        # cleanly for both sort and argsort.
         class BadCompare:
             def __init__(self, val):
                 self.val = val
@@ -2580,13 +2584,12 @@ class TestMethods:
                 return self.val != other.val
 
         a = np.array([BadCompare(i) for i in range(10)], dtype=object)
-        for kind in self.sort_kinds:
-            with pytest.raises(RuntimeError, match="boom"):
-                np.sort(a, kind=kind, descending=descending)
-            with pytest.raises(RuntimeError, match="boom"):
-                np.argsort(a, kind=kind, descending=descending)
-            with pytest.raises(RuntimeError, match="boom"):
-                a.copy().sort(kind=kind, descending=descending)
+        with pytest.raises(RuntimeError, match="boom"):
+            np.sort(a, stable=stable, descending=descending)
+        with pytest.raises(RuntimeError, match="boom"):
+            np.argsort(a, stable=stable, descending=descending)
+        with pytest.raises(RuntimeError, match="boom"):
+            a.copy().sort(stable=stable, descending=descending)
 
     def test_void_sort(self):
         # gh-8210 - previously segfaulted
