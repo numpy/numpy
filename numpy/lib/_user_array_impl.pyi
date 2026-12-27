@@ -1,7 +1,7 @@
 from _typeshed import Incomplete
 from types import EllipsisType
-from typing import Any, Generic, Self, SupportsIndex, overload, override
-from typing_extensions import TypeVar, deprecated
+from typing import Any, Generic, Self, SupportsIndex, TypeVar, overload, override
+from warnings import deprecated
 
 import numpy as np
 import numpy.typing as npt

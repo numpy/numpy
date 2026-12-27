@@ -8,8 +8,9 @@ from abc import abstractmethod
 from builtins import bool as py_bool, str as py_str, type as py_type
 from decimal import Decimal
 from fractions import Fraction
-from types import EllipsisType, ModuleType, MappingProxyType, GenericAlias
+from types import CapsuleType, EllipsisType, ModuleType, MappingProxyType, GenericAlias
 from uuid import UUID
+from warnings import deprecated
 
 from numpy.__config__ import show_config
 from numpy._pytesttester import PytestTester
@@ -108,6 +109,7 @@ from numpy._typing._char_codes import (
     _TD64Codes_timedelta,
 )
 from numpy._typing._dtype_like import _DTypeDict
+from numpy._typing._ufunc import _ToAtIndices
 
 from numpy._array_api_info import __array_namespace_info__
 
@@ -136,6 +138,7 @@ from typing import (
     SupportsFloat,
     SupportsInt,
     SupportsIndex,
+    TypeVar,
     Unpack,
     final,
     overload,
@@ -148,7 +151,7 @@ from typing import (
 # library include `typing_extensions` stubs:
 # https://github.com/python/typeshed/blob/main/stdlib/typing_extensions.pyi
 from _typeshed import Incomplete, StrOrBytesPath, SupportsFlush, SupportsWrite
-from typing_extensions import CapsuleType, TypedDict, TypeVar, deprecated, disjoint_base
+from typing_extensions import TypedDict, disjoint_base
 
 from numpy import (
     char,
@@ -1005,6 +1008,8 @@ type _ArrayAPIVersion = L["2021.12", "2022.12", "2023.12", "2024.12", "2025.12"]
 
 type _CastingKind = L["no", "equiv", "safe", "same_kind", "same_value", "unsafe"]
 
+type _UFuncMethod = L["__call__", "reduce", "reduceat", "accumulate", "outer", "at"]
+
 type _OrderKACF = L["K", "A", "C", "F"] | None
 type _OrderACF = L["A", "C", "F"] | None
 type _OrderCF = L["C", "F"] | None
@@ -1085,10 +1090,19 @@ class _SupportsGT(Protocol):
 class _SupportsGE(Protocol):
     def __ge__(self, other: Any, /) -> Any: ...
 
-# `__array_ufunc__` takes precedence over `__array__`, and `method: str` ensures `ndarray` isn't assignable
+# `__array_ufunc__` takes precedence over `__array__`, and the optional `out` ensures `ndarray` isn't assignable
 @type_check_only
 class _CanArrayUFuncR[T](Protocol):
-    def __array_ufunc__(self, ufunc: ufunc, method: str, x1: T, x2: Self, /) -> Any: ...
+    def __array_ufunc__(
+        self,
+        ufunc: ufunc,
+        method: L["__call__"],
+        x1: T,
+        x2: Self,
+        /,
+        *,
+        out: tuple[Any, ...] = ...,
+    ) -> Any: ...
 
 @type_check_only
 class _CanArrayUFuncRAdd[T, R](_CanArrayUFuncR[T], Protocol):
@@ -1369,12 +1383,6 @@ class dtype(Generic[_ScalarT_co], metaclass=_DTypeMeta):
         *,
         metadata: dict[py_str, Any] = ...,
     ) -> dtype[str_]: ...
-    # NOTE: These `memoryview` overloads assume PEP 688, which requires mypy to
-    # be run with the (undocumented) `--disable-memoryview-promotion` flag,
-    # This will be the default in a future mypy release, see:
-    # https://github.com/python/mypy/issues/15313
-    # Pyright / Pylance requires setting `disableBytesTypePromotions=true`,
-    # which is the default in strict mode
     @overload
     def __new__(
         cls,
@@ -1808,9 +1816,7 @@ class dtype(Generic[_ScalarT_co], metaclass=_DTypeMeta):
     @overload
     def __mul__(self, value: SupportsIndex, /) -> dtype[void]: ...
 
-    # NOTE: `__rmul__` seems to be broken when used in combination with
-    # literals as of mypy 0.902. Set the return-type to `dtype` for
-    # now for non-flexible dtypes.
+    #
     @overload
     def __rmul__[FlexibleDTypeT: dtype[flexible]](self: FlexibleDTypeT, value: SupportsIndex, /) -> FlexibleDTypeT: ...
     @overload
@@ -2413,12 +2419,26 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
     @overload
     def __array__[DTypeT: _dtype](self, dtype: DTypeT, /, *, copy: py_bool | None = None) -> ndarray[_ShapeT_co, DTypeT]: ...
 
+    @overload  # out=<given>
     def __array_ufunc__(
         self,
         ufunc: ufunc,
-        method: L["__call__", "reduce", "reduceat", "accumulate", "outer", "at"],
+        method: _UFuncMethod | Any,
         /,
         *inputs: Any,
+        out: Any,
+        **kwargs: Any,
+    ) -> Any: ...
+    @overload  # out=<omitted>
+    def __array_ufunc__(
+        self,
+        ufunc: ufunc,
+        method: _UFuncMethod | Any,
+        /,
+        *inputs: Any,
+        # This `Never` makes `out` optional and also prevents `ndarray` from being
+        # assignable to our `__array_ufunc__` protocols (see e.g. `_core/umath.pyi`).
+        out: Never = ...,
         **kwargs: Any,
     ) -> Any: ...
 
@@ -2445,47 +2465,47 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
 
     #
     @overload  # ?d, ()  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_JustND, DT], key: _0D, /) -> ndarray[_AnyShape, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_JustND, DT], key: _0D, /) -> ndarray[_AnyShape, DT]: ...
     @overload  # ?d, ?d +i64 | (?d +i64, ...)  (workaround)
-    def __getitem__[DT: dtype](
+    def __getitem__[DT: _dtype](
         self: ndarray[_JustND, DT], key: _ArrayInt_co | tuple[_ArrayInt_co, *tuple[_ArrayInt_co, ...]], /
     ) -> ndarray[_AnyShape, DT]: ...
     @overload  # ?d, +int | (+int, ...)  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_JustND, DT], key: SupportsIndex | tuple[SupportsIndex, ...], /) -> Any: ...
+    def __getitem__[DT: _dtype](self: ndarray[_JustND, DT], key: SupportsIndex | tuple[SupportsIndex, ...], /) -> Any: ...
     @overload  # ?d, (?d +i64, +index)  (workaround)
     def __getitem__(self, key: _ToAdvIndices, /) -> ndarray[_AnyShape, _DTypeT_co]: ...
     @overload  # ?d, +bool  (workaround)
     def __getitem__(self, key: py_bool | bool_, /) -> ndarray[_AnyShape, _DTypeT_co]: ...
     @overload  # ?d  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_JustND, DT], key: _ToIndices, /) -> ndarray[_AnyShape, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_JustND, DT], key: _ToIndices, /) -> ndarray[_AnyShape, DT]: ...
     @overload  # 0d, ()
-    def __getitem__[ScalarT: generic](self: ndarray[_0D, dtype[ScalarT]], key: _0D, /) -> ScalarT: ...
+    def __getitem__[ScalarT: generic](self: ndarray[_0D, _dtype[ScalarT]], key: _0D, /) -> ScalarT: ...
     @overload  # 1d, ?d +i64  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_1D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_1D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
     @overload  # 1d, +int
-    def __getitem__[ScalarT: generic](self: ndarray[_1D, dtype[ScalarT]], key: _ToInt, /) -> ScalarT: ...
+    def __getitem__[ScalarT: generic](self: ndarray[_1D, _dtype[ScalarT]], key: _ToInt, /) -> ScalarT: ...
     @overload  # 1d, +slice
     def __getitem__[ArrayT: ndarray[_1D, Any]](self: ArrayT, key: _ToSlice, /) -> ArrayT: ...
     @overload  # 1d, ()
     def __getitem__[ArrayT: ndarray[_1D, Any]](self: ArrayT, key: _0D, /) -> ArrayT: ...
     @overload  # 1d, +None
-    def __getitem__[DT: dtype](self: ndarray[_1D, DT], key: _ToNewAxis, /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_1D, DT], key: _ToNewAxis, /) -> ndarray[_2D, DT]: ...
     @overload  # 1d, 1d ~bool
     def __getitem__[ArrayT: ndarray[_1D, Any]](self: ArrayT, key: _BoolND[_1D], /) -> ArrayT: ...
     @overload  # 1d, 0d +i64
-    def __getitem__[ScalarT: generic](self: ndarray[_1D, dtype[ScalarT]], key: _IntND[_0D], /) -> ScalarT: ...
+    def __getitem__[ScalarT: generic](self: ndarray[_1D, _dtype[ScalarT]], key: _IntND[_0D], /) -> ScalarT: ...
     @overload  # 1d, 1d +i64
     def __getitem__[ArrayT: ndarray[_1D, Any]](self: ArrayT, key: _IntND[_1D], /) -> ArrayT: ...
     @overload  # 1d, 2d +i64
-    def __getitem__[DT: dtype](self: ndarray[_1D, DT], key: _IntND[_2D], /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_1D, DT], key: _IntND[_2D], /) -> ndarray[_2D, DT]: ...
     @overload  # 2d, ?d +i64  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
     @overload  # 2d, (1d +i64, +int)
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _ToAdvIndex1, /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _ToAdvIndex1, /) -> ndarray[_1D, DT]: ...
     @overload  # 2d, +int
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _ToIndex1, /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _ToIndex1, /) -> ndarray[_1D, DT]: ...
     @overload  # 2d, (+int, +int)
-    def __getitem__[ScalarT: generic](self: ndarray[_2D, dtype[ScalarT]], key: _ToIndex2, /) -> ScalarT: ...
+    def __getitem__[ScalarT: generic](self: ndarray[_2D, _dtype[ScalarT]], key: _ToIndex2, /) -> ScalarT: ...
     @overload  # 2d, (1d +i64, +slice)
     def __getitem__[ArrayT: ndarray[_2D, Any]](self: ArrayT, key: _ToAdvSlices, /) -> ArrayT: ...
     @overload  # 2d, +slice
@@ -2493,27 +2513,27 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
     @overload  # 2d, ()
     def __getitem__[ArrayT: ndarray[_2D, Any]](self: ArrayT, key: _0D, /) -> ArrayT: ...
     @overload  # 2d, +None
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _ToNewAxis, /) -> ndarray[_3D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _ToNewAxis, /) -> ndarray[_3D, DT]: ...
     @overload  # 2d, 1d ~bool
     def __getitem__[ArrayT: ndarray[_2D, Any]](self: ArrayT, key: _BoolND[_1D], /) -> ArrayT: ...
     @overload  # 2d, 2d ~bool
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _BoolND[_2D], /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _BoolND[_2D], /) -> ndarray[_1D, DT]: ...
     @overload  # 2d, 0d +i64
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _IntND[_0D], /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _IntND[_0D], /) -> ndarray[_1D, DT]: ...
     @overload  # 2d, 1d +i64
     def __getitem__[ArrayT: ndarray[_2D, Any]](self: ArrayT, key: _IntND[_1D], /) -> ArrayT: ...
     @overload  # 2d, 2d +i64
-    def __getitem__[DT: dtype](self: ndarray[_2D, DT], key: _IntND[_2D], /) -> ndarray[_3D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_2D, DT], key: _IntND[_2D], /) -> ndarray[_3D, DT]: ...
     @overload  # 3d, ?d +i64  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
     @overload  # 3d, (1d +i64, +int)
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _ToAdvIndex1, /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _ToAdvIndex1, /) -> ndarray[_2D, DT]: ...
     @overload  # 3d, +int
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _ToIndex1, /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _ToIndex1, /) -> ndarray[_2D, DT]: ...
     @overload  # 3d, (+int, +int)
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _ToIndex2, /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _ToIndex2, /) -> ndarray[_1D, DT]: ...
     @overload  # 3d, (+int, +int, +int)
-    def __getitem__[ScalarT: generic](self: ndarray[_3D, dtype[ScalarT]], key: _ToIndex3, /) -> ScalarT: ...
+    def __getitem__[ScalarT: generic](self: ndarray[_3D, _dtype[ScalarT]], key: _ToIndex3, /) -> ScalarT: ...
     @overload  # 3d, (1d +i64, +slice)
     def __getitem__[ArrayT: ndarray[_3D, Any]](self: ArrayT, key: _ToAdvSlices, /) -> ArrayT: ...
     @overload  # 3d, +slice
@@ -2521,29 +2541,29 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
     @overload  # 3d, ()
     def __getitem__[ArrayT: ndarray[_3D, Any]](self: ArrayT, key: _0D, /) -> ArrayT: ...
     @overload  # 3d, +None
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _ToNewAxis, /) -> ndarray[_4D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _ToNewAxis, /) -> ndarray[_4D, DT]: ...
     @overload  # 3d, 1d ~bool
     def __getitem__[ArrayT: ndarray[_3D, Any]](self: ArrayT, key: _BoolND[_1D], /) -> ArrayT: ...
     @overload  # 3d, 2d ~bool
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _BoolND[_2D], /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _BoolND[_2D], /) -> ndarray[_2D, DT]: ...
     @overload  # 3d, 3d ~bool
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _BoolND[_3D], /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _BoolND[_3D], /) -> ndarray[_1D, DT]: ...
     @overload  # 3d, 0d +i64
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _IntND[_0D], /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _IntND[_0D], /) -> ndarray[_2D, DT]: ...
     @overload  # 3d, 1d +i64
     def __getitem__[ArrayT: ndarray[_3D, Any]](self: ArrayT, key: _IntND[_1D], /) -> ArrayT: ...
     @overload  # 3d, 2d +i64
-    def __getitem__[DT: dtype](self: ndarray[_3D, DT], key: _IntND[_2D], /) -> ndarray[_4D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_3D, DT], key: _IntND[_2D], /) -> ndarray[_4D, DT]: ...
     @overload  # 4d, ?d +i64  (workaround)
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _ToIntJustND, /) -> ndarray[_AnyShape, DT]: ...
     @overload  # 4d, (1d +i64, +int)
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _ToAdvIndex1, /) -> ndarray[_3D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _ToAdvIndex1, /) -> ndarray[_3D, DT]: ...
     @overload  # 4d, +int
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _ToIndex1, /) -> ndarray[_3D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _ToIndex1, /) -> ndarray[_3D, DT]: ...
     @overload  # 4d, (+int, +int)
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _ToIndex2, /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _ToIndex2, /) -> ndarray[_2D, DT]: ...
     @overload  # 4d, (+int, +int, +int)
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _ToIndex3, /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _ToIndex3, /) -> ndarray[_1D, DT]: ...
     @overload  # 4d, (1d +i64, +slice)
     def __getitem__[ArrayT: ndarray[_4D, Any]](self: ArrayT, key: _ToAdvSlices, /) -> ArrayT: ...
     @overload  # 4d, +slice
@@ -2553,13 +2573,13 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
     @overload  # 4d, 1d ~bool
     def __getitem__[ArrayT: ndarray[_4D, Any]](self: ArrayT, key: _BoolND[_1D], /) -> ArrayT: ...
     @overload  # 4d, 2d ~bool
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _BoolND[_2D], /) -> ndarray[_3D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _BoolND[_2D], /) -> ndarray[_3D, DT]: ...
     @overload  # 4d, 3d ~bool
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _BoolND[_3D], /) -> ndarray[_2D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _BoolND[_3D], /) -> ndarray[_2D, DT]: ...
     @overload  # 4d, 4d ~bool
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _BoolND[_4D], /) -> ndarray[_1D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _BoolND[_4D], /) -> ndarray[_1D, DT]: ...
     @overload  # 4d, 0d +i64
-    def __getitem__[DT: dtype](self: ndarray[_4D, DT], key: _IntND[_0D], /) -> ndarray[_3D, DT]: ...
+    def __getitem__[DT: _dtype](self: ndarray[_4D, DT], key: _IntND[_0D], /) -> ndarray[_3D, DT]: ...
     @overload  # 4d, 1d +i64
     def __getitem__[ArrayT: ndarray[_4D, Any]](self: ArrayT, key: _IntND[_1D], /) -> ArrayT: ...
     @overload  # ?d, ?d +i64 | (?d +i64, ...)
@@ -5742,7 +5762,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         out: None = None,
     ) -> ndarray[tuple[int], _DTypeT_co]: ...
     @overload  # >=1d, axis=<given>
-    def compress[DTypeT: dtype, ShapeT: tuple[int, *tuple[int, ...]]](
+    def compress[DTypeT: _dtype, ShapeT: tuple[int, *tuple[int, ...]]](
         self: ndarray[ShapeT, DTypeT],
         /,
         condition: _ArrayLikeInt_co,
@@ -5750,7 +5770,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         out: None = None,
     ) -> ndarray[ShapeT, DTypeT]: ...
     @overload  # 0d, axis=<given>
-    def compress[DTypeT: dtype](
+    def compress[DTypeT: _dtype](
         self: ndarray[tuple[()], DTypeT],
         /,
         condition: _ArrayLikeInt_co,
@@ -6083,7 +6103,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         *,
         stable: py_bool | None = None,
         descending: py_bool | None = None,
-    ) -> ndarray[ShapeT, dtype[intp]]: ...
+    ) -> ndarray[ShapeT, _dtype[intp]]: ...
     @overload  # 0d, axis=<given>  (default)
     def argsort(
         self: ndarray[tuple[()]],
@@ -6093,7 +6113,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         *,
         stable: py_bool | None = None,
         descending: py_bool | None = None,
-    ) -> ndarray[tuple[int], dtype[intp]]: ...
+    ) -> ndarray[tuple[int], _dtype[intp]]: ...
     @overload  # axis=None
     def argsort(
         self,
@@ -6103,7 +6123,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         *,
         stable: py_bool | None = None,
         descending: py_bool | None = None,
-    ) -> ndarray[tuple[int], dtype[intp]]: ...
+    ) -> ndarray[tuple[int], _dtype[intp]]: ...
 
     #
     @overload  # ?d  (workaround)
@@ -6651,7 +6671,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         axis: SupportsIndex,
     ) -> ArrayT: ...
     @overload  # 0d, axis=<given>
-    def repeat[DTypeT: dtype](
+    def repeat[DTypeT: _dtype](
         self: ndarray[_0D, DTypeT],
         repeats: _ArrayLikeInt_co,
         /,
@@ -6824,14 +6844,14 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
         dtype: _DTypeLike[ScalarT],
         offset: SupportsIndex = 0,
-    ) -> ndarray[_ShapeT_co, dtype[ScalarT]]: ...
+    ) -> ndarray[_ShapeT_co, _dtype[ScalarT]]: ...
     @overload
     def getfield(
         self,
         /,
         dtype: DTypeLike,
         offset: SupportsIndex = 0,
-    ) -> ndarray[_ShapeT_co, dtype[Any]]: ...
+    ) -> ndarray[_ShapeT_co, _dtype[Any]]: ...
 
     #
     @override
@@ -6847,9 +6867,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
     def __len__(self) -> int: ...
     def __contains__(self, value: object, /) -> py_bool: ...
 
-    # NOTE: This weird `Never` tuple works around a strange mypy issue where it assigns
-    # `tuple[int]` to `tuple[Never]` or `tuple[int, int]` to `tuple[Never, Never]`.
-    # This way the bug only occurs for 9-D arrays, which are probably not very common.
+    # Without this overload, mypy selects the 1-d overload for arrays with unknown shape-type.
     @overload
     def __iter__(
         self: ndarray[tuple[Never, Never, Never, Never, Never, Never, Never, Never, Never], Any], /
@@ -6915,7 +6933,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
     ) -> ndarray[ShapeT, _dtype[bool_]]: ...
     @overload  # 0d +timedelta64
-    def __lt__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __lt__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[timedelta64 | integer | bool_]],
         other: _TD64Like_co,
         /,
@@ -6963,7 +6981,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
     ) -> ndarray[ShapeT, _dtype[bool_]]: ...
     @overload  # 0d +timedelta64
-    def __le__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __le__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[timedelta64 | integer | bool_]],
         other: _TD64Like_co,
         /,
@@ -7011,7 +7029,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
     ) -> ndarray[ShapeT, _dtype[bool_]]: ...
     @overload  # 0d +timedelta64
-    def __gt__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __gt__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[timedelta64 | integer | bool_]],
         other: _TD64Like_co,
         /,
@@ -7059,7 +7077,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
     ) -> ndarray[ShapeT, _dtype[bool_]]: ...
     @overload  # 0d +timedelta64
-    def __ge__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __ge__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[timedelta64 | integer | bool_]],
         other: _TD64Like_co,
         /,
@@ -7649,13 +7667,13 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
     ) -> ndarray[ShapeT, _dtype[complex64]]: ...
     @overload  # Nd +m8, 0d|Nd ~m8
-    def __radd__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __radd__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[timedelta64 | integer | bool_]],
         other: timedelta64 | ndarray[ShapeT, _dtype[timedelta64]],
         /,
     ) -> ndarray[ShapeT, _dtype[timedelta64]]: ...
     @overload  # Nd ~M8, 0d|Nd +m8
-    def __radd__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __radd__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[datetime64]],
         other: _TD64Like_co | ndarray[ShapeT, _dtype[timedelta64]],
         /,
@@ -8033,7 +8051,7 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
         /,
     ) -> ndarray[ShapeT, _dtype[complex64]]: ...
     @overload  # Nd +m8, 0d|Nd ~m8
-    def __rsub__[ShapeT: _Shape](  # type:ignore[has-type]  # mypy bug
+    def __rsub__[ShapeT: _Shape](
         self: ndarray[ShapeT, _dtype[timedelta64 | integer | bool_]],
         other: timedelta64 | ndarray[ShapeT, _dtype[timedelta64]],
         /,
@@ -10856,9 +10874,6 @@ class ndarray(_ArrayOrScalarCommon, Generic[_ShapeT_co, _DTypeT_co]):
 # NOTE: while `np.generic` is not technically an instance of `ABCMeta`,
 # the `@abstractmethod` decorator is herein used to (forcefully) deny
 # the creation of `np.generic` instances.
-# The `# type: ignore` comments are necessary to silence mypy errors regarding
-# the missing `ABCMeta` metaclass.
-# See https://github.com/numpy/numpy-stubs/pull/80 for more details.
 class generic(_ArrayOrScalarCommon, Generic[_ItemT_co]):
     @abstractmethod
     def __new__(cls, /, *args: Any, **kwargs: Any) -> Self: ...
@@ -11377,7 +11392,9 @@ class bool(generic[_BoolItemT_co], Generic[_BoolItemT_co]):
     @property
     def imag(self) -> bool_[L[False]]: ...
 
-    @overload  # mypy bug workaround: https://github.com/numpy/numpy/issues/29245
+    # The `Never` overload is a workaround so that mypy doesn't infer `bool_[L[False]]`
+    # for `np.ma.MaskType` and `Callable[[Any], T]` when `bool_` is passed.
+    @overload
     def __new__(cls, value: Never, /) -> bool_[py_bool]: ...
     @overload
     def __new__(cls, value: _Falsy = ..., /) -> bool_[L[False]]: ...
@@ -11838,7 +11855,16 @@ class integer(_IntegralMixin, _RoundMixin, number[_NBitT, int]):
     def __rxor__(self, other: _IntLike_co, /) -> integer: ...
 
 class signedinteger(integer[_NBitT]):
-    def __new__(cls, value: _ConvertibleToInt = 0, /) -> Self: ...
+    @overload
+    def __new__[ShapeT: _AtLeast1D](cls, value: ndarray[ShapeT, _dtype], /) -> ndarray[ShapeT, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: _FloatLike_co | _CharLike_co = 0, /) -> Self: ...
+    @overload
+    def __new__(cls, value: Sequence[_FloatLike_co | _CharLike_co], /) -> ndarray[_1D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: Sequence[Sequence[_FloatLike_co]], /) -> ndarray[_2D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: _NestedSequence[_ConvertibleToInt], /) -> NDArray[Self]: ...  # type: ignore[misc]
 
     # arithmetic ops
 
@@ -12002,61 +12028,61 @@ class signedinteger(integer[_NBitT]):
 
     # bitwise ops
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __lshift__(self, other: int | int8 | bool_ | Self, /) -> Self: ...
     @overload
     def __lshift__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __rlshift__(self, other: int | int8 | bool_, /) -> Self: ...
     @overload
     def __rlshift__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __rshift__(self, other: int | int8 | bool_ | Self, /) -> Self: ...
     @overload
     def __rshift__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __rrshift__(self, other: int | int8 | bool_, /) -> Self: ...
     @overload
     def __rrshift__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __and__(self, other: int | int8 | bool_ | Self, /) -> Self: ...
     @overload
     def __and__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __rand__(self, other: int | int8 | bool_, /) -> Self: ...
     @overload
     def __rand__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __xor__(self, other: int | int8 | bool_ | Self, /) -> Self: ...
     @overload
     def __xor__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __rxor__(self, other: int | int8 | bool_, /) -> Self: ...
     @overload
     def __rxor__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __or__(self, other: int | int8 | bool_ | Self, /) -> Self: ...
     @overload
     def __or__(self, other: integer, /) -> signedinteger: ...
 
-    @override  # type: ignore[override]
+    @override
     @overload
     def __ror__(self, other: int | int8 | bool_, /) -> Self: ...
     @overload
@@ -13181,7 +13207,16 @@ else:
 longlong = int64
 
 class unsignedinteger(integer[_NBitT]):
-    def __new__(cls, value: _ConvertibleToInt = 0, /) -> Self: ...
+    @overload
+    def __new__[ShapeT: _AtLeast1D](cls, value: ndarray[ShapeT, _dtype], /) -> ndarray[ShapeT, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: _FloatLike_co | _CharLike_co = 0, /) -> Self: ...
+    @overload
+    def __new__(cls, value: Sequence[_FloatLike_co | _CharLike_co], /) -> ndarray[_1D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: Sequence[Sequence[_FloatLike_co]], /) -> ndarray[_2D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: _NestedSequence[_ConvertibleToInt], /) -> NDArray[Self]: ...  # type: ignore[misc]
 
     # arithmetic ops
 
@@ -14404,7 +14439,16 @@ class inexact(number[_NBitT, _InexactItemT_co], Generic[_NBitT, _InexactItemT_co
     def __new__(cls, value: _ConvertibleToFloat | None = 0, /) -> Self: ...
 
 class floating(_RealMixin, _RoundMixin, inexact[_NBitT, float]):
+    @overload
+    def __new__[ShapeT: _AtLeast1D](cls, value: ndarray[ShapeT, _dtype], /) -> ndarray[ShapeT, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
     def __new__(cls, value: _ConvertibleToFloat | None = 0, /) -> Self: ...
+    @overload
+    def __new__(cls, value: Sequence[_FloatLike_co | _CharLike_co | None], /) -> ndarray[_1D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: Sequence[Sequence[_FloatLike_co | None]], /) -> ndarray[_2D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, value: _NestedSequence[_ConvertibleToFloat | None], /) -> NDArray[Self]: ...  # type: ignore[misc]
 
     # arithmetic ops
 
@@ -15006,11 +15050,11 @@ class float64(floating[_64Bit], float):  # type: ignore[misc]
 
     #
     @overload
-    def __radd__(self, other: _Float64_co, /) -> float64: ...  # type: ignore[misc]
+    def __radd__(self, other: _Float64_co, /) -> float64: ...
     @overload
     def __radd__[ScalarT: longdouble | complex128 | clongdouble](self, other: ScalarT, /) -> ScalarT: ...
     @overload
-    def __radd__(self, other: complex64, /) -> complex128: ...  # type: ignore[misc]
+    def __radd__(self, other: complex64, /) -> complex128: ...
     @overload
     def __radd__(self, other: complex, /) -> complex128 | Any: ...  # pyright: ignore[reportIncompatibleMethodOverride]
 
@@ -15026,11 +15070,11 @@ class float64(floating[_64Bit], float):  # type: ignore[misc]
 
     #
     @overload
-    def __rsub__(self, other: _Float64_co, /) -> float64: ...  # type: ignore[misc]
+    def __rsub__(self, other: _Float64_co, /) -> float64: ...
     @overload
     def __rsub__[ScalarT: longdouble | complex128 | clongdouble](self, other: ScalarT, /) -> ScalarT: ...
     @overload
-    def __rsub__(self, other: complex64, /) -> complex128: ...  # type: ignore[misc]
+    def __rsub__(self, other: complex64, /) -> complex128: ...
     @overload
     def __rsub__(self, other: complex, /) -> complex128 | Any: ...  # pyright: ignore[reportIncompatibleMethodOverride]
 
@@ -15046,11 +15090,11 @@ class float64(floating[_64Bit], float):  # type: ignore[misc]
 
     #
     @overload
-    def __rmul__(self, other: _Float64_co, /) -> float64: ...  # type: ignore[misc]
+    def __rmul__(self, other: _Float64_co, /) -> float64: ...
     @overload
     def __rmul__[ScalarT: longdouble | complex128 | clongdouble](self, other: ScalarT, /) -> ScalarT: ...
     @overload
-    def __rmul__(self, other: complex64, /) -> complex128: ...  # type: ignore[misc]
+    def __rmul__(self, other: complex64, /) -> complex128: ...
     @overload
     def __rmul__(self, other: complex, /) -> complex128 | Any: ...  # pyright: ignore[reportIncompatibleMethodOverride]
 
@@ -15066,17 +15110,17 @@ class float64(floating[_64Bit], float):  # type: ignore[misc]
 
     #
     @overload
-    def __rtruediv__(self, other: _Float64_co, /) -> float64: ...  # type: ignore[misc]
+    def __rtruediv__(self, other: _Float64_co, /) -> float64: ...
     @overload
     def __rtruediv__[ScalarT: longdouble | complex128 | clongdouble](self, other: ScalarT, /) -> ScalarT: ...
     @overload
-    def __rtruediv__(self, other: complex64, /) -> complex128: ...  # type: ignore[misc]
+    def __rtruediv__(self, other: complex64, /) -> complex128: ...
     @overload
     def __rtruediv__(self, other: complex, /) -> complex128 | Any: ...  # pyright: ignore[reportIncompatibleMethodOverride]
 
     #
     def __floordiv__(self, other: _Float64_co, /) -> float64: ...
-    def __rfloordiv__(self, other: _Float64_co, /) -> float64: ...  # type: ignore[misc]
+    def __rfloordiv__(self, other: _Float64_co, /) -> float64: ...
 
     #
     @overload  # type: ignore[override]
@@ -15090,20 +15134,20 @@ class float64(floating[_64Bit], float):  # type: ignore[misc]
 
     #
     @overload
-    def __rpow__(self, other: _Float64_co, mod: None = None, /) -> float64: ...  # type: ignore[misc]
+    def __rpow__(self, other: _Float64_co, mod: None = None, /) -> float64: ...
     @overload
     def __rpow__[ScalarT: longdouble | complex128 | clongdouble](self, other: ScalarT, mod: None = None, /) -> ScalarT: ...
     @overload
-    def __rpow__(self, other: complex64, mod: None = None, /) -> complex128: ...  # type: ignore[misc]
+    def __rpow__(self, other: complex64, mod: None = None, /) -> complex128: ...
     @overload
     def __rpow__(self, other: complex, mod: None = None, /) -> complex128 | Any: ...  # pyright: ignore[reportIncompatibleMethodOverride]
 
     #
     def __mod__(self, other: _Float64_co, /) -> float64: ...
-    def __rmod__(self, other: _Float64_co, /) -> float64: ...  # type: ignore[misc]
+    def __rmod__(self, other: _Float64_co, /) -> float64: ...
 
     def __divmod__(self, other: _Float64_co, /) -> _2Tuple[float64]: ...
-    def __rdivmod__(self, other: _Float64_co, /) -> _2Tuple[float64]: ...  # type: ignore[misc]
+    def __rdivmod__(self, other: _Float64_co, /) -> _2Tuple[float64]: ...
 
 @disjoint_base
 class longdouble(floating[_NBitLongDouble]):
@@ -15210,6 +15254,8 @@ float128 = longdouble
 
 class complexfloating(inexact[_NBitT1, complex], Generic[_NBitT1, _NBitT2]):
     @overload
+    def __new__[ShapeT: _AtLeast1D](cls, real: ndarray[ShapeT, _dtype], /) -> ndarray[ShapeT, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
     def __new__(
         cls,
         real: complex | SupportsComplex | SupportsFloat | SupportsIndex = 0,
@@ -15218,6 +15264,12 @@ class complexfloating(inexact[_NBitT1, complex], Generic[_NBitT1, _NBitT2]):
     ) -> Self: ...
     @overload
     def __new__(cls, real: _ConvertibleToComplex | None = 0, /) -> Self: ...
+    @overload
+    def __new__(cls, real: Sequence[_NumberLike_co | _CharLike_co | None], /) -> ndarray[_1D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, real: Sequence[Sequence[_NumberLike_co | None]], /) -> ndarray[_2D, _dtype[Self]]: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, real: _NestedSequence[_ConvertibleToComplex | None], /) -> NDArray[Self]: ...  # type: ignore[misc]
 
     @property
     def real(self) -> floating[_NBitT1]: ...
@@ -15677,7 +15729,6 @@ class timedelta64(_IntegralMixin, generic[_TD64ItemT_co], Generic[_TD64ItemT_co]
     ) -> timedelta64[AnyItemT]: ...
 
     # NOTE: subtraction is not commutative, so __rsub__ differs from __sub__.
-    # This confuses mypy, so we ignore the [misc] errors it reports.
     @overload
     def __rsub__(self: timedelta64[Never], a: timedelta64[int | dt.timedelta], /) -> timedelta64: ...
     @overload
@@ -15811,9 +15862,8 @@ class timedelta64(_IntegralMixin, generic[_TD64ItemT_co], Generic[_TD64ItemT_co]
     @overload
     def __rfloordiv__(self: timedelta64[dt.timedelta], a: dt.timedelta, /) -> int: ...
 
-    # these mypy `has_type` errors appear to be false positives
     @overload
-    def __lt__(self, other: timedelta64, /) -> bool_: ...  # type: ignore[has-type]
+    def __lt__(self, other: timedelta64, /) -> bool_: ...
     @overload
     @deprecated("Comparing NumPy timedelta with bare integers is deprecated, and will raise an error in the future.")
     def __lt__(self, other: _IntLike_co, /) -> bool_: ...
@@ -15826,7 +15876,7 @@ class timedelta64(_IntegralMixin, generic[_TD64ItemT_co], Generic[_TD64ItemT_co]
     def __lt__(self, other: _SupportsGT, /) -> bool_: ...
 
     @overload
-    def __le__(self, other: timedelta64, /) -> bool_: ...  # type: ignore[has-type]
+    def __le__(self, other: timedelta64, /) -> bool_: ...
     @overload
     @deprecated("Comparing NumPy timedelta with bare integers is deprecated, and will raise an error in the future.")
     def __le__(self, other: _IntLike_co, /) -> bool_: ...
@@ -16003,7 +16053,7 @@ class datetime64(_RealMixin, generic[_DT64ItemT_co], Generic[_DT64ItemT_co]):
     @overload
     def __sub__(self, x: datetime64, /) -> timedelta64: ...
 
-    # NOTE: mypy gets confused by the non-commutativity of subtraction here
+    #
     @overload
     def __rsub__(self: datetime64[Never], x: datetime64, /) -> timedelta64: ...
     @overload
@@ -16053,14 +16103,18 @@ class datetime64(_RealMixin, generic[_DT64ItemT_co], Generic[_DT64ItemT_co]):
     def __ge__(self, other: _SupportsGT, /) -> bool_: ...
 
 @final  # cannot be subclassed at runtime
-class flexible(_RealMixin, generic[_FlexibleItemT_co], Generic[_FlexibleItemT_co]): ...  # type: ignore[misc]
+class flexible(_RealMixin, generic[_FlexibleItemT_co], Generic[_FlexibleItemT_co]): ...  # type: ignore[misc]  # ty: ignore[abstract-method-in-final-class]
 
 @disjoint_base
 class void(flexible[bytes | tuple[Any, ...]]):  # type: ignore[misc]
     @overload
-    def __new__(cls, length_or_data: _IntLike_co | bytes, /, dtype: None = None) -> Self: ...
+    def __new__(cls, length: _ToInt, /, dtype: None = None) -> Self: ...
     @overload
-    def __new__(cls, length_or_data: object, /, dtype: _DTypeLikeVoid | str) -> Self: ...
+    def __new__(cls, data: bytes | void | bool_, /, dtype: None = None) -> void: ...
+    @overload
+    def __new__[VoidT: void](cls, length_or_data: object, /, dtype: _DTypeLike[VoidT]) -> VoidT: ...  # type: ignore[misc]
+    @overload
+    def __new__(cls, length_or_data: object, /, dtype: _DTypeLikeVoid | str) -> void: ...
 
     #
     @overload
@@ -16210,7 +16264,7 @@ class ufunc:
 
     # Similarly `at` won't be defined for ufuncs that return multiple
     # outputs, so we can't type it very precisely.
-    def at(self, a: ndarray, indices: _ArrayLikeInt_co, b: ArrayLike | None = None, /) -> None: ...
+    def at(self, a: ndarray, indices: _ToAtIndices, b: ArrayLike | None = None, /) -> None: ...
 
     #
     def resolve_dtypes(

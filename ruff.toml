@@ -75,6 +75,7 @@ ignore = [
     "F841",    # Local variable is assigned to but never used
     # pyupgrade
     "UP015",   # Unnecessary mode argument
+    "UP046",   # non-pep695-generic-class  (variance inference is unreliable)
 ]
 
 [lint.per-file-ignores]

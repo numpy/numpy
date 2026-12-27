@@ -31,7 +31,8 @@ npy_ctypes_check(PyTypeObject *obj)
     }
 
     ret_obj = PyObject_CallFunctionObjArgs(
-            state->runtime_imports.npy_ctypes_check, (PyObject *)obj, NULL);
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports.npy_ctypes_check),
+            (PyObject *)obj, NULL);
     if (ret_obj == NULL) {
         goto fail;
     }

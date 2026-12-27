@@ -25,7 +25,7 @@ class PCG64(BitGenerator):
     @property  # type: ignore[override]
     def state(self) -> _PCG64State: ...  # pyrefly: ignore[bad-override]
     @state.setter
-    def state(self, value: _PCG64State) -> None: ...
+    def state(self, value: _PCG64State) -> None: ...  # ty: ignore[incompatible-property-override]
     def advance(self, delta: int) -> PCG64: ...
 
 @disjoint_base
@@ -35,5 +35,5 @@ class PCG64DXSM(BitGenerator):
     @property  # type: ignore[override]
     def state(self) -> _PCG64State: ...  # pyrefly: ignore[bad-override]
     @state.setter
-    def state(self, value: _PCG64State) -> None: ...
+    def state(self, value: _PCG64State) -> None: ...  # ty: ignore[incompatible-property-override]
     def advance(self, delta: int) -> PCG64DXSM: ...

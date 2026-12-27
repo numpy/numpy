@@ -336,6 +336,38 @@ def test_pystr_scalar_ufunc_operand_any_instance(dtype):
     assert (arr + "x\0")[0] == "abc\0x\0"
 
 
+@pytest.mark.parametrize("name, value, args", [
+    ("join", "abc\0", ("\0", None)),
+    ("join", "abc\0", (None, "ab\0")),
+    ("split", "abc\0", (None, "c\0")),
+    ("rsplit", "abc\0", (None, "c\0")),
+    ("translate", "abc\0", (None, "x" * ord("a") + "\0")),
+    ("translate", "x" * ord("a") + "b", ("a\0", None)),
+    ("center", "abc\0", (None, 8, "\0")),
+    ("ljust", "abc\0", (None, 8, "\0")),
+    ("rjust", "abc\0", (None, 8, "\0")),
+    ("mod", "%s", (None, "v\0")),
+    ("mod", "%04d\0", (None, 12)),
+])
+def test_string_methods_preserve_nuls_with_python_str(name, value, args):
+    # Use the corresponding Python method as the reference for the exact string.
+    array = np.array([value], dtype="T")
+    func = getattr(np.char if name in ONLY_IN_NP_CHAR else np.strings, name)
+    pyfunc = operator.mod if name == "mod" else getattr(str, name)
+    expected = call_func(pyfunc, args, value, sanitize=False)
+    result = call_func(func, args, array, sanitize=False)
+    # Split results are lists stored in individual object-array elements.
+    assert result[0] == expected
+
+
+@pytest.mark.skipif(IS_PYPY, reason="str.encode accepts NULs in codec names")
+@pytest.mark.parametrize("args", [("utf-8\0",), ("ascii", "ignore\0")])
+def test_encode_rejects_nul_in_codec_names(args):
+    arr = np.array(["abc"], dtype="T")
+    with pytest.raises(ValueError, match="embedded null"):
+        np.strings.encode(arr, *args)
+
+
 def test_pystr_scalar_full_copyto_where_preserve_nulls(dtype):
     scalar = "x\0"
 
@@ -2282,6 +2314,10 @@ def test_ufunc_add_reduce(dtype):
     np.add.reduce(arr, out=out)
     assert_array_equal(out, expected)
 
+    assert_array_equal(np.add.reduce(arr[:0]), np.array("", dtype=dtype))
+    assert_array_equal(np.add.reduce(arr, where=[True, False, True]),
+                       np.array("ac", dtype=dtype))
+
 
 def test_add_promoter(string_list):
     arr = np.array(string_list, dtype=StringDType())
@@ -2491,6 +2527,20 @@ def test_replace_promoter():
         assert answer_arr.dtype.char == "T"
 
 
+@pytest.mark.parametrize("operand", [
+    np.array(["b", "x"], dtype=object), None, 1])
+def test_partition_replace_reject_non_string_operands(operand):
+    a = np.array(["abc", "xbx"], dtype="T")
+    for func, args in [
+        (np.strings.partition, (operand,)),
+        (np.strings.rpartition, (operand,)),
+        (np.strings.replace, (operand, "x")),
+        (np.strings.replace, ("b", operand)),
+    ]:
+        with pytest.raises(TypeError, match="Convert it explicitly"):
+            func(a, *args)
+
+
 def test_center_promoter():
     arg = ["Hello", "planet!"]
     fillchar = "/"
@@ -2500,6 +2550,18 @@ def test_center_promoter():
         )
         assert_array_equal(answer, ["//Hello//", "/planet!/"])
         assert answer.dtype.char == "T"
+
+
+def test_mod_output_follows_format_dtype():
+    # Like Python %, the format supplies the string and the payload supplies
+    # substitution values. NumPy uses the format dtype to store the result.
+    dtype = StringDType(na_object=None, coerce=False)
+    payload = np.array(["long payload"], dtype=StringDType(na_object="NA"))
+    # Fixed-width output includes the trailing NUL when sizing the field.
+    for fmt, expected in [("%s\0", "U13"), (np.array("%s", dtype=dtype), dtype)]:
+        result = np.strings.mod(fmt, payload)
+        assert_array_equal(result, np.array(["long payload"], dtype=expected),
+                           strict=True)
 
 
 DATETIME_INPUT = [
@@ -3095,12 +3157,16 @@ def test_unset_na_coercion():
         res = op + arr
         assert_array_equal(res, ["2hello", "2world"])
         assert res.dtype == expected
+        assert np.char.join(arr, op).dtype == expected
+        assert np.char.join(op, arr).dtype == expected
 
     # dtype instances with distinct explicitly set NA objects are incompatible
     for op_dtype in [StringDType(na_object=pd_NA), StringDType(na_object="")]:
         op = np.array("2", dtype=op_dtype)
         with pytest.raises(TypeError):
             arr + op
+        with pytest.raises(TypeError, match="incompatible"):
+            np.char.join(arr, op)
 
     # comparisons only consider the na_object
     for op_dtype in [None, StringDType(), StringDType(coerce=True),
@@ -3165,6 +3231,7 @@ def test_mixed_instance_null_handling():
 
 @pytest.mark.parametrize("op", [
     lambda a, b: np.add(a, b),
+    lambda a, b: np.char.join(a, b),
     lambda a, b: np.maximum(a, b),
     lambda a, b: np.minimum(a, b),
     lambda a, b: a == b,
@@ -3869,11 +3936,17 @@ def test_reduce_distinct_allocators():
     a, acc_out, a_obj, acc_out_obj = _make_distinct_arena_arrays(50)
     assert_array_equal(np.maximum.reduce(a), np.maximum.reduce(a_obj))
     assert_array_equal(np.add.accumulate(a), np.add.accumulate(a_obj))
+    # the repeated index gives a segment with a single element
+    ind = [0, 10, 10, 40]
+    assert_array_equal(np.add.reduceat(a, ind), np.add.reduceat(a_obj, ind))
 
     # no outer iterator, but the independently-allocated output still has a
     # different descriptor from the input
     np.add.accumulate(a, out=acc_out)
     np.add.accumulate(a_obj, out=acc_out_obj)
+    assert_array_equal(acc_out, acc_out_obj)
+    np.add.reduceat(a, ind, out=acc_out[:4])
+    np.add.reduceat(a_obj, ind, out=acc_out_obj[:4])
     assert_array_equal(acc_out, acc_out_obj)
 
     # a multidimensional accumulate uses an outer iterator and allocates a
@@ -3882,6 +3955,10 @@ def test_reduce_distinct_allocators():
     c, c_obj = c.reshape(2, 3), c_obj.reshape(2, 3)
     assert_array_equal(
         np.add.accumulate(c, axis=1), np.add.accumulate(c_obj, axis=1)
+    )
+    assert_array_equal(
+        np.add.reduceat(c[:, ::-1], [0, 2, 1], axis=1),
+        np.add.reduceat(c_obj[:, ::-1], [0, 2, 1], axis=1),
     )
 
     # a long initial value exercises the finalized reduction descriptors used
@@ -3897,12 +3974,40 @@ def test_reduce_distinct_allocators():
     np.add.accumulate(a_obj, out=a_obj)
     assert_array_equal(a, a_obj)
 
+    # reduceat with out= overlapping the operand
+    np.add.reduceat(a, ind, out=a[10:14])
+    np.add.reduceat(a_obj, ind, out=a_obj[10:14])
+    assert_array_equal(a, a_obj)
+
     # reduce with out= overlapping the operand
     b, _, b_obj, _ = _make_distinct_arena_arrays(6, prefix_a="B")
     b, b_obj = b.reshape(2, 3), b_obj.reshape(2, 3)
     np.maximum.reduce(b, axis=0, out=b[0])
     np.maximum.reduce(b_obj, axis=0, out=b_obj[0])
     assert_array_equal(b, b_obj)
+
+
+@pytest.mark.parametrize("convert", [
+    lambda words: np.array(words, dtype="T"),
+    lambda words: np.array(words, dtype="U"),
+    list,
+], ids=["T", "U", "list"])
+def test_accumulate_reduceat_out_na_object(convert):
+    # results can be stored in an array that supports missing data
+    words = ["numpy", "strings", "of", "arbitrary" * 3, "width"]
+    a = convert(words)
+    dtype = StringDType(na_object=np.nan)
+
+    out = np.empty(5, dtype=dtype)
+    np.add.accumulate(a, out=out)
+    assert out.tolist() == list(itertools.accumulate(words))
+
+    np.maximum.accumulate(a, out=out)
+    assert out.tolist() == list(itertools.accumulate(words, max))
+
+    out = np.empty(2, dtype=dtype)
+    np.maximum.reduceat(a, [0, 3], out=out)
+    assert out.tolist() == [max(words[:3]), max(words[3:])]
 
 
 def test_nditer_distinct_allocators():

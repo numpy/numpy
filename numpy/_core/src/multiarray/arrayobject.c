@@ -464,8 +464,9 @@ _clear_array_attributes(PyArrayObject *self, npy_bool unraisable)
 }
 
 static void
-array_dealloc(PyArrayObject *self)
+array_dealloc(PyObject *self_obj)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     // NPY_TRUE flags that errors are unraisable.
     int ret = _clear_array_attributes(self, NPY_TRUE);
     // silence unused variable warning in release builds
@@ -1280,7 +1281,7 @@ NPY_NO_EXPORT PyTypeObject PyArray_Type = {
     .tp_name = "numpy.ndarray",
     .tp_basicsize = sizeof(PyArrayObject_fields),
     /* methods */
-    .tp_dealloc = (destructor)array_dealloc,
+    .tp_dealloc = array_dealloc,
     .tp_repr = (reprfunc)array_repr,
     .tp_as_number = &array_as_number,
     .tp_as_sequence = &array_as_sequence,

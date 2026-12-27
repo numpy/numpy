@@ -521,6 +521,29 @@ class TestFFT1D:
         assert result is out
         assert_array_equal(result, expected)
 
+    @pytest.mark.parametrize("fft", [np.fft.irfftn, np.fft.irfft2])
+    def test_irfftn_empty_axes(self, fft):
+        x = random((2, 3))
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=())
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, s=(), axes=())
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=(), out=np.zeros(x.shape))
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=np.array([], dtype=int))
+        # Non-empty axes given as an array still work.
+        assert_array_equal(fft(x, axes=np.array([0, 1])), fft(x, axes=(0, 1)))
+
+    @pytest.mark.parametrize("fft", [np.fft.irfftn, np.fft.irfft2])
+    def test_irfftn_no_axes_from_s_or_0d(self, fft):
+        # With axes=None, an empty s or a 0-d input also give no axes.
+        with pytest.warns(DeprecationWarning, match="`axes` should not be"):
+            with pytest.raises(ValueError, match="at least one axis"):
+                fft(random((2, 3)), s=(), axes=None)
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(np.array(3.), axes=None)
+
 
 @pytest.mark.parametrize(
         "dtype",

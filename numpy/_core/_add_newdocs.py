@@ -1337,7 +1337,7 @@ add_newdoc('numpy._core.multiarray', 'empty',
     shape : int or tuple of int
         Shape of the empty array, e.g., ``(2, 3)`` or ``2``.
     dtype : data-type, optional
-        Desired output data-type for the array, e.g, `numpy.int8`. Default is
+        Desired output data-type for the array, e.g., `numpy.int8`. Default is
         `numpy.float64`.
     order : {'C', 'F'}, optional, default: 'C'
         Whether to store multi-dimensional data in row-major
@@ -3491,7 +3491,7 @@ _array_method_doc('__deepcopy__', "memo, /",
 
 _array_method_doc('all', "axis=None, out=None, keepdims=False, *, where=True",
     """
-    a.all(axis=None, out=None, *, keepdims=<no value>, where=<no value>)
+    a.all(axis=None, out=None, keepdims=<no value>, *, where=<no value>)
 
     Returns True if all elements evaluate to True.
 
@@ -3504,7 +3504,7 @@ _array_method_doc('all', "axis=None, out=None, keepdims=False, *, where=True",
 
 _array_method_doc('any', "axis=None, out=None, keepdims=False, *, where=True",
     """
-    a.any(axis=None, out=None, *, keepdims=<no value>, where=<no value>)
+    a.any(axis=None, out=None, keepdims=<no value>, *, where=<no value>)
 
     Returns True if any of the elements of `a` evaluate to True.
 
@@ -4286,28 +4286,29 @@ _array_method_doc('resize', "*new_shape, refcheck=True",
 
     >>> import numpy as np
 
-    >>> a = np.array([[0, 1], [2, 3]], order='C')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='C')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [1]])
 
-    >>> a = np.array([[0, 1], [2, 3]], order='F')
-    >>> a.resize((2, 1))
+    >>> a = np.array([[0, 1], [2, 3]], order='F')  # doctest: +SKIPBLOCK
+    >>> a.resize((2, 1))  # Fails on Python 3.14+
     >>> a
     array([[0],
            [2]])
 
     Enlarging an array: as above, but missing entries are filled with zeros:
 
-    >>> b = np.array([[0, 1], [2, 3]])
-    >>> b.resize(2, 3) # new_shape parameter doesn't have to be a tuple
+    >>> b = np.array([[0, 1], [2, 3]])  # doctest: +SKIPBLOCK
+    >>> b.resize(2, 3)  # Fails on Python 3.14+
     >>> b
     array([[0, 1, 2],
            [3, 0, 0]])
 
     Referencing an array prevents resizing...
 
+    >>> a = np.array([[0, 1], [2, 3]], order='F')
     >>> c = a
     >>> a.resize((1, 1))
     Traceback (most recent call last):
@@ -5461,6 +5462,10 @@ add_newdoc('numpy._core', 'ufunc', ('reduce',
         For a ufunc with a single output, a 1-element tuple is also
         accepted.
 
+        If the data type of the operation (see ``dtype``) cannot be cast
+        safely to that of ``out``, the result is calculated in a temporary
+        array of the same shape and cast to ``out`` at the end.
+
         .. versionadded:: 2.3
             Support for ``out=...`` was added.
 
@@ -5689,7 +5694,9 @@ add_newdoc('numpy._core', 'ufunc', ('reduceat',
         argument, can be Ellipses (``out=...``, which has the same effect
         as None as an array is always returned), or a tuple with one entry
         per output. For a ufunc with a single output, a 1-element tuple is
-        also accepted.
+        also accepted. An output array must have the shape of the result,
+        which is the shape of ``array`` with ``len(indices)`` along `axis`,
+        optionally followed by dimensions of length one.
 
     Returns
     -------
@@ -7181,7 +7188,7 @@ for _dtype_name, _signature, _sctype_name in (
         {_extra_docs}
         See `numpy.dtype` for the typical way to create dtype instances
         and :ref:`arrays.dtypes` for additional information.
-        """, warn_on_python=False)
+        """)
 
     del _dtype_name, _signature, _sctype_name, _extra_docs  # avoid namespace pollution
 

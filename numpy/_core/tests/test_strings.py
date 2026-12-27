@@ -329,6 +329,12 @@ def test_string_function_array_likes_converted_once(dt):
     assert a.array_calls == old.array_calls == new.array_calls == 1
 
 
+@pytest.mark.parametrize("dt", ["S", "U"])
+def test_rstrip_nul_before_trailing_whitespace(dt):
+    a = np.array(["ab \0 "], dtype=dt)
+    assert_array_equal(np.strings.rstrip(a), np.array(["ab"], dtype=dt))
+
+
 @pytest.mark.parametrize("dt", ["S", "U", "T"])
 class TestMethods:
 
@@ -503,6 +509,7 @@ class TestMethods:
         ("abc", "", 0, None, 0),
         ("abc", "", 3, None, 3),
         ("abc", "", 4, None, -1),
+        ("abc", "", 2, 1, -1),
         ("rrarrrrrrrrra", "a", 0, None, 2),
         ("rrarrrrrrrrra", "a", 4, None, 12),
         ("rrarrrrrrrrra", "a", 4, 6, -1),
@@ -530,6 +537,8 @@ class TestMethods:
          None, [3, -1]),
         ("Ae¢☃€ 😊" * 2, "😊", 0, None, 6),
         ("Ae¢☃€ 😊" * 2, "😊", 7, None, 13),
+        ("Ae¢☃€ 😊" * 2, "", -7, -1, 7),
+        ("café 😊", "", 7, None, -1),
         pytest.param("A" * (2 ** 17), r"[\w]+\Z", 0, None, -1,
                      id=r"A*2**17-[\w]+\Z-0-None--1"),
         pytest.param(LONG_NEAR_MATCH_HAYSTACK, LONG_NEAR_MATCH_NEEDLE,
@@ -554,12 +563,14 @@ class TestMethods:
         ("abc", "", 3, None, 3),
         ("abc", "", 4, None, -1),
         ("rrarrrrrrrrra", "a", 0, None, 12),
-        ("rrarrrrrrrrra", "a", 4, None, 12),
+        (["logs/2026/12/archive/observations.csv", "logs/a/"], "/", 5, -1,
+         [20, -1]),
         ("rrarrrrrrrrra", "a", 4, 6, -1),
         (["abcdefghiabc", "rrarrrrrrrrra"], ["abc", "a"], [0, 0],
          None, [9, 12]),
         ("Ae¢☃€ 😊" * 2, "😊", 0, None, 13),
         ("Ae¢☃€ 😊" * 2, "😊", 0, 7, 6),
+        ("Ae¢☃€ 😊" * 2, "", 1, 7, 7),
     ])
     def test_rfind(self, a, sub, start, end, out, dt):
         if "😊" in a and dt == "S":
@@ -605,6 +616,8 @@ class TestMethods:
         ("", "xx", MAX, 0, 0),
         (["aaa", ""], ["a", ""], [0, 0], None, [3, 1]),
         ("Ae¢☃€ 😊" * 100, "😊", 0, None, 100),
+        ("café 😊", "", 0, None, 7),
+        ("Ae¢☃€ 😊" * 2, "", 1, 7, 7),
         pytest.param(LONG_NEAR_MATCH_HAYSTACK, LONG_NEAR_MATCH_NEEDLE,
                      0, None, 0, id="long-near-match"),
         pytest.param(LONG_NEAR_MATCH_HAYSTACK + LONG_NEAR_MATCH_NEEDLE,
@@ -636,6 +649,7 @@ class TestMethods:
         ("", "", 0, 0, True),
         ("", "", 1, 0, False),
         ("hello", "he", 0, -1, True),
+        ("hello", "hello", 0, 2**32 + 2, True),
         ("hello", "he", -53, -1, True),
         ("hello", "hello", 0, -1, False),
         ("hello", "hello world", -1, -10, False),
@@ -647,7 +661,7 @@ class TestMethods:
         ("hello", "lo", -9, None, False),
         (["hello", ""], ["he", ""], [0, 0], None, [True, True]),
         ("a" * 64, "a" + "😀" * 62 + "a", 0, None, False),
-        ("éa😀a中", "a😀a", 1, 4, True),
+        ("éa😀a中", "a😀a", 1, -1, True),
     ])
     def test_startswith(self, a, prefix, start, end, out, dt):
         if dt == "S" and "😀" in prefix:
@@ -715,6 +729,8 @@ class TestMethods:
         (["xyzzyhelloxyzzy", "hello"], ["xyz", "xyz"],
          ["helloxyzzy", "hello"]),
         (["ba", "ac", "baa", "bba"], "b", ["a", "ac", "aa", "a"]),
+        ("\0 a", None, "\0 a"),
+        (["\0a", "xyz"], ["a", "xyz"], ["\0a", ""]),
     ])
     def test_lstrip(self, a, chars, out, dt):
         a = np.array(a, dtype=dt)
@@ -916,6 +932,7 @@ class TestMethods:
         ("abc", "ab", "--", 0, "abc"),
         ("abc", "xy", "--", -1, "abc"),
         (["abbc", "abbd"], "b", "z", [1, 2], ["azbc", "azzd"]),
+        (["aa", "b"], "a", "", -1, ["", "b"]),
         pytest.param(LONG_NEAR_MATCH_HAYSTACK, LONG_NEAR_MATCH_NEEDLE,
                      "X" * 101, -1, LONG_NEAR_MATCH_HAYSTACK,
                      id="long-near-match"),
@@ -1312,6 +1329,7 @@ class TestMethodsWithUnicode:
         ("...\u043c......<", "<", "&lt;", -1, "...\u043c......&lt;"),
         ("Ae¢☃€ 😊" * 2, "A", "B", -1, "Be¢☃€ 😊Be¢☃€ 😊"),
         ("Ae¢☃€ 😊" * 2, "😊", "B", -1, "Ae¢☃€ BAe¢☃€ B"),
+        ("é中😀", "", "λ", 2, "λéλ中😀"),
     ])
     def test_replace_unicode(self, buf, old, new, count, res, dt):
         buf = np.array(buf, dtype=dt)
@@ -1530,6 +1548,10 @@ class TestMethodsWithUnicode:
 
 
 class TestMixedTypeMethods:
+    def test_partition_bytes_requires_promotable_separator(self):
+        with pytest.raises(np.exceptions.DTypePromotionError):
+            np.strings.partition(np.array(b"2020"), np.datetime64("2020"))
+
     def test_center(self):
         buf = np.array("😊", dtype="U")
         fill = np.array("*", dtype="S")

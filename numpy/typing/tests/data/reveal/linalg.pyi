@@ -2,13 +2,7 @@ from typing import Any, Literal, assert_type
 
 import numpy as np
 import numpy.typing as npt
-from numpy.linalg._linalg import (
-    EighResult,
-    EigResult,
-    QRResult,
-    SlogdetResult,
-    SVDResult,
-)
+from numpy.linalg._linalg import EighResult, EigResult, QRResult, SlogdetResult, SVDResult
 
 type _1D = tuple[int]
 type _2D = tuple[int, int]

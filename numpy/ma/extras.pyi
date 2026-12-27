@@ -934,7 +934,7 @@ class MAxisConcatenator(AxisConcatenator):
     #
     @override
     @classmethod
-    def makemat(cls, /, arr: ArrayLike) -> _MArray[Incomplete]: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleVariableOverride]
+    def makemat(cls, /, arr: ArrayLike) -> _MArray[Incomplete]: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleVariableOverride]  # ty: ignore[incompatible-attribute-override]
 
 class mr_class(MAxisConcatenator):
     __slots__ = ()

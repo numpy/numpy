@@ -23,8 +23,6 @@ enum CBLAS_UPLO {CblasUpper=121, CblasLower=122};
 enum CBLAS_DIAG {CblasNonUnit=131, CblasUnit=132};
 enum CBLAS_SIDE {CblasLeft=141, CblasRight=142};
 
-#define CBLAS_INDEX size_t  /* this may vary between platforms */
-
 #ifdef ACCELERATE_NEW_LAPACK
     #include "TargetConditionals.h"
     #if TARGET_OS_OSX && __MAC_OS_X_VERSION_MAX_ALLOWED < 130300

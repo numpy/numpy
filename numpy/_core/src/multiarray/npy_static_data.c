@@ -49,6 +49,8 @@ intern_strings(void)
     INTERN_STRING(convert_if_no_array, "convert_if_no_array");
     INTERN_STRING(cpu, "cpu");
     INTERN_STRING(dtype, "dtype");
+    INTERN_STRING(order, "order");
+    INTERN_STRING(C, "C");
     INTERN_STRING(
             array_err_msg_substr,
             "__array__() got an unexpected keyword argument 'copy'");
@@ -179,6 +181,14 @@ initialize_static_globals(void)
 
     IMPORT_GLOBAL("numpy._globals", "_NoValue",
                   static_pydata->_NoValue);
+#if defined(Py_GIL_DISABLED) && PY_VERSION_HEX >= 0x030e0000
+    /*
+     * _NoValue is the default of many Python-level functions, so each call
+     * copies it into the new frame. Deferred reference counting avoids
+     * contention on its reference count between threads.
+     */
+    PyUnstable_Object_EnableDeferredRefcount(static_pydata->_NoValue);
+#endif
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_ArrayMemoryError",
                   static_pydata->_ArrayMemoryError);
@@ -191,6 +201,9 @@ initialize_static_globals(void)
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncNoLoopError",
                   static_pydata->_UFuncNoLoopError);
+
+    IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncNoReductionLoopError",
+                  static_pydata->_UFuncNoReductionLoopError);
 
     IMPORT_GLOBAL("numpy._core._exceptions", "_UFuncOutputCastingError",
                   static_pydata->_UFuncOutputCastingError);
@@ -249,6 +262,12 @@ initialize_static_globals(void)
     static_pydata->kwnames_dtype_out = PyTuple_Pack(
             2, interned_str->dtype, interned_str->out);
     if (static_pydata->kwnames_dtype_out == NULL) {
+        return -1;
+    }
+
+    static_pydata->kwnames_dtype_order_out = PyTuple_Pack(
+            3, interned_str->dtype, interned_str->order, interned_str->out);
+    if (static_pydata->kwnames_dtype_order_out == NULL) {
         return -1;
     }
 
