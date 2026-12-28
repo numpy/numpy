@@ -1631,7 +1631,7 @@ FormatPositional(char *buffer, npy_uint32 bufferSize, BigInt *mantissa,
     npy_int32 maxPrintLen = (npy_int32)bufferSize - 1, pos = 0;
 
     /* track the # of digits past the decimal point that have been printed */
-    npy_int32 numFractionDigits = 0, desiredFractionalDigits;
+    npy_int32 numFractionDigits = 0, digitsPrinted;
 
     DEBUG_ASSERT(bufferSize > 0);
 
@@ -1751,9 +1751,10 @@ FormatPositional(char *buffer, npy_uint32 bufferSize, BigInt *mantissa,
     }
 
     add_digits = digit_mode == DigitMode_Unique ? min_digits : precision;
-    desiredFractionalDigits = add_digits < 0 ? 0 : add_digits;
+    digitsPrinted = numFractionDigits;
     if (cutoff_mode == CutoffMode_TotalLength) {
-        desiredFractionalDigits = add_digits - numWholeDigits;
+        /* Count significant digits, excluding leading zeros below 1. */
+        digitsPrinted += printExponent + 1;
     }
 
     if (trim_mode == TrimMode_LeaveOneZero) {
@@ -1764,12 +1765,12 @@ FormatPositional(char *buffer, npy_uint32 bufferSize, BigInt *mantissa,
         }
     }
     else if (trim_mode == TrimMode_None &&
-             desiredFractionalDigits > numFractionDigits &&
+             add_digits > digitsPrinted &&
              pos < maxPrintLen) {
         /* add trailing zeros up to add_digits length */
         /* compute the number of trailing zeros needed */
         
-        npy_int32 count = desiredFractionalDigits - numFractionDigits;
+        npy_int32 count = add_digits - digitsPrinted;
         
         if (count > maxPrintLen - pos) {
             PyErr_SetString(PyExc_RuntimeError, "Float formatting result too large");

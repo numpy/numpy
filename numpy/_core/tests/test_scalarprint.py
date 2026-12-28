@@ -245,6 +245,19 @@ class TestRealScalars:
         if hasattr(np, 'float128') else [np.float16, np.float32, np.float64]
 
     @pytest.mark.parametrize("tp", available_float_dtypes)
+    def test_positional_significant_zeros(self, tp):
+        # gh-21631: leading zeros do not count towards significant digits.
+        fpos = np.format_float_positional
+        assert_equal(fpos(tp(0.25), fractional=False, unique=False,
+                          precision=3), "0.250")
+        assert_equal(fpos(tp(-0.03125), fractional=False, unique=False,
+                          precision=5), "-0.031250")
+        # Rounding carries into the next power of ten.
+        assert_equal(fpos(tp(0.0999755859375), fractional=False, unique=False,
+                          precision=3), "0.100")
+        assert_equal(fpos(tp(0.25), fractional=False, min_digits=3), "0.250")
+
+    @pytest.mark.parametrize("tp", available_float_dtypes)
     def test_dragon4_positional_interface(self, tp):
         # test is flaky for musllinux on np.float128
         if IS_MUSL and tp == np.float128:
