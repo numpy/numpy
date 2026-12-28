@@ -4434,6 +4434,30 @@ class TestQuantile:
         assert_equal(np.quantile(x, 1), 3.5)
         assert_equal(np.quantile(x, 0.5), 1.75)
 
+    @pytest.mark.parametrize(
+        "dtype, a, b",
+        [
+            (np.int8, -100, 100),
+            (np.int16, -20000, 20000),
+            (np.int32, -1500000000, 1500000000),
+            (np.int64, -(2**62), 2**62),
+            (np.uint64, 0, 2**64 - 1),
+        ],
+    )
+    def test_linear_quantile_integer_overflow(self, dtype, a, b):
+        values = np.array([a, b], dtype=dtype)
+        q = np.array([0.25, 0.5, 0.75])
+
+        result = np.quantile(values, q)
+
+        expected = np.array([
+            a + (b - a) * 0.25,
+            a + (b - a) * 0.5,
+            a + (b - a) * 0.75,
+        ])
+
+        assert_allclose(result, expected)
+
     @pytest.mark.parametrize("func", [np.quantile, np.percentile])
     def test_invalid_method_error_message(self, func):
         with pytest.raises(
@@ -4938,6 +4962,30 @@ class TestLerp:
         b = np.array(5)
         t = np.array(0.2)
         assert nfb._lerp(a, b, t) == 2.6
+
+    @pytest.mark.parametrize(
+        "dtype, a, b",
+        [
+            (np.int8, -100, 100),
+            (np.int16, -20000, 20000),
+            (np.int32, -1500000000, 1500000000),
+            (np.int64, -(2**62), 2**62),
+            (np.int64, 2**62, -(2**62)),
+            (np.uint64, 2**64 - 1, 0),
+            (np.uint64, 0, 2**64 - 1),
+        ],
+    )
+    @pytest.mark.parametrize("t", [0.25, 0.75])
+    def test_linear_interpolation_integer_overflow(
+        self, dtype, a, b, t
+    ):
+        a_array = np.array([a], dtype=dtype)
+        b_array = np.array([b], dtype=dtype)
+
+        result = nfb._lerp(a_array, b_array, t)
+
+        expected = a + (b - a) * t
+        assert_allclose(result, [expected])
 
 
 class TestMedian:

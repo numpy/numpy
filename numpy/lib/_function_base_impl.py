@@ -4630,7 +4630,41 @@ def _lerp(a, b, t, out=None):
     out : array_like
         Output array.
     """
-    diff_b_a = b - a
+    # Integer differences can overflow in the original dtype.
+    a_array = np.asarray(a)
+    b_array = np.asarray(b)
+    a_dtype = a_array.dtype
+    b_dtype = b_array.dtype
+
+    is_temporal = (
+        np.issubdtype(a_dtype, np.datetime64)
+        or np.issubdtype(a_dtype, np.timedelta64)
+        or np.issubdtype(b_dtype, np.datetime64)
+        or np.issubdtype(b_dtype, np.timedelta64)
+    )
+
+    if (
+        not is_temporal
+        and a_dtype == b_dtype
+        and np.issubdtype(a_dtype, np.integer)
+        and np.issubdtype(b_dtype, np.integer)
+        and np.issubdtype(np.asarray(t).dtype, np.floating)
+    ):
+        a_unsigned = a_array.astype(np.uint64)
+        b_unsigned = b_array.astype(np.uint64)
+
+        descending = b_array < a_array
+        magnitude = np.where(
+            descending,
+            a_unsigned - b_unsigned,
+            b_unsigned - a_unsigned,
+        )
+
+        diff_dtype = np.result_type(np.float64, np.asarray(t).dtype)
+        diff_b_a = magnitude.astype(diff_dtype)
+        diff_b_a = np.where(descending, -diff_b_a, diff_b_a)
+    else:
+        diff_b_a = b - a
     lerp_interpolation = add(a, diff_b_a * t, out=... if out is None else out)
     subtract(b, diff_b_a * (1 - t), out=lerp_interpolation, where=t >= 0.5,
              casting='unsafe', dtype=type(lerp_interpolation.dtype))
