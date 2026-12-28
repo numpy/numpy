@@ -4853,6 +4853,23 @@ class TestMaskedArrayFunctions:
         assert_almost_equal(x, y)
         assert_almost_equal(x._data, y._data)
 
+    def test_power_preserves_mask(self):
+        # gh-25589
+        a = np.ma.array([1, 2, 3], mask=[False, False, False])
+
+        for result in (a ** 2, np.ma.power(a, 2)):
+            assert_equal(result.mask.shape, a.mask.shape)
+            assert_equal(result.mask, a.mask)
+            assert_equal(result.data, [1, 4, 9])
+
+    def test_power_scalar_mask(self):
+        # gh-25589
+        a = np.ma.array(2, mask=False)
+        b = np.ma.array(2, mask=True)
+
+        assert_equal(np.ma.power(a, 2), 4)
+        assert np.ma.power(b, 2) is np.ma.masked
+
     def test_power_with_broadcasting(self):
         # Test power w/ broadcasting
         a2 = np.array([[1., 2., 3.], [4., 5., 6.]])

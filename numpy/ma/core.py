@@ -7325,7 +7325,7 @@ def power(a, b, third=None):
     # Get the masks
     ma = getmask(a)
     mb = getmask(b)
-    m = mask_or(ma, mb)
+    m = mask_or(ma, mb, shrink=False)
     # Get the rawdata
     fa = getdata(a)
     fb = getdata(b)
@@ -7341,7 +7341,7 @@ def power(a, b, third=None):
     # Find where we're in trouble w/ NaNs and Infs
     invalid = np.logical_not(np.isfinite(result.view(ndarray)))
     # Add the initial mask
-    if m is not nomask:
+    if m is not nomask and (result.ndim or m):
         if not result.ndim:
             return masked
         result._mask = np.logical_or(m, invalid)
