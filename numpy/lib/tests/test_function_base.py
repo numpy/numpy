@@ -2323,7 +2323,12 @@ class TestUnwrap:
         ph_correct = ddmod - dd
         np.copyto(ph_correct, 0, where=np.abs(dd) < discont)
         out = p.astype(dtype).copy()
-        out[1:] = p[1:].astype(dtype) + ph_correct.cumsum()
+        if np.issubdtype(dtype, np.integer):
+            correction = ph_correct.cumsum()
+        else:
+            # sum whole periods, so that rounding errors do not add up
+            correction = np.rint(ph_correct / period).cumsum() * period
+        out[1:] = p[1:].astype(dtype) + correction.astype(dtype)
         return out
 
     def test_simple(self):
@@ -2473,6 +2478,37 @@ class TestUnwrap:
                                           min_value=-1e6, max_value=1e6)))
     def test_float_matches_reference_hypo(self, arr):
         assert_allclose(unwrap(arr), self._reference_unwrap(arr))
+
+    @pytest.mark.parametrize("dtype, n",
+        [(np.float16, 2_000), (np.float32, 500_000),
+         (np.float64, 500_000), (np.longdouble, 500_000)])
+    def test_rounding_does_not_accumulate(self, dtype, n):
+        # gh-27609: every sample should be within a few ulp of the true phase,
+        # no matter how many wraps come before it
+        period = dtype(2 * np.pi)
+        cycles = np.arange(n, dtype=np.longdouble) / 20
+        wrapped = ((cycles + 0.5) % 1 - 0.5).astype(dtype) * period
+        expected = cycles * np.longdouble(period)
+        result = unwrap(wrapped, period=period)
+        assert result.dtype == dtype
+        tol = 4 * np.spacing(dtype(expected[-1]))
+        assert_allclose(result.astype(np.longdouble), expected, rtol=0, atol=tol)
+
+    @pytest.mark.slow
+    def test_float32_many_wraps(self):
+        # more wraps than float32 can count one by one (2**24)
+        n_wraps = 17_000_000
+        p = np.tile(np.array([-1, 0, 1], dtype=np.float32), n_wraps)
+        result = unwrap(p, period=3)
+        assert result.dtype == np.float32
+        assert_allclose(result[-1], 3 * n_wraps - 2, rtol=np.finfo(np.float32).eps)
+
+    def test_infinite_period(self):
+        p = np.array([0.0, 10.0, -10.0])
+        # whether the modulo of infinities warns is platform-dependent
+        with np.errstate(invalid="ignore"):
+            result = unwrap(p, period=np.inf)
+        assert_array_equal(result, p)
 
     def test_float16_random(self):
         rng = np.random.default_rng(0)

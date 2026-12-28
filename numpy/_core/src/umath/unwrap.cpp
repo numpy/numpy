@@ -132,6 +132,8 @@ unwrap_loop(PyArrayMethod_Context *NPY_UNUSED(context), char *const data[],
         T prev = *(const T *)ip;
         *(T *)op = prev;
         T cum = 0;
+        /* at least double, a float would stop counting at 2**24 */
+        std::common_type_t<T, npy_double> n_periods = 0;
         for (npy_intp i = 1; i < n; i++) {
             ip += ip_step;
             op += op_step;
@@ -147,7 +149,14 @@ unwrap_loop(PyArrayMethod_Context *NPY_UNUSED(context), char *const data[],
             if (std::isless(adiff, discont)) {
                 corr = 0;
             }
-            cum += corr;
+            if constexpr (std::is_integral_v<T>) {
+                cum += corr;
+            }
+            else if (corr != 0) {
+                /* count whole periods, summing corr accumulates its rounding */
+                n_periods += std::rint(corr / period);
+                cum = (T)(n_periods * period);
+            }
             *(T *)op = (T)(cur + cum);
             prev = cur;
         }
@@ -189,6 +198,7 @@ unwrap_half_loop(PyArrayMethod_Context *NPY_UNUSED(context), char *const data[],
         npy_half prev = *(const npy_half *)ip;
         *(npy_half *)op = prev;
         npy_half cum = f2h(0.0f);
+        float n_periods = 0.0f;
         for (npy_intp i = 1; i < n; i++) {
             ip += ip_step;
             op += op_step;
@@ -206,7 +216,10 @@ unwrap_half_loop(PyArrayMethod_Context *NPY_UNUSED(context), char *const data[],
             if (std::isless(adiff, discont)) {
                 corr = f2h(0.0f);
             }
-            cum = f2h(h2f(cum) + h2f(corr));
+            if (h2f(corr) != 0.0f) {
+                n_periods += std::rint(h2f(corr) / h2f(period));
+                cum = f2h(n_periods * h2f(period));
+            }
             *(npy_half *)op = f2h(h2f(cur) + h2f(cum));
             prev = cur;
         }
