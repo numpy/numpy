@@ -3457,7 +3457,23 @@ def _overrides_min_max(a):
             or getattr(cls, 'max', mu.ndarray.max) is not mu.ndarray.max)
 
 
+def _minmax_check_shared_out(out):
+    if (type(out) is tuple and len(out) == 2
+            and out[0] is not None and out[1] is not None):
+        # max_work=1 bounds the solver, which is exponential in the worst
+        # case, as in the iterator's overlap check. It still decides common
+        # layouts; undecided ones are not rejected.
+        try:
+            shared = np.shares_memory(out[0], out[1], max_work=1)
+        except np.exceptions.TooHardError:
+            shared = False
+        if shared:
+            raise ValueError("the two outputs of minmax must not share memory")
+
+
 def _minmax_separate(a, axis, out, keepdims, initial, where):
+    if out is not None and (type(out) is not tuple or len(out) != 2):
+        raise TypeError("'out' must be a tuple of two arrays")
     out_min, out_max = out if out is not None else (None, None)
     initial_min, initial_max = (initial if isinstance(initial, tuple)
                                 else (initial, initial))
@@ -3555,17 +3571,7 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     (array([0, 2]), array([1, 3]))
 
     """
-    if (type(out) is tuple and len(out) == 2
-            and out[0] is not None and out[1] is not None):
-        # max_work=1 bounds the solver, which is exponential in the worst
-        # case, as in the iterator's overlap check. It still decides common
-        # layouts; undecided ones are not rejected.
-        try:
-            shared = np.shares_memory(out[0], out[1], max_work=1)
-        except np.exceptions.TooHardError:
-            shared = False
-        if shared:
-            raise ValueError("the two outputs of minmax must not share memory")
+    _minmax_check_shared_out(out)
     if (type(a) is not mu.ndarray and not hasattr(a, 'minmax')
             and _overrides_min_max(a)):
         return _minmax_separate(a, axis, out, keepdims, initial, where)
