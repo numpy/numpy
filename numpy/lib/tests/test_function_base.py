@@ -2482,17 +2482,28 @@ class TestUnwrap:
     @pytest.mark.parametrize("dtype, n",
         [(np.float16, 2_000), (np.float32, 500_000),
          (np.float64, 500_000), (np.longdouble, 500_000)])
-    def test_rounding_does_not_accumulate(self, dtype, n):
+    @pytest.mark.parametrize("sign", [1, -1])
+    def test_rounding_does_not_accumulate(self, sign, dtype, n):
         # gh-27609: every sample should be within a few ulp of the true phase,
         # no matter how many wraps come before it
         period = dtype(2 * np.pi)
-        cycles = np.arange(n, dtype=np.longdouble) / 20
+        cycles = sign * np.arange(n, dtype=np.longdouble) / 20
         wrapped = ((cycles + 0.5) % 1 - 0.5).astype(dtype) * period
         expected = cycles * np.longdouble(period)
         result = unwrap(wrapped, period=period)
         assert result.dtype == dtype
-        tol = 4 * np.spacing(dtype(expected[-1]))
+        tol = 4 * np.spacing(dtype(abs(expected[-1])))
         assert_allclose(result.astype(np.longdouble), expected, rtol=0, atol=tol)
+
+    @pytest.mark.parametrize("dtype",
+        [np.int8, np.int64, np.float16, np.float32, np.float64, np.longdouble])
+    def test_half_period_jumps(self, dtype):
+        # jumps of exactly half a period are ambiguous and keep their sign,
+        # one and a half periods are reduced to half a period
+        p = np.array([0, 2, 4, 2, 0, -2, 0, 6, 0], dtype=dtype)
+        result = unwrap(p, period=4)
+        assert result.dtype == dtype
+        assert_array_equal(result, [0, 2, 4, 2, 0, -2, 0, 2, 0])
 
     @pytest.mark.slow
     def test_float32_many_wraps(self):
