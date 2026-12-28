@@ -85,7 +85,7 @@ inline bool quicksort_dispatch(T *start, npy_intp num)
             NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSort, <TF>);
         #else
             #include "highway_qsort_16bit.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
+            NPY_CPU_DISPATCH_CALL(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
         #endif
         }
         else if constexpr (sizeof(T) == sizeof(uint32_t) || sizeof(T) == sizeof(uint64_t)) {
@@ -94,7 +94,7 @@ inline bool quicksort_dispatch(T *start, npy_intp num)
             NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSort, <TF>);
         #else
             #include "highway_qsort.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
+            NPY_CPU_DISPATCH_CALL(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
         #endif
         }
         if (dispfunc) {

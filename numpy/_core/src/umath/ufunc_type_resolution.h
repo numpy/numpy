@@ -164,6 +164,10 @@ PyUFunc_DefaultLegacyInnerLoopSelector(PyUFuncObject *ufunc,
 NPY_NO_EXPORT int
 raise_no_loop_found_error(PyUFuncObject *ufunc, PyObject **dtypes);
 
+NPY_NO_EXPORT int
+raise_no_reduction_loop_found_error(
+        PyUFuncObject *ufunc, PyObject **dtypes, const char *method);
+
 #ifdef __cplusplus
 }
 #endif

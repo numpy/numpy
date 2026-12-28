@@ -1,6 +1,4 @@
-from __future__ import annotations
-
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import pytest
 
@@ -35,28 +33,28 @@ class Object:
         ret[()] = self
         return ret
 
-    def __sub__(self, value: Any) -> Object:
+    def __sub__(self, value: Any) -> Self:
         return self
 
-    def __rsub__(self, value: Any) -> Object:
+    def __rsub__(self, value: Any) -> Self:
         return self
 
-    def __floordiv__(self, value: Any) -> Object:
+    def __floordiv__(self, value: Any) -> Self:
         return self
 
-    def __rfloordiv__(self, value: Any) -> Object:
+    def __rfloordiv__(self, value: Any) -> Self:
         return self
 
-    def __mul__(self, value: Any) -> Object:
+    def __mul__(self, value: Any) -> Self:
         return self
 
-    def __rmul__(self, value: Any) -> Object:
+    def __rmul__(self, value: Any) -> Self:
         return self
 
-    def __pow__(self, value: Any) -> Object:
+    def __pow__(self, value: Any) -> Self:
         return self
 
-    def __rpow__(self, value: Any) -> Object:
+    def __rpow__(self, value: Any) -> Self:
         return self
 
 

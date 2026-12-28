@@ -124,7 +124,9 @@ max_features_dict = {
 }.get(cpu_family, {})
 max_features = []
 foreach fet_name, fet_obj : max_features_dict
-  max_features += [fet_obj]
+  if fet_obj not in max_features
+    max_features += [fet_obj]
+  endif
 endforeach
 if max_features.length() == 0
   message('Disabling CPU feature detection due to unsupported architecture: "' + cpu_family + '"')

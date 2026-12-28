@@ -96,47 +96,115 @@ assert_type(np.unique(AR_f8, return_counts=True, axis=0), tuple[npt.NDArray[np.f
 assert_type(np.unique(AR_f8_1d, return_counts=True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp]])
 assert_type(np.unique(AR_LIKE_f8, return_counts=True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp]])
 
-assert_type(np.unique(AR_f8, return_index=True, return_inverse=True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], _IntND])
-assert_type(np.unique(AR_f8_1d, return_index=True, return_inverse=True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, return_index=True, return_inverse=True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], _IntND]
+)
+assert_type(
+    np.unique(AR_f8_1d, return_index=True, return_inverse=True),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 assert_type(np.unique(AR_LIKE_f8, return_index=True, return_inverse=True), tuple[npt.Array1D[Any], npt.Array1D[np.intp], _IntND])
-assert_type(np.unique(AR_f8, return_index=True, return_inverse=True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, return_index=True, return_inverse=True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_LIKE_f8, return_index=True, return_inverse=True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, return_index=True, return_inverse=True, axis=0),
+    tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_f8_1d, return_index=True, return_inverse=True, axis=0),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_LIKE_f8, return_index=True, return_inverse=True, axis=0),
+    tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 
-assert_type(np.unique(AR_f8, return_index=True, return_counts=True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, return_index=True, return_counts=True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_LIKE_f8, return_index=True, return_counts=True), tuple[npt.Array1D[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8, return_index=True, return_counts=True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, return_index=True, return_counts=True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_LIKE_f8, return_index=True, return_counts=True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, return_index=True, return_counts=True),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_f8_1d, return_index=True, return_counts=True),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_LIKE_f8, return_index=True, return_counts=True),
+    tuple[npt.Array1D[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_f8, return_index=True, return_counts=True, axis=0),
+    tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_f8_1d, return_index=True, return_counts=True, axis=0),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_LIKE_f8, return_index=True, return_counts=True, axis=0),
+    tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 
 assert_type(np.unique(AR_f8, True, False, True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
 assert_type(np.unique(AR_f8_1d, True, False, True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
 assert_type(np.unique(AR_LIKE_f8, True, False, True), tuple[npt.Array1D[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8, True, False, True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, True, False, True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, True, False, True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]]
+)
+assert_type(
+    np.unique(AR_f8_1d, True, False, True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]]
+)
 assert_type(np.unique(AR_LIKE_f8, True, False, True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
 
 assert_type(np.unique(AR_f8, False, True, True), tuple[npt.Array1D[np.float64], _IntND, npt.Array1D[np.intp]])
 assert_type(np.unique(AR_f8_1d, False, True, True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
 assert_type(np.unique(AR_LIKE_f8, False, True, True), tuple[npt.Array1D[Any], _IntND, npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8, False, True, True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, False, True, True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, False, True, True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]]
+)
+assert_type(
+    np.unique(AR_f8_1d, False, True, True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]]
+)
 assert_type(np.unique(AR_LIKE_f8, False, True, True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
 
-assert_type(np.unique(AR_f8, return_inverse=True, return_counts=True), tuple[npt.Array1D[np.float64], _IntND, npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, return_inverse=True, return_counts=True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, return_inverse=True, return_counts=True), tuple[npt.Array1D[np.float64], _IntND, npt.Array1D[np.intp]]
+)
+assert_type(
+    np.unique(AR_f8_1d, return_inverse=True, return_counts=True),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 assert_type(np.unique(AR_LIKE_f8, return_inverse=True, return_counts=True), tuple[npt.Array1D[Any], _IntND, npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8, return_inverse=True, return_counts=True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, return_inverse=True, return_counts=True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_LIKE_f8, return_inverse=True, return_counts=True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, return_inverse=True, return_counts=True, axis=0),
+    tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_f8_1d, return_inverse=True, return_counts=True, axis=0),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_LIKE_f8, return_inverse=True, return_counts=True, axis=0),
+    tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 
-assert_type(np.unique(AR_f8, True, True, True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], _IntND, npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, True, True, True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, True, True, True), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], _IntND, npt.Array1D[np.intp]]
+)
+assert_type(
+    np.unique(AR_f8_1d, True, True, True),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 assert_type(np.unique(AR_LIKE_f8, True, True, True), tuple[npt.Array1D[Any], npt.Array1D[np.intp], _IntND, npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8, True, True, True, axis=0), tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_f8_1d, True, True, True, axis=0), tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
-assert_type(np.unique(AR_LIKE_f8, True, True, True, axis=0), tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]])
+assert_type(
+    np.unique(AR_f8, True, True, True, axis=0),
+    tuple[npt.NDArray[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_f8_1d, True, True, True, axis=0),
+    tuple[npt.Array1D[np.float64], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
+assert_type(
+    np.unique(AR_LIKE_f8, True, True, True, axis=0),
+    tuple[npt.NDArray[Any], npt.Array1D[np.intp], npt.Array1D[np.intp], npt.Array1D[np.intp]],
+)
 
 ###
 

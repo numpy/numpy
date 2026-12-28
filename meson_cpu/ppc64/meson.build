@@ -16,9 +16,14 @@ VSX2 = mod_features.new(
   test_code: files(source_root + '/numpy/_core/src/_simd/checks/cpu_vsx2.c')[0],
 )
 # VSX2 is hardware baseline feature on ppc64le since the first little-endian
-# support was part of Power8
+# support was part of Power8, so VSX is an alias of VSX2
 if host_machine.endian() == 'little'
-  VSX.update(implies: VSX2)
+  VSX2.update(
+    implies: [], group: ['VSX'], detect: 'VSX2',
+    args: VSX.get('args') + ['-mcpu=power8'],
+    extra_tests: VSX.get('extra_tests')
+  )
+  VSX = VSX2
 endif
 VSX3 = mod_features.new(
   'VSX3', 3, implies: VSX2, args: {'val': '-mcpu=power9', 'match': '.*(?:mcpu=|vsx).*'},

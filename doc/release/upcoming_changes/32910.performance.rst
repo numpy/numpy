@@ -1,1 +1,0 @@
-* ``numpy.repeat`` now releases the GIL while copying elements.

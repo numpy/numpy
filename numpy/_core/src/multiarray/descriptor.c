@@ -771,7 +771,8 @@ _convert_from_commastring(PyObject *obj, int align)
             &state->runtime_imports._commastring) == -1) {
         return NULL;
     }
-    parsed = PyObject_Vectorcall(state->runtime_imports._commastring, &obj, 1, NULL);
+    parsed = PyObject_Vectorcall(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._commastring), &obj, 1, NULL);
     if (parsed == NULL) {
         return NULL;
     }
@@ -1079,7 +1080,7 @@ _convert_from_field_dict(PyObject *obj, int align)
     }
 
     return (PyArray_Descr *)PyObject_CallFunctionObjArgs(
-        state->runtime_imports._usefields, obj,
+        NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._usefields), obj,
         align ? Py_True : Py_False, NULL);
 }
 
@@ -1672,11 +1673,10 @@ _convert_from_type(PyObject *obj) {
         return PyArray_DescrFromType(NPY_OBJECT);
     }
     else {
+        /* borrowed reference */
         PyObject *DType = PyArray_DiscoverDTypeFromScalarType(typ);
         if (DType != NULL) {
-            PyArray_Descr *ret = PyArray_GetDefaultDescr((PyArray_DTypeMeta *)DType);
-            Py_DECREF(DType);
-            return ret;
+            return PyArray_GetDefaultDescr((PyArray_DTypeMeta *)DType);
         }
         PyArray_Descr *ret = _try_convert_from_dtype_attr(obj);
         if ((PyObject *)ret != Py_NotImplemented) {
@@ -2265,15 +2265,15 @@ static PyObject *
 arraydescr_name_get(PyArray_Descr *self, void *NPY_UNUSED(ignored))
 {
     /* let python handle this */
-    PyObject *_numpy_dtype;
-    PyObject *res;
-    _numpy_dtype = PyImport_ImportModule("numpy._core._dtype");
-    if (_numpy_dtype == NULL) {
+    multiarray_umath_state *state = _npy_module_state;
+    if (npy_cache_import_runtime(
+            "numpy._core._dtype", "_name_get",
+            &state->runtime_imports._name_get) < 0) {
         return NULL;
     }
-    res = PyObject_CallMethod(_numpy_dtype, "_name_get", "O", self);
-    Py_DECREF(_numpy_dtype);
-    return res;
+    return PyObject_CallOneArg(
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._name_get),
+            (PyObject *)self);
 }
 
 static PyObject *
@@ -3057,6 +3057,12 @@ arraydescr_setstate(_PyArray_LegacyDescr *self, PyObject *args)
                     &elsize, &alignment)) {
             return NULL;
         }
+        if (version != 0 && version != 1) {
+            PyErr_Format(PyExc_ValueError,
+                         "6-tuple state requires version 0 or 1, got %d",
+                         version);
+            return NULL;
+        }
         break;
     case 5:
         version = 0;
@@ -3636,7 +3642,7 @@ is_dtype_struct_simple_unaligned_layout(PyArray_Descr *dtype)
  * The general dtype repr function.
  */
 static PyObject *
-arraydescr_repr(PyArray_Descr *dtype)
+arraydescr_repr(PyObject *dtype)
 {
     PyObject *_numpy_dtype;
     PyObject *res;
@@ -3652,7 +3658,7 @@ arraydescr_repr(PyArray_Descr *dtype)
  * The general dtype str function.
  */
 static PyObject *
-arraydescr_str(PyArray_Descr *dtype)
+arraydescr_str(PyObject *dtype)
 {
     PyObject *_numpy_dtype;
     PyObject *res;
@@ -4038,11 +4044,11 @@ NPY_NO_EXPORT PyArray_DTypeMeta PyArrayDescr_TypeFull = {
         .tp_name = "numpy.dtype",
         .tp_basicsize = sizeof(PyArray_Descr),
         .tp_dealloc = (destructor)arraydescr_dealloc,
-        .tp_repr = (reprfunc)arraydescr_repr,
+        .tp_repr = arraydescr_repr,
         .tp_as_number = &descr_as_number,
         .tp_as_sequence = &descr_as_sequence,
         .tp_as_mapping = &descr_as_mapping,
-        .tp_str = (reprfunc)arraydescr_str,
+        .tp_str = arraydescr_str,
         .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
         .tp_richcompare = (richcmpfunc)arraydescr_richcompare,
         .tp_methods = arraydescr_methods,

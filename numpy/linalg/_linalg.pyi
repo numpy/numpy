@@ -7,10 +7,10 @@ from typing import (
     Never,
     Protocol,
     SupportsIndex,
+    TypeVar,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy._core.fromnumeric import matrix_transpose

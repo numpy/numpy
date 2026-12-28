@@ -16,6 +16,9 @@ import numpy as np
 import numpy._typing as _npt
 import numpy.typing as npt
 
+with pytest.deprecated_call():
+    npt.NBitBase
+
 
 class TypeTup(NamedTuple):
     typ: type  # type expression

@@ -48,7 +48,7 @@ array_repr(PyArrayObject *self)
         return NULL;
     }
     return PyObject_CallFunctionObjArgs(
-            state->runtime_imports._default_array_repr, self, NULL);
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._default_array_repr), self, NULL);
 }
 
 
@@ -68,7 +68,7 @@ array_str(PyArrayObject *self)
         return NULL;
     }
     return PyObject_CallFunctionObjArgs(
-            state->runtime_imports._default_array_str, self, NULL);
+            NPY_ATOMIC_LOAD_PTR_RELAXED(state->runtime_imports._default_array_str), self, NULL);
 }
 
 

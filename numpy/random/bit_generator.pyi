@@ -2,6 +2,7 @@ import abc
 from _typeshed import Incomplete
 from collections.abc import Callable, Mapping, Sequence
 from threading import Lock
+from types import CapsuleType
 from typing import (
     Any,
     ClassVar,
@@ -12,7 +13,7 @@ from typing import (
     overload,
     type_check_only,
 )
-from typing_extensions import CapsuleType, disjoint_base
+from typing_extensions import disjoint_base
 
 import numpy as np
 from numpy._typing import (

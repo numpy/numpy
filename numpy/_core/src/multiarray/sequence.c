@@ -69,7 +69,7 @@ NPY_NO_EXPORT PySequenceMethods array_as_sequence = {
     (lenfunc)array_length,                  /*sq_length*/
     (binaryfunc)array_concat,               /*sq_concat for operator.concat*/
     (ssizeargfunc)NULL,
-    (ssizeargfunc)array_item,
+    array_item,
     (ssizessizeargfunc)NULL,
     (ssizeobjargproc)array_assign_item,     /*sq_ass_item*/
     (ssizessizeobjargproc)NULL,             /*sq_ass_slice*/

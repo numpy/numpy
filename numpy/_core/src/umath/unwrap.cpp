@@ -9,6 +9,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <cmath>
 #include <type_traits>
 
 #include "numpy/halffloat.h"
@@ -142,8 +143,8 @@ unwrap_loop(PyArrayMethod_Context *NPY_UNUSED(context), char *const data[],
                 ddmod = interval_high;
             }
             T corr = ddmod - dd;
-            D adiff = (D)(dd < 0 ? (T)-dd : dd);
-            if (adiff < discont) {
+            D adiff = std::fabs((D)dd);
+            if (std::isless(adiff, discont)) {
                 corr = 0;
             }
             cum += corr;
@@ -196,12 +197,13 @@ unwrap_half_loop(PyArrayMethod_Context *NPY_UNUSED(context), char *const data[],
             npy_half t1 = f2h(h2f(dd) - h2f(interval_low));
             npy_half t2 = f2h(floor_mod(h2f(t1), h2f(period)));
             npy_half ddmod = f2h(h2f(t2) + h2f(interval_low));
-            if (ddmod == interval_low && h2f(dd) > 0) {
+            float dd_f = h2f(dd);
+            if (h2f(ddmod) == h2f(interval_low) && dd_f > 0.0f) {
                 ddmod = interval_high;
             }
-            npy_half corr = f2h(h2f(ddmod) - h2f(dd));
-            double adiff = h2f(dd) < 0 ? -(double)h2f(dd) : (double)h2f(dd);
-            if (adiff < discont) {
+            npy_half corr = f2h(h2f(ddmod) - dd_f);
+            double adiff = std::fabs((double)dd_f);
+            if (std::isless(adiff, discont)) {
                 corr = f2h(0.0f);
             }
             cum = f2h(h2f(cum) + h2f(corr));

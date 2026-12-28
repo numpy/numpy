@@ -36,6 +36,9 @@ type _2PTuple[T] = tuple[T, T, *tuple[T, ...]]
 type _3PTuple[T] = tuple[T, T, T, *tuple[T, ...]]
 type _4PTuple[T] = tuple[T, T, T, T, *tuple[T, ...]]
 
+type _ToAtIndex = _ArrayLikeInt_co | slice | EllipsisType | None
+type _ToAtIndices = _ToAtIndex | tuple[_ToAtIndex, ...]
+
 type _ObjectArray[ShapeT: _Shape, ItemT] = np.ndarray[ShapeT, np.dtype[np.object_[ItemT]]]
 
 # workaround for mypy and pyright not following the typing spec for overloads
@@ -194,7 +197,7 @@ class _PyFunc_Nin1_Nout1[ReturnT, IdentT](ufunc):  # type: ignore[misc]
 
     #
     @override
-    def at(self, a: np.ndarray | _SupportsArrayUFunc, indices: _ArrayLikeInt_co, /) -> None: ...  # type: ignore[override]
+    def at(self, a: np.ndarray | _SupportsArrayUFunc, indices: _ToAtIndices, /) -> None: ...  # type: ignore[override]
 
     #
     @override
@@ -698,7 +701,7 @@ class _PyFunc_Nin2_Nout1[ReturnT, IdentT](ufunc):  # type: ignore[misc]
     def at(  # type: ignore[override]
         self,
         a: np.ndarray | _SupportsArrayUFunc,
-        indices: _ArrayLikeInt_co,
+        indices: _ToAtIndices,
         b: ArrayLike,
         /,
     ) -> None: ...

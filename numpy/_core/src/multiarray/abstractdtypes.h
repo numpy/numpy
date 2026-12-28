@@ -14,11 +14,7 @@ extern "C" {
 /*
  * Abstract DType classes representing the numerical "kind" hierarchy that
  * mirrors the NumPy scalar type tree (number -> integer -> signed/unsigned,
- * number -> inexact -> floating/complex floating).  They are dynamically
- * created during module init via ``PyType_FromMetaclass`` so the storage is
- * held in pointer variables; the public ``PyArray_*AbstractDType`` names below
- * remain usable as struct lvalues (and ``&PyArray_*AbstractDType`` resolves to
- * the pointer).
+ * number -> inexact -> floating/complex floating).
  *
  * NOTE: A few of the C names are older than the ``numpy.dtypes`` ones and kept
  *       for backwards compatibility: ``PyArray_IntAbstractDType`` is
@@ -29,45 +25,28 @@ extern "C" {
  * They are mainly needed for value based promotion in ufuncs and for the
  * array-API "kind" classifications used by ``isdtype`` / ``issubdtype``.
  */
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_NumberAbstract_dtype;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_IntegerAbstract_dtype;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_SignedIntegerAbstract_dtype;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_UnsignedIntegerAbstract_dtype;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_InexactAbstract_dtype;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_FloatAbstract_dtype;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_ComplexAbstract_dtype;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_NumberAbstractDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_IntAbstractDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_SignedIntegerAbstractDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_UnsignedIntegerAbstractDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_InexactAbstractDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_FloatAbstractDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_ComplexAbstractDType;
 
-#define PyArray_NumberAbstractDType (*_NumberAbstract_dtype)
-#define PyArray_IntAbstractDType (*_IntegerAbstract_dtype)
-#define PyArray_SignedIntegerAbstractDType (*_SignedIntegerAbstract_dtype)
-#define PyArray_UnsignedIntegerAbstractDType (*_UnsignedIntegerAbstract_dtype)
-#define PyArray_InexactAbstractDType (*_InexactAbstract_dtype)
-#define PyArray_FloatAbstractDType (*_FloatAbstract_dtype)
-#define PyArray_ComplexAbstractDType (*_ComplexAbstract_dtype)
+/* Implicit DTypes for Python int, float and complex literals. */
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_PyLongDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_PyFloatDType;
+NPY_NO_EXPORT extern PyArray_DTypeMeta PyArray_PyComplexDType;
 
 /*
- * The "implicit" DType classes for Python ``int``, ``float`` and ``complex``
- * literals (used by value-based promotion).  Like the abstract DTypes above,
- * they are created via ``PyType_FromMetaclass`` and stored in pointer
- * variables.  ``&PyArray_PyLongDType`` resolves to the pointer.
- */
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_PyLongDType;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_PyFloatDType;
-NPY_NO_EXPORT extern PyArray_DTypeMeta *_PyComplexDType;
-
-#define PyArray_PyLongDType (*_PyLongDType)
-#define PyArray_PyFloatDType (*_PyFloatDType)
-#define PyArray_PyComplexDType (*_PyComplexDType)
-
-/*
- * Create the abstract DType classes above, expose them on ``numpy.dtypes``,
+ * Ready the abstract DType classes above, expose them on ``numpy.dtypes``,
  * and set up the implicit ``PyLongDType`` / ``PyFloatDType`` /
  * ``PyComplexDType`` value-based-promotion helpers.  Must be called after
  * ``PyArrayDTypeMeta_Type`` is ready and before any code that uses these
  * abstracts as ``tp_base`` (e.g. ``set_typeinfo``).
  */
- NPY_NO_EXPORT int
- initialize_abstract_dtypes(multiarray_umath_state *state);
+NPY_NO_EXPORT int
+initialize_abstract_dtypes(multiarray_umath_state *state);
 
 /*
  * Map the Python ``str`` / ``bytes`` / ``bool`` types to the corresponding
