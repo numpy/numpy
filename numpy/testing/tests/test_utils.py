@@ -400,7 +400,17 @@ class TestBuildErrorMessage:
              '1.000000001, 2.00002    , 3.00003    ])\n DESIRED: array(['
              '1.000000002, 2.00003    , 3.00004    ])')
         assert_equal(a, b)
+    @pytest.mark.parametrize("threshold", [5, 1000])
+    def test_build_err_msg_multiline_arrays(self, threshold):
+        x = np.zeros((7, 5))
+        y = x.copy()
+        y[-1] = 1
 
+        with np.printoptions(threshold=threshold, edgeitems=2):
+            msg = build_err_msg([x, y], "")
+
+            assert f" ACTUAL: {np.array_repr(x, precision=8)}" in msg
+            assert f" DESIRED: {np.array_repr(y, precision=8)}" in msg
 
 class TestEqual(TestArrayEqual):
 
