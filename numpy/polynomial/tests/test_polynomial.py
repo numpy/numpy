@@ -588,6 +588,54 @@ class TestMisc:
             # to take into account numerical calculation error.
             assert_almost_equal(res, tgt, 14 - int(np.log10(i)))
 
+    def test_polyroots_quadratic(self):
+        # Regression test for gh-33768: avoid catastrophic cancellation for
+        # small roots when |b|**2 >> |4*a*c0|.
+        for coef, expected in [
+            ([-1, -4e7, 1], [-2.5e-8, 4e7]),
+            ([1, 4e7, 1], [-4e7, -2.5e-8]),
+            ([-1, 4e7, 1], [-4e7, 2.5e-8]),
+            ([1, -4e7, 1], [2.5e-8, 4e7]),
+            # Scaled huge / tiny coefficients
+            ([-1e200, -4e207, 1e200], [-2.5e-8, 4e7]),
+            ([-1e-200, -4e-193, 1e-200], [-2.5e-8, 4e7]),
+            # Edge cases: c0 == 0, b == 0 (real and complex), repeated root
+            ([0, -2, 1], [0.0, 2.0]),
+            ([-4, 0, 1], [-2.0, 2.0]),
+            ([1, 0, 1], [-1j, 1j]),
+            ([1, -2, 1], [1.0, 1.0]),
+        ]:
+            res = poly.polyroots(coef)
+            np.testing.assert_allclose(res, expected, rtol=1e-14, atol=0)
+
+        # Complex coefficients with large linear term, b == 0, and huge values
+        res_c = poly.polyroots([1j, -4e7, 1])
+        expected_c = np.sort([2.5e-8j, 4e7 - 2.5e-8j])
+        np.testing.assert_allclose(res_c, expected_c, rtol=1e-14, atol=0)
+
+        res_cb0 = poly.polyroots([1j, 0, 1])
+        assert_almost_equal(res_cb0, np.sort([-np.sqrt(-1j), np.sqrt(-1j)]))
+
+        res_chuge = poly.polyroots([-(1e308 + 1e308j), 0, 1e308 + 1e308j])
+        np.testing.assert_allclose(res_chuge, [-1, 1], rtol=1e-14, atol=0)
+
+        # Exact double roots (x - k)**2 stay real with exact power-of-2 scaling
+        for k in (3, 5, 7, 13, 100):
+            res_dup = poly.polyroots([k * k, -2 * k, 1])
+            assert not np.iscomplexobj(res_dup)
+            np.testing.assert_allclose(res_dup, [k, k], rtol=1e-14, atol=0)
+
+        # Preserve floating/complex return dtypes
+        for dt, c_dt in [
+            (np.float32, np.complex64),
+            (np.float64, np.complex128),
+            (np.complex64, np.complex64),
+            (np.complex128, np.complex128),
+        ]:
+            assert poly.polyroots(np.array([1, -3, 2], dtype=dt)).dtype == dt
+            assert poly.polyroots(np.array([1, 0, 1], dtype=dt)).dtype == c_dt
+            assert poly.polyroots(np.array([2, 2, 1], dtype=dt)).dtype == c_dt
+
     def test_polyfit(self):
         def f(x):
             return x * (x - 1) * (x - 2)

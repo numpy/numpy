@@ -1597,6 +1597,71 @@ def polyroots(c):
         return np.array([], dtype=c.dtype)
     if len(c) == 2:
         return np.array([-c[0] / c[1]])
+    if (
+        len(c) == 3
+        and not np.issubdtype(c.dtype, np.object_)
+        and np.all(np.isfinite(c))
+    ):
+        # Use a cancellation-free, power-of-2 scaled quadratic formula instead
+        # of the companion matrix to preserve accuracy when |b|**2 >> |4*a*c0|
+        # (see gh-33768).
+        is_complex = np.iscomplexobj(c)
+        work_dtype = np.result_type(c.dtype, np.float64)
+        work_complex = np.result_type(work_dtype, np.complex64)
+        ret_complex = np.result_type(c.dtype, np.complex64)
+        cw = c.astype(work_dtype, copy=False)
+        if is_complex:
+            max_comp = max(
+                abs(cw[0].real), abs(cw[0].imag),
+                abs(cw[1].real), abs(cw[1].imag),
+                abs(cw[2].real), abs(cw[2].imag),
+            )
+            _, exp = np.frexp(max_comp)
+            shift = -int(exp)
+            c0 = complex(np.ldexp(cw[0].real, shift), np.ldexp(cw[0].imag, shift))
+            b = complex(np.ldexp(cw[1].real, shift), np.ldexp(cw[1].imag, shift))
+            a = complex(np.ldexp(cw[2].real, shift), np.ldexp(cw[2].imag, shift))
+        else:
+            max_comp = max(abs(cw[0]), abs(cw[1]), abs(cw[2]))
+            _, exp = np.frexp(max_comp)
+            shift = -int(exp)
+            c0 = np.ldexp(cw[0], shift)
+            b = np.ldexp(cw[1], shift)
+            a = np.ldexp(cw[2], shift)
+
+        # Only use the closed-form path if power-of-2 scaling did not underflow
+        # a non-zero leading or constant term to zero.
+        if (cw[0] == 0 or c0 != 0) and a != 0:
+            if cw[0] == 0:
+                r = np.array([0, -b / a], dtype=c.dtype)
+            elif b == 0:
+                val = -c0 / a
+                if not is_complex and val >= 0:
+                    s = np.sqrt(val)
+                    r = np.array([-s, s], dtype=c.dtype)
+                else:
+                    s = np.sqrt(work_complex.type(val))
+                    r = np.array([-s, s], dtype=ret_complex)
+            else:
+                half_b = b * work_dtype.type(0.5)
+                disc = half_b * half_b - a * c0
+                if not is_complex:
+                    if disc >= 0:
+                        sqrt_disc = np.sqrt(disc)
+                        q = -(half_b + np.copysign(sqrt_disc, half_b))
+                        r = np.array([q / a, c0 / q], dtype=c.dtype)
+                    else:
+                        re = -half_b / a
+                        im = abs(np.sqrt(-disc) / a)
+                        r = np.array([re - 1j * im, re + 1j * im], dtype=ret_complex)
+                else:
+                    sqrt_disc = np.sqrt(disc)
+                    if half_b.real * sqrt_disc.real + half_b.imag * sqrt_disc.imag < 0:
+                        sqrt_disc = -sqrt_disc
+                    q = -(half_b + sqrt_disc)
+                    r = np.array([q / a, c0 / q], dtype=c.dtype)
+            r.sort()
+            return r
 
     m = polycompanion(c)
     r = np.linalg.eigvals(m)
