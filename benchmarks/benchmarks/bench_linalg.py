@@ -124,6 +124,28 @@ class LinalgSmallArrays(Benchmark):
         np.linalg.eig(self.array_3_3)
 
 
+class MultiDot(Benchmark):
+    """ Test multi_dot, including the search for the multiplication order """
+    params = [[4, 16, 64], ['small', 'mixed']]
+    param_names = ['n_arrays', 'sizes']
+
+    def setup(self, n_arrays, sizes):
+        rng = np.random.default_rng(1234)
+        if sizes == 'small':
+            dims = rng.integers(2, 11, size=n_arrays + 1)
+        else:
+            # mostly large dimensions, with some thin ones in between
+            large = rng.integers(200, 801, size=n_arrays + 1)
+            thin = rng.integers(2, 17, size=n_arrays + 1)
+            dims = np.where(rng.random(n_arrays + 1) < 0.25, thin, large)
+        # scaled so that the values do not grow along the chain
+        self.arrays = [rng.standard_normal((m, n)) / np.sqrt(m)
+                       for m, n in zip(dims[:-1], dims[1:])]
+
+    def time_multi_dot(self, n_arrays, sizes):
+        np.linalg.multi_dot(self.arrays)
+
+
 class Lstsq(Benchmark):
     def setup(self):
         self.a = get_squares_()['float64']
