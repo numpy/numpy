@@ -44,6 +44,27 @@ _ndat_zeros = np.array([[0.6244, 0.0, 0.2692, 0.0116, 0.0, 0.1170],
                         [0.1610, 0.0, 0.0, 0.1859, 0.3146, 0.0]])
 
 
+@pytest.mark.parametrize("dt", "efdg")
+@pytest.mark.parametrize("axis", [None, 0, 1, (0, 1)])
+@pytest.mark.parametrize("order", "CF")
+def test_nanmean_without_nans(dt, axis, order):
+    a = np.arange(8192).reshape(64, 128) % 7
+    a = np.asarray(a, dtype=dt, order=order)
+    actual = np.nanmean(a, axis=axis)
+    expected = np.sum(a, axis=axis) / np.intp(8192 // actual.size)
+    assert_array_equal(actual, np.asarray(expected, dtype=dt))
+    assert actual.dtype == a.dtype
+    # a misaligned view rounds like its aligned copy
+    x = np.random.default_rng(0).normal(size=20000).astype(dt)
+    y = np.empty(x.nbytes + 1, dtype=np.uint8)[1:].view(dt)
+    y[:] = x
+    assert_equal(np.nanmean(y), np.nanmean(x))
+    a[3, 5] = np.inf
+    assert np.isinf(np.nanmean(a, axis=axis)).sum() == 1
+    a[3, 5] = np.nan
+    assert np.isfinite(np.nanmean(a, axis=axis)).all()
+
+
 class TestSignatureMatch:
     NANFUNCS = {
         np.nanmin: np.amin,

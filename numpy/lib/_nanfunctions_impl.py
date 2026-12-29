@@ -1038,6 +1038,15 @@ def nanmean(a, axis=None, dtype=None, out=None, keepdims=np._NoValue,
     array([1.,  3.5]) # may vary
 
     """
+    if (type(a) is np.ndarray and a.dtype.char in "fdg" and a.size >= 4096
+            and a.flags.forc and a.flags.aligned and dtype is None
+            and out is None and where is np._NoValue
+            and not np.isnan(a).any()):
+        # Without NaNs there is nothing to replace and the count is known.
+        # Other layouts are summed in a different order than their copy.
+        tot = np.sum(a, axis=axis, keepdims=keepdims)
+        return _divide_by_count(tot, np.intp(a.size // tot.size))
+
     arr, mask = _replace_nan(a, 0)
     if mask is None:
         return np.mean(arr, axis=axis, dtype=dtype, out=out, keepdims=keepdims,
