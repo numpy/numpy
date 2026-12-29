@@ -442,6 +442,53 @@ new_array_for_sum(PyArrayObject *ap1, PyArrayObject *ap2, PyArrayObject* out,
  */
 #define NPY_ITER_REDUCTION_AXIS(axis) (axis + (1 << (NPY_BITSOF_INT - 2)))
 
+/*
+ * Heuristic thresholds for releasing the GIL in multiarray loops.
+ *
+ * Releasing the GIL on very small arrays incurs heavy thread-contention
+ * overhead when another Python thread is busy, whereas thresholding solely on
+ * element count would hold the GIL for too long on large-itemsize dtypes
+ * (e.g., wide strings or large structured records) or variable-width dtypes
+ * whose heap payloads are not reflected in `elsize` (e.g., StringDType).
+ */
+#define NPY_GIL_THRESHOLD_ITEMS 500
+#define NPY_GIL_THRESHOLD_BYTES 4096
+
+#if NPY_ALLOW_THREADS
+static inline int
+npy_should_release_gil(npy_intp nitems, npy_intp elsize,
+                       PyArray_Descr *descr)
+{
+    if (nitems <= 0) {
+        return 0;
+    }
+    if (descr != NULL) {
+        if (descr->flags & NPY_NEEDS_PYAPI) {
+            return 0;
+        }
+        if (descr->flags & (NPY_NOT_TRIVIALLY_COPYABLE | NPY_ITEM_REFCOUNT)) {
+            return 1;
+        }
+    }
+    if (nitems > NPY_GIL_THRESHOLD_ITEMS) {
+        return 1;
+    }
+    if (elsize > 0 && nitems > NPY_GIL_THRESHOLD_BYTES / elsize) {
+        return 1;
+    }
+    return 0;
+}
+
+#define NPY_BEGIN_THREADS_THRESHOLDED_DESCR(nitems, elsize, descr) \
+    do { \
+        if (npy_should_release_gil((nitems), (elsize), (descr))) { \
+            NPY_BEGIN_THREADS; \
+        } \
+    } while (0)
+#else
+#define NPY_BEGIN_THREADS_THRESHOLDED_DESCR(nitems, elsize, descr)
+#endif
+
 #ifdef __cplusplus
 }
 #endif

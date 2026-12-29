@@ -779,3 +779,44 @@ def test_concurrent_unique_no_deadlock():
         helpers=(run_deadlock_workers,),
         reason="unique allocator lock vs GIL",
     )
+
+
+def test_parallel_item_selection_and_argminmax():
+    # Exercise GIL-thresholded item_selection and argmin/argmax paths
+    # concurrently across small, large, wide-itemsize, and StringDType arrays
+    # (gh-33855).
+    rng = np.random.default_rng(123)
+    small = rng.random(32)
+    large = rng.random(1024)
+    wide = np.array([f"{i:04d}" + "x" * 200 for i in rng.permutation(32)], dtype="U204")
+    vstr = np.array([f"item_{i:04d}" for i in rng.permutation(32)], dtype="T")
+
+    small_sorted = np.sort(small)
+    large_sorted = np.sort(large)
+    wide_sorted = np.sort(wide)
+    vstr_sorted = np.sort(vstr)
+    small_idx = np.arange(16, dtype=np.intp)
+    large_idx = np.arange(600, dtype=np.intp)
+
+    def worker(tid, barrier):
+        barrier.wait()
+        for arr, arr_sorted, idx in (
+            (small, small_sorted, small_idx),
+            (large, large_sorted, large_idx),
+            (wide, wide_sorted, small_idx),
+            (vstr, vstr_sorted, small_idx),
+        ):
+            assert_equal(np.take(arr, idx), arr[idx])
+            out = arr.copy()
+            mask = np.zeros(len(arr), dtype=bool)
+            mask[::2] = True
+            np.putmask(out, mask, arr_sorted)
+            assert_equal(out[mask], arr_sorted[mask])
+            assert_equal(np.sort(arr), arr_sorted)
+            assert_equal(arr[np.argsort(arr)], arr_sorted)
+            assert_equal(arr[np.lexsort((arr,))], arr_sorted)
+            assert_equal(np.searchsorted(arr_sorted, arr_sorted[:4]), np.arange(4))
+            assert_equal(np.argmin(arr), np.argsort(arr)[0])
+            assert_equal(np.argmax(arr), np.argsort(arr)[-1])
+
+    run_threaded(worker, 4, pass_count=True, pass_barrier=True)

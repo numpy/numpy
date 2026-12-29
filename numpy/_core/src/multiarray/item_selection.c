@@ -38,6 +38,24 @@
 
 #include "stringdtype/dtype.h"
 
+#if NPY_ALLOW_THREADS
+static inline int
+npy_should_release_gil_take(
+        npy_intp n, npy_intp m, npy_intp chunk,
+        PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype)
+{
+    if (n <= 0 || m <= 0) {
+        return 0;
+    }
+    if (n > NPY_GIL_THRESHOLD_ITEMS / m) {
+        return 1;
+    }
+    npy_intp ncopies = n * m;
+    return (npy_should_release_gil(ncopies, chunk, src_dtype)
+            || npy_should_release_gil(ncopies, chunk, dst_dtype));
+}
+#endif
+
 static NPY_GCC_OPT_3 inline int
 npy_fasttake_impl(
         char *dest, char *src, const npy_intp *indices,
@@ -54,7 +72,11 @@ npy_fasttake_impl(
 
     if (!needs_refcounting) {
         /* if "refcounting" is not needed memcpy is safe for a simple copy  */
-        NPY_BEGIN_THREADS;
+#if NPY_ALLOW_THREADS
+        if (npy_should_release_gil_take(n, m, chunk, NULL, NULL)) {
+            NPY_BEGIN_THREADS;
+        }
+#endif
     }
     else {
         if (PyArray_GetDTypeTransferFunction(
@@ -63,7 +85,12 @@ npy_fasttake_impl(
             return -1;
         }
         if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
-            NPY_BEGIN_THREADS;
+#if NPY_ALLOW_THREADS
+            if (npy_should_release_gil_take(
+                    n, m, chunk, src_dtype, dst_dtype)) {
+                NPY_BEGIN_THREADS;
+            }
+#endif
         }
     }
 
@@ -763,7 +790,8 @@ PyArray_PutMask(PyArrayObject *self, PyObject* values0, PyObject* mask0)
             goto fail;
         }
         if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
-            NPY_BEGIN_THREADS;
+            NPY_BEGIN_THREADS_THRESHOLDED_DESCR(
+                    ni, itemsize, PyArray_DESCR(self));
         }
 
         for (npy_intp i = 0, j = 0; i < ni; i++, j++) {
@@ -785,7 +813,8 @@ PyArray_PutMask(PyArrayObject *self, PyObject* values0, PyObject* mask0)
         NPY_cast_info_xfree(&cast_info);
     }
     else {
-        NPY_BEGIN_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED_DESCR(
+                ni, itemsize, PyArray_DESCR(self));
         npy_fastputmask(dest, src, mask_data, ni, nv, itemsize);
         NPY_END_THREADS;
     }
@@ -1375,7 +1404,7 @@ _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
     }
 
     if (!needs_api) {
-        NPY_BEGIN_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED_DESCR(PyArray_SIZE(op), elsize, descr);
     }
 
     while (size--) {
@@ -1590,7 +1619,7 @@ _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
     }
 
     if (!needs_api) {
-        NPY_BEGIN_THREADS;
+        NPY_BEGIN_THREADS_THRESHOLDED_DESCR(PyArray_SIZE(op), elsize, descr);
     }
 
     while (size--) {
@@ -2070,9 +2099,6 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
     if (rit == NULL) {
         goto fail;
     }
-    if (!object) {
-        NPY_BEGIN_THREADS;
-    }
     size = rit->size;
     N = PyArray_DIMS(mps[0])[axis];
     rstride = PyArray_STRIDE(ret, axis);
@@ -2087,6 +2113,31 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
             maxelsize = PyArray_ITEMSIZE(mps[j]);
         }
     }
+#if NPY_ALLOW_THREADS
+    if (!object) {
+        npy_intp key_size = PyArray_SIZE(mps[0]);
+        int should_release = 0;
+        if (key_size > 0 && n > 0) {
+            if (n > NPY_GIL_THRESHOLD_ITEMS / key_size) {
+                should_release = 1;
+            }
+            else {
+                npy_intp total_items = n * key_size;
+                for (j = 0; j < n; j++) {
+                    if (npy_should_release_gil(
+                            total_items, PyArray_ITEMSIZE(mps[j]),
+                            PyArray_DESCR(mps[j]))) {
+                        should_release = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        if (should_release) {
+            NPY_BEGIN_THREADS;
+        }
+    }
+#endif
 
     if (needcopy) {
         char *valbuffer, *indbuffer;
@@ -2363,13 +2414,15 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
     npy_string_allocator *allocators[2] = {NULL, NULL};
 
     PyArray_BinSearchCompareFunc *cmp_func = &binsearch_compare_default;
-    if (NPY_DTYPE(PyArray_DESCR(ap2)) == &PyArray_StringDType) {
+    int is_stringdtype = NPY_DTYPE(PyArray_DESCR(ap2)) == &PyArray_StringDType;
+    if (is_stringdtype) {
         cmp_func = &stringdtype_binsearch_compare;
     }
 
-    NPY_BEGIN_THREADS_DESCR(PyArray_DESCR(ap2));
+    NPY_BEGIN_THREADS_THRESHOLDED_DESCR(
+            PyArray_SIZE(ap2), PyArray_ITEMSIZE(ap2), PyArray_DESCR(ap2));
 
-    if (NPY_DTYPE(PyArray_DESCR(ap2)) == &PyArray_StringDType) {
+    if (is_stringdtype && PyArray_SIZE(ap2) > 0) {
         NpyString_acquire_allocators(2, cmp_descrs, allocators);
     }
 
@@ -2395,11 +2448,11 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
                              ap1, cmp_func);
     }
 
-    if (NPY_DTYPE(PyArray_DESCR(ap2)) == &PyArray_StringDType) {
+    if (is_stringdtype && PyArray_SIZE(ap2) > 0) {
         NpyString_release_allocators(2, allocators);
     }
 
-    NPY_END_THREADS_DESCR(PyArray_DESCR(ap2));
+    NPY_END_THREADS;
 
     if (error < 0) {
         PyErr_SetString(PyExc_ValueError, "Sorter index out of range.");

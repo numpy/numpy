@@ -188,3 +188,72 @@ class TestPut:
         indices = np.array([0, 2, 4], dtype=indices_type)
         np.put(x, indices, [1, 2, 3])
         assert_array_equal(x, np.array([1, 0, 2, 0, 3], dtype=array_type))
+
+
+class TestGilThresholdEdgeCases:
+    @pytest.mark.parametrize("n", [10, 600])
+    def test_take_raise_below_and_above_threshold(self, n):
+        # Exercises check_and_adjust_index both when the GIL is kept and when
+        # it is released (gh-33855).
+        arr = np.arange(n, dtype=np.float64)
+        idx = np.arange(n, dtype=np.intp)
+        idx[-1] = n  # out of bounds
+        assert_raises(IndexError, np.take, arr, idx, mode="raise")
+
+    @pytest.mark.parametrize("dtype", [np.dtype("S0"), np.dtype("U0")])
+    def test_zero_itemsize_ops(self, dtype):
+        # Zero-width dtypes must not divide by zero in byte-threshold checks.
+        arr = np.zeros(16, dtype=dtype)
+        idx = np.arange(8, dtype=np.intp)
+        assert_array_equal(np.take(arr, idx), np.zeros(8, dtype=dtype))
+
+        out = arr.copy()
+        np.putmask(out, np.ones(16, dtype=bool), arr)
+        assert_array_equal(out, arr)
+
+        assert_array_equal(np.sort(arr), arr)
+        assert_array_equal(np.argsort(arr, kind="stable"), np.arange(16))
+        assert_array_equal(np.lexsort((arr, arr)), np.arange(16))
+        assert_array_equal(np.searchsorted(arr, arr[:4]), np.zeros(4, dtype=np.intp))
+        assert np.argmin(arr) == 0
+        assert np.argmax(arr) == 0
+
+    def test_large_itemsize_and_stringdtype_ops(self):
+        # Wide fixed-width dtypes (above byte threshold, below element count
+        # threshold) and variable-width StringDType (non-trivially copyable).
+        wide = np.array([f"{i:010d}" + "a" * 500 for i in [3, 1, 2, 0]], dtype="U510")
+        assert_array_equal(np.take(wide, [3, 1]), wide[[3, 1]])
+        assert_array_equal(np.argsort(wide), [3, 1, 2, 0])
+        assert_array_equal(np.lexsort((wide,)), [3, 1, 2, 0])
+        assert np.argmin(wide) == 3
+        assert np.argmax(wide) == 0
+        sorted_wide = np.sort(wide)
+        assert_array_equal(np.searchsorted(sorted_wide, wide[[2, 0]]), [2, 3])
+        buf = wide.copy()
+        np.putmask(buf, np.array([True, False, True, False]), sorted_wide)
+        assert_array_equal(
+            buf, np.array([sorted_wide[0], wide[1], sorted_wide[2], wide[3]])
+        )
+
+        vstr = np.array(["delta", "beta", "gamma", "alpha"], dtype="T")
+        assert_array_equal(
+            np.take(vstr, [3, 1]), np.array(["alpha", "beta"], dtype="T")
+        )
+        assert_array_equal(np.argsort(vstr), [3, 1, 0, 2])
+        assert_array_equal(np.lexsort((vstr,)), [3, 1, 0, 2])
+        assert np.argmin(vstr) == 3
+        assert np.argmax(vstr) == 2
+        sorted_vstr = np.sort(vstr)
+        assert_array_equal(
+            np.searchsorted(sorted_vstr, np.array([], dtype="T")),
+            np.array([], dtype=np.intp),
+        )
+        assert_array_equal(
+            np.searchsorted(sorted_vstr, np.array(["beta", "delta"], dtype="T")),
+            [1, 2],
+        )
+        vbuf = vstr.copy()
+        np.putmask(vbuf, np.array([True, False, True, False]), sorted_vstr)
+        assert_array_equal(
+            vbuf, np.array(["alpha", "beta", "delta", "alpha"], dtype="T")
+        )
