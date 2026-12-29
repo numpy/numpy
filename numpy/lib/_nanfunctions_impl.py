@@ -215,7 +215,7 @@ def _remove_nan_1d(arr1d, second_arr1d=None, overwrite_input=False):
         if second_arr1d is None:
             return arr1d[:-s.size], None, True
         else:
-            if not overwrite_input:
+            if not overwrite_input or not second_arr1d.flags.writeable:
                 second_arr1d = second_arr1d.copy()
             enonan = second_arr1d[-s.size:][~c[-s.size:]]
             second_arr1d[s[:enonan.size]] = enonan
@@ -1636,8 +1636,7 @@ def _nanquantile_ureduce_func(
         # We need to apply along axis over 2 arrays, a and weights.
         # move operation axes to end for simplicity:
         a = np.moveaxis(a, axis, -1)
-        if weights is not None:
-            weights = np.moveaxis(weights, axis, -1)
+        weights = np.broadcast_to(np.moveaxis(weights, axis, -1), a.shape)
         if out is not None:
             result = out
         else:

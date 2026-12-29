@@ -1323,6 +1323,20 @@ class TestNanFunctions_Percentile:
             np.nanpercentile(megamat, perc, axis=(1, 2)).shape, (2, 3, 6)
         )
 
+    @pytest.mark.parametrize("func, q", [(np.nanpercentile, 50),
+                                          (np.nanquantile, 0.5)])
+    @pytest.mark.parametrize("overwrite", [False, True])
+    @pytest.mark.parametrize("axis", [0, -1])
+    def test_broadcast_weights(self, func, q, overwrite, axis):
+        # gh-29709: each slice should see the original weights.
+        a = np.array([[np.nan, 8.], [2., 5.], [4., 3.]])
+        weights = np.array([5., 1., 2.])
+        result = func(a if axis == 0 else a.T, q, axis=axis,
+                      weights=weights, method="inverted_cdf",
+                      overwrite_input=overwrite)
+        assert_equal(result, [4., 8.])
+        assert_equal(weights, [5., 1., 2.])
+
     @pytest.mark.parametrize("nan_weight", [0, 1, 2, 3, 1e200])
     def test_nan_value_with_weight(self, nan_weight):
         x = [1, np.nan, 2, 3]
