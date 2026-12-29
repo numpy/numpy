@@ -1586,10 +1586,22 @@ def _nanquantile_unchecked(
         weak_q=False,
 ):
     """Assumes that q is in [0, 1], and is an ndarray"""
-    # apply_along_axis in _nanpercentile doesn't handle empty arrays well,
-    # so deal them upfront
     if a.size == 0:
-        return np.nanmean(a, axis, out=out, keepdims=keepdims)
+        if q.ndim == 0:
+            return np.nanmean(a, axis, out=out, keepdims=keepdims)
+
+        # All quantiles of an empty slice are the same. Reduce once, leaving
+        # nanmean to handle the output dtype and the non-quantile dimensions.
+        reduced_out = None
+        if out is not None:
+            if out.shape[:q.ndim] != q.shape:
+                raise ValueError("leading dimensions of out must match q.shape")
+            reduced_out = np.empty_like(out, shape=out.shape[q.ndim:])
+        result = np.nanmean(a, axis, out=reduced_out, keepdims=keepdims)
+        if out is None:
+            out = np.empty_like(result, shape=q.shape + np.shape(result))
+        out[...] = result
+        return out
     return fnb._ureduce(a,
                         func=_nanquantile_ureduce_func,
                         q=q,
