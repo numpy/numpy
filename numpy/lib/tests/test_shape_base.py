@@ -163,6 +163,19 @@ class TestApplyAlongAxis:
         assert_array_equal(apply_along_axis(np.sum, 0, a),
                            [[27, 30, 33], [36, 39, 42], [45, 48, 51]])
 
+    def test_string_results_not_truncated(self):
+        # String results longer than the first result must not be
+        # truncated to the first result's fixed width (gh-24689).
+        a = np.arange(20).astype(str)[:, None]
+        res = apply_along_axis(''.join, 1, a)
+        assert_equal(res.dtype.kind, 'U')
+        assert_array_equal(res, np.arange(20).astype(str))
+
+        b = np.array([[b'a'], [b'bb'], [b'ccc']])
+        res = apply_along_axis(lambda row: row[0], 1, b)
+        assert_equal(res.dtype.kind, 'S')
+        assert_array_equal(res, np.array([b'a', b'bb', b'ccc']))
+
     def test_preserve_subclass(self):
         def double(row):
             return row * 2

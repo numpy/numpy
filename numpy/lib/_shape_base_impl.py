@@ -395,7 +395,14 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
     # laid out so that each write is contiguous.
     # for a tuple index inds, buff[inds] = func1d(inarr_view[inds])
     if not isinstance(res, matrix):
-        buff = zeros_like(res, shape=inarr_view.shape[:-1] + res.shape)
+        if res.dtype.kind in 'SU':
+            # Fixed-width string results from later slices may be longer
+            # than the first result; buffering them in that dtype would
+            # truncate them (gh-24689). Buffer as objects instead and let
+            # the conversion below promote to the longest result.
+            buff = np.empty(inarr_view.shape[:-1] + res.shape, dtype=object)
+        else:
+            buff = zeros_like(res, shape=inarr_view.shape[:-1] + res.shape)
     else:
         # Matrices are nasty with reshaping, so do not preserve them here.
         buff = zeros(inarr_view.shape[:-1] + res.shape, dtype=res.dtype)
@@ -414,6 +421,9 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
         buff[ind] = asanyarray(func1d(inarr_view[ind], *args, **kwargs))
 
     res = transpose(buff, buff_permute)
+    if buff.dtype == object:
+        # Promote buffered string results to the longest result (gh-24689).
+        res = asanyarray(res.tolist())
     return conv.wrap(res)
 
 
