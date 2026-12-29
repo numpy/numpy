@@ -1319,8 +1319,11 @@ def gradient(f, *varargs, axis=None, edge_order=1):
             raise ValueError(
                 "Shape of array too small to calculate a numerical gradient, "
                 "at least (edge_order + 1) elements are required.")
-        # result allocation
-        out = np.empty_like(f, dtype=otype)
+        # Complex spacing only affects the derivative along this axis.
+        axis_dtype = otype
+        if np.iscomplexobj(ax_dx) and np.issubdtype(otype, np.floating):
+            axis_dtype = np.result_type(otype, ax_dx)
+        out = np.empty_like(f, dtype=axis_dtype)
 
         # spacing for the current axis
         uniform_spacing = np.ndim(ax_dx) == 0

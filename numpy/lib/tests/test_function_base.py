@@ -1348,6 +1348,21 @@ class TestGradient:
             x = np.array([1, 2, 3], dtype=dt)
             assert_equal(gradient(x).dtype, np.diff(x).dtype)
 
+    def test_complex_spacing(self):
+        # gh-18898
+        dx, dy = gradient([[1, 2], [3, 4]], 1 + 2j)
+        assert_allclose(dx, 2 / (1 + 2j))
+        assert_allclose(dy, 1 / (1 + 2j))
+
+    def test_complex_spacing_per_axis(self):
+        t = np.array([0, 1, 3, 6], dtype=np.float32)
+        f = t[:, None] + np.arange(3, dtype=np.float32)
+        dx, dy = gradient(f, 1j * t, 1., edge_order=2)
+        assert_equal(dx.dtype, np.complex64)
+        assert_allclose(dx, -1j, rtol=1e-6)
+        assert_equal(dy.dtype, np.float32)
+        assert_equal(dy, 1.)
+
     def test_values(self):
         # needs at least 2 points for edge_order ==1
         gradient(np.arange(2), edge_order=1)
