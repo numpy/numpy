@@ -211,7 +211,6 @@ release = [
     # These packages are needed for a release in addition to those needed
     # for building, testing, and the creation of documentation.
     # changelog.py
-    "pygithub",
     "gitpython==3.2.1",
     # uploading release documentation
     "packaging",

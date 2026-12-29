@@ -3,16 +3,11 @@
 Script to generate contributor and pull request lists
 
 This script generates contributor and pull request lists for release
-changelogs using Github v3 protocol. Use requires an authentication token in
-order to have sufficient bandwidth, you can get one following the directions at
-`<https://help.github.com/articles/creating-an-access-token-for-command-line-use/>_
-Don't add any scope, as the default is read access to public information. The
-token may be stored in an environment variable as you only get one chance to
-see it.
+changelogs using the GitHub CLI — https://cli.github.com/
 
 Usage::
 
-    $ ./tools/announce.py <token> <revision range>
+    $ ./tools/announce.py <revision range> <--authors>
 
 The output is utf8 rst.
 
@@ -20,7 +15,7 @@ Dependencies
 ------------
 
 - gitpython
-- pygithub
+- gh (GitHub CLI) — https://cli.github.com/
 - git >= 2.29.0
 
 Some code was copied from scipy `tools/gh_list.py` and `tools/authors.py`.
@@ -28,16 +23,19 @@ Some code was copied from scipy `tools/gh_list.py` and `tools/authors.py`.
 Examples
 --------
 
-From the bash command line with $GITHUB token::
+From the bash command line::
 
-    $ ./tools/announce $GITHUB v1.13.0..v1.14.0 > 1.14.0-changelog.rst
+    $ ./tools/changelog.py v1.13.0..v1.14.0 > 1.14.0-changelog.rst
 
 """
+import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 
 from git import Repo
-from github import Github
 
 this_repo = Repo(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -53,6 +51,23 @@ A total of %d pull requests were merged for this release.
 """
 
 
+# Names (or name prefixes) to drop from the author list.
+# Matched case-insensitively against the start of the name.
+_BOT_PREFIXES = (
+    'homu',
+    'dependabot',
+    'codex',
+    'copilot',
+    'claude',
+    'chatgpt',
+    'occam',
+    'github-actions',
+)
+
+def _is_bot(name):
+    n = name.lower()
+    return any(n.startswith(p) for p in _BOT_PREFIXES)
+
 def get_authors(revision_range):
     lst_release, cur_release = [r.strip() for r in revision_range.split('..')]
     authors_pat = r'^.*\t(.*)$'
@@ -65,13 +80,9 @@ def get_authors(revision_range):
     authors_cur = set(re.findall(authors_pat, cur, re.M))
     authors_pre = set(re.findall(authors_pat, pre, re.M))
 
-    # Ignore the bot Homu.
-    authors_cur.discard('Homu')
-    authors_pre.discard('Homu')
-
-    # Ignore the bot dependabot-preview
-    authors_cur.discard('dependabot-preview')
-    authors_pre.discard('dependabot-preview')
+    # Drop bots and AI co-authors.
+    authors_cur = {a for a in authors_cur if not _is_bot(a)}
+    authors_pre = {a for a in authors_pre if not _is_bot(a)}
 
     # Append '+' to new authors.
     authors_new = [s + ' +' for s in authors_cur - authors_pre]
@@ -81,7 +92,16 @@ def get_authors(revision_range):
     return authors
 
 
-def get_pull_requests(repo, revision_range):
+def get_pull_requests(revision_range):
+    if not shutil.which('gh'):
+        sys.exit("error: gh (GitHub CLI) is required; see https://cli.github.com/")
+
+    if subprocess.run(
+        ['gh', 'auth', 'status', '--active', '--hostname', 'github.com'],
+        capture_output=True,
+    ).returncode:
+        sys.exit("error: GitHub authentication failed. Run 'gh auth login'.")
+
     prnums = []
 
     # From regular merges
@@ -91,7 +111,7 @@ def get_pull_requests(repo, revision_range):
     prnums.extend(int(s) for s in issues)
 
     # From Homu merges (Auto merges)
-    issues = re. findall(r"Auto merge of \#(\d*)", merges)
+    issues = re.findall(r"Auto merge of \#(\d*)", merges)
     prnums.extend(int(s) for s in issues)
 
     # From fast forward squash-merges
@@ -100,17 +120,27 @@ def get_pull_requests(repo, revision_range):
     issues = re.findall(r'^.*\((\#|gh-|gh-\#)(\d+)\)$', commits, re.M)
     prnums.extend(int(s[1]) for s in issues)
 
-    # get PR data from github repo
-    prnums.sort()
-    prs = [repo.get_pull(n) for n in prnums]
+    prnums = sorted(set(prnums))
+
+    # Fetch titles with gh (one call per PR; gh handles auth and rate limits)
+    prs = []
+    for n in prnums:
+        try:
+            out = subprocess.check_output(
+                ['gh', 'pr', 'view', str(n), '--repo', 'numpy/numpy',
+                 '--json', 'number,title,url'],
+                text=True, stderr=subprocess.DEVNULL
+            )
+            data = json.loads(out)
+            prs.append(data)
+        except subprocess.CalledProcessError:
+            # PR may have been deleted or is inaccessible
+            prs.append({'number': n, 'title': '(unavailable)', 'url': ''})
     return prs
 
 
-def main(token, revision_range):
+def main(revision_range, authors_only=False):
     lst_release, cur_release = [r.strip() for r in revision_range.split('..')]
-
-    github = Github(token)
-    github_repo = github.get_repo('numpy/numpy')
 
     # document authors
     authors = get_authors(revision_range)
@@ -123,8 +153,11 @@ def main(token, revision_range):
     for s in authors:
         print('* ' + s)
 
+    if authors_only:
+        return
+
     # document pull requests
-    pull_requests = get_pull_requests(github_repo, revision_range)
+    pull_requests = get_pull_requests(revision_range)
     heading = "Pull requests merged"
     pull_msg = "* `#{0} <{1}>`__: {2}"
 
@@ -143,7 +176,7 @@ def main(token, revision_range):
 
     for pull in pull_requests:
         # sanitize whitespace
-        title = re.sub(r"\s+", " ", pull.title.strip())
+        title = re.sub(r"\s+", " ", pull['title'].strip())
 
         # substitute any single backtick not adjacent to a backtick
         # for a double backtick
@@ -174,14 +207,15 @@ def main(token, revision_range):
                 # so finish the code block before the ellipses
                 title = title[:-3] + '``...'
 
-        print(pull_msg.format(pull.number, pull.html_url, title))
+        print(pull_msg.format(pull['number'], pull['url'], title))
 
 
 if __name__ == "__main__":
     from argparse import ArgumentParser
 
     parser = ArgumentParser(description="Generate author/pr lists for release")
-    parser.add_argument('token', help='github access token')
     parser.add_argument('revision_range', help='<revision>..<revision>')
+    parser.add_argument('--authors', action='store_true',
+                        help='only list authors (skip PR titles)')
     args = parser.parse_args()
-    main(args.token, args.revision_range)
+    main(args.revision_range, authors_only=args.authors)

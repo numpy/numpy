@@ -28,26 +28,19 @@ def _get_numpy_tools(filename):
 
 
 @click.command()
-@click.argument(
-    "token",
-    required=True
-)
-@click.argument(
-    "revision-range",
-    required=True
-)
-def changelog(token, revision_range):
+@click.argument("revision-range", required=True)
+@click.option("--authors", is_flag=True, help="only list authors (skip PR titles)")
+def changelog(revision_range, authors):
     """👩 Get change log for provided revision range
 
     \b
     Example:
 
     \b
-    $ spin authors -t $GH_TOKEN --revision-range v1.25.0..v1.26.0
+    $ spin changelog v1.25.0..v1.26.0
     """
     try:
         from git.exc import GitError
-        from github.GithubException import GithubException
         changelog = _get_numpy_tools(pathlib.Path('changelog.py'))
     except ModuleNotFoundError as e:
         raise click.ClickException(
@@ -55,15 +48,10 @@ def changelog(token, revision_range):
         )
     click.secho(
         f"Generating change log for range {revision_range}",
-        bold=True, fg="bright_green",
+        bold=True, fg="bright_green", err=True
     )
     try:
-        changelog.main(token, revision_range)
-    except GithubException as e:
-        raise click.ClickException(
-            f"GithubException raised with status: {e.status} "
-            f"and message: {e.data['message']}"
-        )
+        changelog.main(revision_range, authors)
     except GitError as e:
         raise click.ClickException(
             f"Git error in command `{' '.join(e.command)}` "

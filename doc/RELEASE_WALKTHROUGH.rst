@@ -99,15 +99,19 @@ The changelog is generated using the changelog tool (``spin changelog``),
 which collects merged pull requests and formats them into a release-ready
 changelog::
 
-    $ spin changelog $GITHUB v2.3.0..maintenance/2.4.x > doc/changelog/2.4.0-changelog.rst
+    $ spin changelog v2.3.0..maintenance/2.4.x > doc/changelog/2.4.0-changelog.rst
 
-where ``GITHUB`` contains your GitHub access token. The text will need to be
-checked for non-standard contributor names. It is also a good idea to remove
-any links that may be present in the PR titles as they don't translate well to
-Markdown, replace them with monospaced text. The non-standard contributor names
-should be fixed by updating the ``.mailmap`` file, which is a lot of work. It
-is best to make several trial runs before reaching this point and ping the
-malefactors using a GitHub issue to get the needed information.
+The text will need to be checked for non-standard contributor names. For that
+it is faster to just list the authors::
+
+    $ spin changelog v2.3.0..maintenance/2.4.x --authors > authors.txt
+
+It is also a good idea to remove any links that may be present in the PR titles
+as they don't translate well to Markdown, replace them with monospaced text.
+The non-standard contributor names should be fixed by updating the ``.mailmap``
+file, which is a lot of work. It is best to make several trial runs before
+reaching this point and ping the malefactors using a GitHub issue to get the
+needed information.
 
 
 Finish the release notes
