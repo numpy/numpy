@@ -1812,7 +1812,7 @@ array_deepcopy(PyArrayObject *self, PyObject *const *args, Py_ssize_t len_args)
     return (PyObject *)copied_array;
 
   error:
-    Py_DECREF(deepcopy);
+    Py_XDECREF(deepcopy);
     Py_DECREF(copied_array);
     NpyIter_Deallocate(iter);
     return NULL;
