@@ -868,7 +868,7 @@ def pad(array, pad_width, mode='constant', **kwargs):
 
     if mode in {"reflect", "symmetric"}:
         method = kwargs.get("reflect_type", "even")
-        if not isinstance(method, str) or method not in ("even", "odd"):
+        if method not in {"even", "odd"}:
             raise ValueError("reflect_type must be either 'even' or 'odd'")
 
     stat_functions = {"maximum": np.amax, "minimum": np.amin,
