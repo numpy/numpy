@@ -1740,7 +1740,7 @@ array_deepcopy(PyArrayObject *self, PyObject *const *args, Py_ssize_t len_args)
     char **dataptr;
     npy_intp *strideptr, *innersizeptr;
     npy_intp stride, count;
-    PyObject *copy, *deepcopy;
+    PyObject *deepcopy;
     int deepcopy_res;
     NPY_PREPARE_ARGPARSER;
 
@@ -1758,15 +1758,10 @@ array_deepcopy(PyArrayObject *self, PyObject *const *args, Py_ssize_t len_args)
     }
 
     /* If the array contains objects, need to deepcopy them as well */
-    copy = PyImport_ImportModule("copy");
-    if (copy == NULL) {
+    deepcopy = npy_import("copy", "deepcopy");
+    if (deepcopy == NULL) {
         Py_DECREF(copied_array);
         return NULL;
-    }
-    deepcopy = PyObject_GetAttrString(copy, "deepcopy");
-    Py_DECREF(copy);
-    if (deepcopy == NULL) {
-        goto error;
     }
     iter = NpyIter_New(copied_array,
                         NPY_ITER_READWRITE |
@@ -1812,7 +1807,7 @@ array_deepcopy(PyArrayObject *self, PyObject *const *args, Py_ssize_t len_args)
     return (PyObject *)copied_array;
 
   error:
-    Py_XDECREF(deepcopy);
+    Py_DECREF(deepcopy);
     Py_DECREF(copied_array);
     NpyIter_Deallocate(iter);
     return NULL;
