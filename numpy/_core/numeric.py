@@ -2467,6 +2467,15 @@ def isclose(a, b, rtol=1.e-5, atol=1.e-8, equal_nan=False):
 
     with errstate(invalid='ignore'):
 
+        if (type(x) is ndarray and x.dtype == float
+                and type(equal_nan) is builtins.bool
+                and type(y) is float and isfinite(y)
+                and type(atol) in (int, float) and type(rtol) in (int, float)
+                and (tol := atol + rtol * abs(y)) >= 0):
+            # For a finite scalar y, x == y already implies diff <= tol.
+            diff = asanyarray(x - y)
+            return less_equal(absolute(diff, out=diff), tol)[()]
+
         result = (less_equal(abs(x - y), atol + rtol * abs(y))
                   & isfinite(y)
                   | (x == y))

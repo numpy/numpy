@@ -3121,6 +3121,19 @@ class TestAllclose:
 
 
 class TestIsclose:
+    @pytest.mark.parametrize("y", [0., -0., 0, 1., -2.5, np.inf])
+    @pytest.mark.parametrize("equal_nan", [False, True])
+    def test_scalar_reference(self, y, equal_nan):
+        x = np.array([y, -y, y + 1e-9, y + 1, -np.inf, np.inf, np.nan])
+        for tol in [{}, {"atol": 0.}, {"atol": 0., "rtol": 0.}, {"atol": -1.}]:
+            assert_array_equal(
+                np.isclose(x, y, equal_nan=equal_nan, **tol),
+                np.isclose(x, np.full_like(x, y), equal_nan=equal_nan, **tol))
+
+    def test_scalar_reference_ambiguous_equal_nan(self):
+        with pytest.raises(ValueError, match="truth value"):
+            np.isclose(np.ones(3), 1., equal_nan=np.array([True, False]))
+
     rtol = 1e-5
     atol = 1e-8
 
