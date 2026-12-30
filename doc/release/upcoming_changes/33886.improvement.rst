@@ -1,0 +1,2 @@
+* With ``returned=True`` and ``keepdims=True``, `numpy.ma.average` now returns
+  counts with the same shape as the averages when no weights are supplied.
