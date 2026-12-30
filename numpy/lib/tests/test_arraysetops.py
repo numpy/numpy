@@ -472,6 +472,13 @@ class TestSetOps:
         res = np.isin(data, query, kind=kind)
         assert_array_equal(res, [False, False])
 
+    def test_isin_mixed_int_float_precision(self):
+        """Test that isin preserves precision for large int64 and float64."""
+        base = 1_700_000_000_000_000_000
+        ar1 = np.array([base, base + 1], dtype=np.int64)
+        ar2 = base + np.arange(1, 33, dtype=np.float64) * 4096
+        expected = np.array([False, False])
+        assert_array_equal(isin(ar1, ar2, kind="sort"), expected)
     @pytest.mark.parametrize("kind", [None, "sort", "table"])
     def test_isin_mixed_boolean(self, kind):
         """Test that isin works as expected for bool/int input."""

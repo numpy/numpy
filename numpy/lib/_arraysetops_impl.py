@@ -1013,6 +1013,35 @@ def _isin_sorting(ar1, ar2, assume_unique, invert):
         ar1, rev_idx = np.unique(ar1, return_inverse=True)
         ar2 = np.unique(ar2)
 
+    # Avoid promoting mixed integer and floating-point arrays to float.
+    # Such promotion can lose precision for large integers (for example,
+    # adjacent int64 values above 2**53 can become indistinguishable).
+    if (
+        (ar1.dtype.kind in "iu" and ar2.dtype.kind == "f")
+        or (ar1.dtype.kind == "f" and ar2.dtype.kind in "iu")
+    ):
+        if ar2.size == 0:
+            ret = np.zeros(ar1.shape, dtype=bool)
+        else:
+            sorted_ar2 = np.sort(ar2)
+
+            # Find insertion positions without concatenating the arrays.
+            indices = np.searchsorted(sorted_ar2, ar1)
+
+            # Avoid indexing past the end of sorted_ar2.
+            in_bounds = indices < sorted_ar2.size
+            safe_indices = np.minimum(indices, sorted_ar2.size - 1)
+
+            # Compare using the original dtypes to preserve precision.
+            ret = in_bounds & (sorted_ar2[safe_indices] == ar1)
+
+        if invert:
+            ret = ~ret
+
+        if assume_unique:
+            return ret
+        else:
+            return ret[rev_idx]
     ar = np.concatenate((ar1, ar2))
     # We need this to be a stable sort, so always use 'mergesort'
     # here. The values from the first array should always come before
