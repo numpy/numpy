@@ -40,6 +40,7 @@
 #include "array_coercion.h"
 
 #include "umathmodule.h"
+#include "npy_pycompat.h"
 
 #define NPY_LOWLEVEL_BUFFER_BLOCKSIZE  128
 /* fewer elements per block when they are large, but always at least one */

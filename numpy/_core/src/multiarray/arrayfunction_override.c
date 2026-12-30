@@ -215,15 +215,11 @@ get_args_and_kwargs(
         PyObject **out_args, PyObject **out_kwargs)
 {
     len_args = PyVectorcall_NARGS(len_args);
-    PyObject *args = PyTuple_New(len_args);
+    PyObject *args = PyTuple_FromArray(fast_args, len_args);
     PyObject *kwargs = NULL;
 
     if (args == NULL) {
         return -1;
-    }
-    for (Py_ssize_t i = 0; i < len_args; i++) {
-        Py_INCREF(fast_args[i]);
-        PyTuple_SET_ITEM(args, i, fast_args[i]);
     }
     kwargs = PyDict_New();
     if (kwargs == NULL) {

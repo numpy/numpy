@@ -1492,31 +1492,13 @@ npyiter_value_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 static PyObject *
 npyiter_operands_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 {
-    PyObject *ret;
-
-    npy_intp iop, nop;
-    PyArrayObject **operands;
-
     if (self->iter == NULL) {
         PyErr_SetString(PyExc_ValueError,
                 "Iterator is invalid");
         return NULL;
     }
-    nop = NpyIter_GetNOp(self->iter);
-    operands = self->operands;
-
-    ret = PyTuple_New(nop);
-    if (ret == NULL) {
-        return NULL;
-    }
-    for (iop = 0; iop < nop; ++iop) {
-        PyObject *operand = (PyObject *)operands[iop];
-
-        Py_INCREF(operand);
-        PyTuple_SET_ITEM(ret, iop, operand);
-    }
-
-    return ret;
+    return PyTuple_FromArray(
+            (PyObject **)self->operands, NpyIter_GetNOp(self->iter));
 }
 
 static PyObject *
@@ -1948,31 +1930,13 @@ npyiter_has_index_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 static PyObject *
 npyiter_dtypes_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 {
-    PyObject *ret;
-
-    npy_intp iop, nop;
-    PyArray_Descr **dtypes;
-
     if (self->iter == NULL) {
         PyErr_SetString(PyExc_ValueError,
                 "Iterator is invalid");
         return NULL;
     }
-    nop = NpyIter_GetNOp(self->iter);
-
-    ret = PyTuple_New(nop);
-    if (ret == NULL) {
-        return NULL;
-    }
-    dtypes = self->dtypes;
-    for (iop = 0; iop < nop; ++iop) {
-        PyArray_Descr *dtype = dtypes[iop];
-
-        Py_INCREF(dtype);
-        PyTuple_SET_ITEM(ret, iop, (PyObject *)dtype);
-    }
-
-    return ret;
+    return PyTuple_FromArray(
+            (PyObject **)self->dtypes, NpyIter_GetNOp(self->iter));
 }
 
 static PyObject *

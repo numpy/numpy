@@ -1450,19 +1450,7 @@ arraymultiter_shape_get(PyArrayMultiIterObject *self, void *NPY_UNUSED(ignored))
 static PyObject *
 arraymultiter_iters_get(PyArrayMultiIterObject *self, void *NPY_UNUSED(ignored))
 {
-    PyObject *res;
-    int i, n;
-
-    n = self->numiter;
-    res = PyTuple_New(n);
-    if (res == NULL) {
-        return res;
-    }
-    for (i = 0; i < n; i++) {
-        Py_INCREF(self->iters[i]);
-        PyTuple_SET_ITEM(res, i, (PyObject *)self->iters[i]);
-    }
-    return res;
+    return PyTuple_FromArray((PyObject **)self->iters, self->numiter);
 }
 
 static PyGetSetDef arraymultiter_getsetlist[] = {
