@@ -1074,14 +1074,7 @@ any_array_ufunc_overrides(PyObject *args, PyObject *kwds)
         return -1;
     }
     for (i = 0; i < nin; ++i) {
-#if defined(Py_LIMITED_API)
-        PyObject *obj = PyTuple_GetItem(args, i);
-        if (obj == NULL) {
-            return -1;
-        }
-#else
         PyObject *obj = PyTuple_GET_ITEM(args, i);
-#endif
         if (PyUFunc_HasOverride(obj)) {
             return 1;
         }
