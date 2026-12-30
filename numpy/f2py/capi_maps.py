@@ -22,6 +22,7 @@ from ._isofenv import iso_fortran_env_map
 # As the needed functions cannot be determined by static inspection of the
 # code, it is safest to use import * pending a major refactoring of f2py.
 from .auxfuncs import *
+from .cfuncs import append_needs, emit_srk_ctype, outneeds
 from .crackfortran import markoutercomma
 
 __all__ = [
@@ -143,6 +144,9 @@ def load_f2cmap_file(f2cmap_file):
     global f2cmap_all, f2cmap_mapped
 
     f2cmap_all = copy.deepcopy(f2cmap_default)
+    f2cmap_user.clear()
+    storage_checks.clear()
+    srk_param.clear()
 
     if f2cmap_file is None:
         # Default value
@@ -160,6 +164,8 @@ def load_f2cmap_file(f2cmap_file):
         with open(f2cmap_file) as f:
             d = eval(f.read().lower(), {}, {})
         f2cmap_all, f2cmap_mapped = process_f2cmap_dict(f2cmap_all, d, c2py_map, True)
+        f2cmap_user.update((n, k) for n, ks in d.items()
+                           for k, c in ks.items() if c in c2py_map)
         outmess('Successfully applied user defined f2cmap changes\n')
     except Exception as msg:
         errmess(f'Failed to apply user defined f2cmap changes: {msg}. Skipping.\n')
@@ -188,7 +194,30 @@ cformat_map = {'double': '%g',
 # Auxiliary functions
 
 
-def getctype(var):
+def selected_real_ctype(var, storage=False):
+    state = srk_state(var)
+    if not state:
+        return None
+    if state[0] != 'alias':
+        raise ValueError('f2py: .f2py_f2cmap must map '
+                         f'{var.get("typespec")} kind {state[1]!r}')
+    spec = state[1:]
+    if storage or skips_wrap(var):
+        storage_checks.setdefault(spec, None)
+    tag = boundary(spec)[1]
+    if tag not in c2capi_map:
+        kind = spec[0] == 'complex'
+        c2capi_map[tag] = f'F2PY_NPY_{tag}'
+        c2py_map[tag] = 'complex' if kind else 'float'
+        c2pycode_map[tag], c2buildvalue_map[tag] = ('D', 'N') if kind else ('d', 'd')
+        cformat_map[tag] = '(%g,%g)' if kind else '%g'
+        emit_srk_ctype(tag, spec[0], spec[1], spec[2])
+    if tag not in outneeds['includes0']:
+        append_needs(tag)
+    return tag
+
+
+def getctype(var, storage=False):
     """
     Determines C type
     """
@@ -199,7 +228,7 @@ def getctype(var):
         else:
             a = var['name']
         if a in var['vars']:
-            return getctype(var['vars'][a])
+            return getctype(var['vars'][a], storage=storage)
         else:
             errmess(f'getctype: function {a} has no return value?!\n')
     elif issubroutine(var):
@@ -231,8 +260,12 @@ def getctype(var):
                     try:
                         ctype = f2cmap[str(var['kindselector']['kind'])]
                     except KeyError:
-                        kind = var['kindselector']['kind']
-                        errmess(f'getctype: "{typespec}({kind=})" is mapped to C '
+                        chosen = selected_real_ctype(var, storage)
+                        if chosen:
+                            ctype = chosen
+                        elif chosen is None:
+                            kind = var['kindselector']['kind']
+                            errmess(f'getctype: "{typespec}({kind=})" is mapped to C '
                                 f'"{ctype}" (to override define {{{typespec!r}: '
                                 f'{{{kind!r}: "<C typespec>"}}}} '
                                 f'in {os.getcwd()}/.f2py_f2cmap file).\n')
@@ -599,6 +632,7 @@ def routsign2map(rout):
            'begintitle': gentitle(name),
            'endtitle': gentitle(f'end of {name}'),
            'fortranname': fname,
+           'fname_lower': fname.lower(),
            'FORTRANNAME': fname.upper(),
            'callstatement': getcallstatement(rout) or '',
            'usercode': getusercode(rout) or '',
@@ -698,7 +732,7 @@ def modsign2map(m):
 def cb_sign2map(a, var, index=None):
     ret = {'varname': a}
     ret['varname_i'] = ret['varname']
-    ret['ctype'] = getctype(var)
+    ret['ctype'] = getctype(var, storage=True)
     if ret['ctype'] in c2capi_map:
         ret['atype'] = c2capi_map[ret['ctype']]
         ret['elsize'] = get_elsize(var)
@@ -733,7 +767,7 @@ def cb_routsign2map(rout, um):
     ret['argname'] = rout['name']
     ret['begintitle'] = gentitle(ret['name'])
     ret['endtitle'] = gentitle(f"end of {ret['name']}")
-    ret['ctype'] = getctype(rout)
+    ret['ctype'] = getctype(rout, storage=True)
     ret['rctype'] = 'void'
     if ret['ctype'] == 'string':
         ret['rctype'] = 'void'
@@ -791,7 +825,7 @@ void
 
 
 def common_sign2map(a, var):  # obsolete
-    ret = {'varname': a, 'ctype': getctype(var)}
+    ret = {'varname': a, 'ctype': getctype(var, storage=True)}
     if isstringarray(var):
         ret['ctype'] = 'char'
     if ret['ctype'] in c2capi_map:

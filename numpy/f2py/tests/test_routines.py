@@ -27,3 +27,4 @@ class TestRenamedSubroutine(util.F2PyTest):
     def test_renamed_subroutine(self):
         assert dir(self.module)
         assert self.module.subrout_default(200, 12) == 212
+        assert self.module.subrout_srk() == 1

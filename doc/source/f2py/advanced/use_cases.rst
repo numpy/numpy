@@ -49,8 +49,16 @@ Dealing with KIND specifiers
 Currently, F2PY can handle only ``<type spec>(kind=<kindselector>)``
 declarations where ``<kindselector>`` is a numeric integer (e.g. 1, 2,
 4,...), but not a function call ``KIND(..)`` or any other
-expression. F2PY needs to know what would be the corresponding C type
-and a general solution for that would be too complicated to implement.
+expression. ``selected_real_kind`` is the exception: the call is left
+for the compiler, and F2PY uses the narrowest of ``float``, ``double``
+and ``long double`` (or the matching complex type) whose precision and
+range cover the request. The build fails when no C type is wide enough.
+An ``.f2py_f2cmap`` entry keyed by the parameter name takes precedence
+over that choice. A key that is only a kind number, such as ``8`` or
+``10``, is not applied to ``selected_real_kind``; name the parameter
+in the map instead. F2PY needs to know what would be the corresponding
+C type and a general solution for that would be too complicated to
+implement.
 
 However, F2PY provides a hook to overcome this difficulty, namely,
 users can define their own <Fortran type> to <C type> maps. For

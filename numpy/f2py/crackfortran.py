@@ -2043,8 +2043,15 @@ def postcrack2(block, tab='', param_map=None):
                 kind = var['kindselector']
                 if 'kind' in kind:
                     val = kind['kind']
-                    if val in param_map:
-                        kind['kind'] = param_map[val]
+                    if f2cmap_user and kind_in_f2cmap(var, val):
+                        kind['kind'] = val.lower()
+                        got = param_map.get(val, param_map.get(val.lower()))
+                        if isinstance(got, (str, int)) and str(got) != kind['kind']:
+                            kind['f90kind'] = str(got)
+                    elif isinstance(val, str) and val.lower() in param_map:
+                        kind['kind'] = param_map[val.lower()]
+                        if isinstance(kind['kind'], str):
+                            kind['kind'] = _resolve_kind(var, kind, param_map, block)
     new_body = [postcrack2(b, tab=tab + '\t', param_map=param_map)
                 for b in block['body']]
     block['body'] = new_body
@@ -2523,12 +2530,23 @@ def _selected_real_kind_func(p, r=0, radix=0):
     return -1
 
 
+def _defer_selected_real_kind(*args, p=None, r=None, radix=None):
+    def fmt(arg):
+        if isinstance(arg, int) or isinstance(arg, float) and arg.is_integer():
+            return str(int(arg))
+        return '0' if arg is None else str(arg).strip()
+    got = list(args[:3]) + [p, r, radix][len(args):3]
+    while got and got[-1] is None:
+        got.pop()
+    return 'selected_real_kind(' + ', '.join(fmt(a) for a in got) + ')'
+
+
 def get_parameters(vars, global_params={}):
     params = copy.copy(global_params)
     g_params = copy.copy(global_params)
     for name, func in [('kind', _kind_func),
                        ('selected_int_kind', _selected_int_kind_func),
-                       ('selected_real_kind', _selected_real_kind_func), ]:
+                       ('selected_real_kind', _defer_selected_real_kind), ]:
         if name not in g_params:
             g_params[name] = func
     param_names = []
@@ -2575,7 +2593,7 @@ def get_parameters(vars, global_params={}):
                 if not selected_kind_re.match(v):
                     v_ = v.split('_')
                     # In case there are additive parameters
-                    if len(v_) > 1:
+                    if len(v_) > 1 and v_[0].lstrip('(')[:1] in set('0123456789.+-'):
                         v = ''.join(v_[:-1]).lower().replace(v_[-1].lower(), '')
 
             # Currently this will not work for complex numbers.
@@ -2607,6 +2625,8 @@ def get_parameters(vars, global_params={}):
                 v = 8
             elif real8pattern.search(v):
                 v = 4
+            if isinstance(v, str) and (low := v.lower()) != v:
+                v = low if 'selected_real_kind' in low or low in params else v
             try:
                 params[n] = param_eval(v, g_params, params, dimspec=dimspec)
             except Exception as msg:
@@ -2615,6 +2635,8 @@ def get_parameters(vars, global_params={}):
 
             if isstring(vars[n]) and isinstance(params[n], int):
                 params[n] = chr(params[n])
+            if isinstance(params[n], str) and 'selected_real_kind' in params[n].lower():
+                srk_param.append(1)
             nl = n.lower()
             if nl != n:
                 params[nl] = params[n]
@@ -2624,28 +2646,66 @@ def get_parameters(vars, global_params={}):
     return params
 
 
+def _reject_srk_number(text, what):
+    raw = text if isinstance(text, str) else str(text)
+    flat = ''.join(raw.split()).lower() if ' ' in raw or raw.lower() != raw else raw
+    if 'selected_real_kind' in flat:
+        raise ValueError(f'f2py: {what} depends on selected_real_kind '
+                         f'({text}); give it a numeric parameter')
+
+
 def _eval_length(length, params):
     if length in ['(:)', '(*)', '*']:
         return '(*)'
-    return _eval_scalar(length, params)
+    length = _eval_scalar(length, params)
+    _reject_srk_number(length, 'character length')
+    return length
 
 
 _is_kind_number = re.compile(r'\d+_').match
 
 
-def _eval_scalar(value, params):
+def _eval_scalar(value, params, quote_strings=True):
     if _is_kind_number(value):
         value = value.split('_')[0]
+    if isinstance(value, str) and (low := value.lower()) != value:
+        value = low if 'selected_real_kind' in low or low in params else value
     try:
         # TODO: use symbolic from PR #19805
         value = eval(value, {}, params)
-        value = (repr if isinstance(value, str) else str)(value)
+        if not isinstance(value, str) or (
+                quote_strings and not value.startswith('selected_')):
+            value = (repr if isinstance(value, str) else str)(value)
     except (NameError, SyntaxError, TypeError):
         return value
     except Exception as msg:
         errmess(f'"{msg}" in evaluating {value!r} '
                 f'(available names: {list(params)})\n')
     return value
+
+
+def _resolve_kind(var, sel, params, block):
+    kind = sel.get('kind')
+    folded = _eval_scalar(kind, params, quote_strings=False)
+    mapped = f2cmap_user and isinstance(kind, str) and kind_in_f2cmap(var, kind)
+    if isinstance(folded, str) and folded.isdigit() and not mapped:
+        return folded
+    if mapped and isinstance(folded, str) and folded != kind.lower():
+        sel['f90kind'] = folded
+    elif (isinstance(folded, str) and not mapped
+          and not (low := folded.lower()).startswith('selected_') and (
+              'selected_real_kind' in low or srk_param and any(
+                  isinstance(v, str) and 'selected_real_kind' in v.lower()
+                  for v in params.values()))):
+        blob, seen = folded, set()
+        while names := [n for n in re.findall(r'[a-z_]\w*', blob.lower())
+                        if n not in seen and isinstance(params.get(n), str)]:
+            seen.update(names)
+            blob += ' ' + ' '.join(params[n] for n in names)
+        _reject_srk_number(blob, f'kind {kind}')
+    if isinstance(folded, str) and folded.startswith('selected_real_kind('):
+        block['_srk_here'] = 1
+    return kind.lower() if mapped else folded
 
 
 def analyzevars(block):
@@ -2680,7 +2740,20 @@ def analyzevars(block):
         if n not in args:
             svars.append(n)
 
-    params = get_parameters(vars, get_useparameters(block))
+    inherited = get_useparameters(block)
+    parent = block.get('parent_block')
+    if parent and parent.get('block') == 'module':
+        if (host := parent.get('f2py_host_params')) is None:
+            host = parent['f2py_host_params'] = get_parameters(parent.get('vars') or {})
+            parent['f2py_host_low'] = {k.lower() for k in host}
+        low = vars if dolowercase else {n.lower() for n in vars}
+        if not inherited and parent['f2py_host_low'].isdisjoint(low):
+            inherited = host
+        for key, val in (() if inherited is host else host.items()):
+            if (key if dolowercase or key.islower() else key.lower()) not in low:
+                inherited.setdefault(key, val)
+    params = get_parameters(vars, inherited)
+    params['selected_real_kind'] = _defer_selected_real_kind
     # At this point, params are read and interpreted, but
     # the params used to define vars are not yet parsed
     dep_matches = {}
@@ -2718,16 +2791,12 @@ def analyzevars(block):
                     l = str(eval(l, {}, params))
                 except Exception:
                     pass
+                _reject_srk_number(l, 'character length')
                 vars[n]['charselector']['len'] = l
 
-        if 'kindselector' in vars[n]:
-            if 'kind' in vars[n]['kindselector']:
-                l = vars[n]['kindselector']['kind']
-                try:
-                    l = str(eval(l, {}, params))
-                except Exception:
-                    pass
-                vars[n]['kindselector']['kind'] = l
+        if 'kindselector' in vars[n] and 'kind' in vars[n]['kindselector']:
+            sel = vars[n]['kindselector']
+            sel['kind'] = _resolve_kind(vars[n], sel, params, block)
 
         dimension_exprs = {}
         if 'attrspec' in vars[n]:
@@ -2790,11 +2859,12 @@ def analyzevars(block):
                         # the dimension for this variable depends on a
                         # previously defined parameter
                         d = param_parse(d, params)
-                    except (ValueError, IndexError, KeyError):
+                    except (ValueError, IndexError, KeyError, TypeError):
                         outmess(
                             'analyzevars: could not parse dimension for '
                             f'variable {d!r}\n'
                         )
+                    _reject_srk_number(d, 'dimension')
 
                     dim_char = ':' if d == ':' else '*'
                     if d == dim_char:
@@ -2995,12 +3065,12 @@ def analyzevars(block):
                             pass
                         if kindselect:
                             if 'kind' in kindselect:
-                                try:
-                                    kindselect['kind'] = eval(
-                                        kindselect['kind'], {}, params)
-                                except Exception:
-                                    pass
+                                kindselect['kind'] = _resolve_kind(
+                                    vars[n], kindselect, params, block)
                             vars[n]['kindselector'] = kindselect
+                            res = block.get('result')
+                            if res in vars and not vars[res].get('kindselector'):
+                                vars[res]['kindselector'] = dict(kindselect)
                         if charselect:
                             vars[n]['charselector'] = charselect
                         if typename:

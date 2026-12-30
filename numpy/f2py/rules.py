@@ -130,6 +130,7 @@ from .auxfuncs import (
     outmess,
     replace,
     requiresf90wrapper,
+    srk_cast,
     stripcomma,
 )
 
@@ -596,9 +597,9 @@ rout_rules = [
         },
         'initf2pywraphook': {l_not(l_or(ismoduleroutine, isdummyroutine)): '''
     {
-      extern void #F_FUNC#(#name_lower#,#NAME#)(void);
+      extern void #F_FUNC#(#fname_lower#,#FORTRANNAME#)(void);
       PyObject* o = PyDict_GetItemString(d,"#name#");
-      tmp = F2PyCapsule_FromVoidPtr((void*)#F_FUNC#(#name_lower#,#NAME#),NULL);
+      tmp = F2PyCapsule_FromVoidPtr((void*)#F_FUNC#(#fname_lower#,#FORTRANNAME#),NULL);
       PyObject_SetAttrString(o,"_cpointer", tmp);
       Py_DECREF(tmp);
       s = PyUnicode_FromString("#name#");
@@ -687,7 +688,10 @@ rout_rules = [
                  {islong_doublefunction: 'long_double'}],
         'returnformat': {l_not(isintent_hide): '#rformat#'},
         'return': {iscomplexfunction: ',#name#_return_value_capi',
-                   l_not(l_or(iscomplexfunction, isintent_hide)): ',#name#_return_value'},
+                   l_and(l_not(l_or(iscomplexfunction, isintent_hide)),
+                         srk_cast): ',(double)#name#_return_value',
+                   l_not(l_or(iscomplexfunction, isintent_hide, srk_cast)):
+                   ',#name#_return_value'},
         '_check': l_and(isfunction, l_not(isstringfunction), l_not(isfunction_wrap))
     }, {  # String function # in use for --no-wrap
         'declfortranroutine': 'extern void #F_FUNC#(#fortranname#,#FORTRANNAME#)(#callprotoargument#);',
@@ -774,7 +778,7 @@ aux_rules = [
         '_check': l_and(isscalar, l_not(iscomplex)),
     },
     {
-        'return': ',#varname#',
+        'return': {srk_cast: ',(double)#varname#', l_not(srk_cast): ',#varname#'},
         'docstrout': '#pydocsignout#',
         'docreturn': '#outvarname#,',
         'returnformat': '#varrformat#',
@@ -971,7 +975,8 @@ if (#varname#_cb.capi==Py_None) {
         'decl': '    #ctype# #varname# = 0;',
         'pyobjfrom': {debugcapi: '    fprintf(stderr,"#vardebugshowvalue#\\n",#varname#);'},
         'callfortran': {l_or(isintent_c, isattr_value): '#varname#,', l_not(l_or(isintent_c, isattr_value)): '&#varname#,'},
-        'return': {isintent_out: ',#varname#'},
+        'return': {l_and(isintent_out, srk_cast): ',(double)#varname#',
+                   l_and(isintent_out, l_not(srk_cast)): ',#varname#'},
         '_check': l_and(isscalar, l_not(iscomplex))
     }, {
         'need': {hasinitvalue: 'math.h'},
@@ -1360,6 +1365,7 @@ def buildmodule(m, um):
     rd = dictappend({'f2py_version': f2py_version}, vrd)
     funcwrappers = []
     funcwrappers2 = []  # F90 codes
+    saw_f90 = False
     for n in m['interfaced']:
         nb = None
         for bi in m['body']:
@@ -1387,6 +1393,7 @@ def buildmodule(m, um):
             # requiresf90wrapper must be called before buildapi as it
             # rewrites assumed shape arrays as automatic arrays.
             isf90 = requiresf90wrapper(nb)
+            saw_f90 = saw_f90 or isf90
             # options is in scope here
             if options['emptygen']:
                 b_path = options['buildpath']
@@ -1497,6 +1504,9 @@ def buildmodule(m, um):
             if 'shortlatex' not in options:
                 f.write('\\end{document}')
         outmess(f'    Documentation is saved to file "{fn}"\n')
+    if check := func2subr.storage_check_source():
+        use90 = funcwrappers2 or (options['emptygen'] and saw_f90)
+        (funcwrappers2 if use90 else funcwrappers).append(check)
     if funcwrappers:
         wn = os.path.join(options['buildpath'], vrd['f2py_wrapper_output'])
         ret['fsrc'] = wn

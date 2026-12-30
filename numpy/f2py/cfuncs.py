@@ -53,6 +53,7 @@ commonhooks = {'commonhooks': '/*need_commonhooks*/',
 ############ Includes ###################
 
 includes0['math.h'] = '#include <math.h>'
+includes0['float.h'] = '#include <float.h>'
 includes0['string.h'] = '#include <string.h>'
 includes0['setjmp.h'] = '#include <setjmp.h>'
 
@@ -1479,6 +1480,36 @@ capi_fail:
     return 0;
 }
 """
+
+
+def emit_srk_ctype(tag, typespec, p, r):
+    needs[tag] = ['float.h']
+    lines = []
+    for i, (real, dig, span, npy) in enumerate((
+            ('float', 'FLT_DIG', '(-FLT_MIN_10_EXP)', 'NPY_FLOAT'),
+            ('double', 'DBL_DIG', '(-DBL_MIN_10_EXP)', 'NPY_DOUBLE'),
+            ('long_double', 'LDBL_DIG', '(-LDBL_MIN_10_EXP)', 'NPY_LONGDOUBLE'))):
+        ctype = f'complex_{real}' if typespec == 'complex' else real
+        npy = f'NPY_C{npy[4:]}' if typespec == 'complex' else npy
+        cond = f'{dig} >= {p}' + (f' && {span} >= {r}' if r is not None else '')
+        direct = real != 'long_double'
+        arrdef = (f'#define try_pyarr_from_{tag} try_pyarr_from_{ctype}' if direct
+                 else f'#define try_pyarr_from_{tag}(obj, v) (-1)')
+        head = '#if ' if i == 0 else '#elif '
+        lines.append(f'{head}{cond}\n#define {tag} {ctype}\n'
+                     f'#define {tag}_from_pyobj {ctype}_from_pyobj\n'
+                     f'#define pyobj_from_{tag}1 pyobj_from_{ctype}1\n'
+                     f'{arrdef}\n#define F2PY_NPY_{tag} {npy}')
+        needs[tag] += [f'{ctype}_from_pyobj', f'pyobj_from_{ctype}1']
+        needs[tag] += [f'try_pyarr_from_{ctype}'] if direct else []
+    lines.append('#else\n#error "f2py: no C real type covers '
+                 f'selected_real_kind({p if r is None else f"{p}, {r}"})"\n#endif')
+    includes0[tag] = '\n' + '\n'.join(lines) + '\n'
+    for key in (f'{tag}_from_pyobj', f'pyobj_from_{tag}1', f'try_pyarr_from_{tag}'):
+        cppmacros[key], needs[key] = '', [tag]
+    macro = f'pyarr_from_p_{tag}1'
+    cppmacros[macro] = (f'#define {macro}(v) (PyArray_SimpleNewFromData(0,NULL,'
+                        f'F2PY_NPY_{tag},(char *)v))')
 
 
 def buildcfuncs():
