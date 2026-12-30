@@ -2082,6 +2082,7 @@ HALF_ldexp_int64(char **args, npy_intp const *dimensions, npy_intp const *steps,
 /**begin repeat
  * complex types
  * #TYPE = CFLOAT, CDOUBLE, CLONGDOUBLE#
+ * #type = npy_cfloat, npy_cdouble, npy_clongdouble#
  * #ftype = npy_float, npy_double, npy_longdouble#
  * #c = f, , l#
  * #C = F, , L#
@@ -2194,6 +2195,16 @@ NPY_NO_EXPORT void
 @TYPE@_divide(char **args, npy_intp const *dimensions, npy_intp const *steps, void *NPY_UNUSED(func))
 {
     BINARY_LOOP {
+#ifdef HAVE_CDIV@C@
+        @type@ out, tmp;
+        npy_csetreal@c@(&out, ((@ftype@ *)ip1)[0]);
+        npy_csetimag@c@(&out, ((@ftype@ *)ip1)[1]);
+        npy_csetreal@c@(&tmp, ((@ftype@ *)ip2)[0]);
+        npy_csetimag@c@(&tmp, ((@ftype@ *)ip2)[1]);
+        out /= tmp;
+        ((@ftype@ *)op1)[0] = npy_creal@c@(out);
+        ((@ftype@ *)op1)[1] = npy_cimag@c@(out);
+#else
         const @ftype@ in1r = ((@ftype@ *)ip1)[0];
         const @ftype@ in1i = ((@ftype@ *)ip1)[1];
         const @ftype@ in2r = ((@ftype@ *)ip2)[0];
@@ -2219,6 +2230,7 @@ NPY_NO_EXPORT void
             ((@ftype@ *)op1)[0] = (in1r*rat + in1i)*scl;
             ((@ftype@ *)op1)[1] = (in1i*rat - in1r)*scl;
         }
+#endif
     }
 }
 

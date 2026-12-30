@@ -50,6 +50,7 @@
 #mesondefine HAVE_CASINH
 #mesondefine HAVE_CATAN
 #mesondefine HAVE_CATANH
+#mesondefine HAVE_CDIV
 #mesondefine HAVE_CEXP
 #mesondefine HAVE_CLOG
 #mesondefine HAVE_CPOW
@@ -62,6 +63,7 @@
 #mesondefine HAVE_CASINHF
 #mesondefine HAVE_CATANF
 #mesondefine HAVE_CATANHF
+#mesondefine HAVE_CDIVF
 #mesondefine HAVE_CEXPF
 #mesondefine HAVE_CLOGF
 #mesondefine HAVE_CPOWF
@@ -74,6 +76,7 @@
 #mesondefine HAVE_CASINHL
 #mesondefine HAVE_CATANL
 #mesondefine HAVE_CATANHL
+#mesondefine HAVE_CDIVL
 #mesondefine HAVE_CEXPL
 #mesondefine HAVE_CLOGL
 #mesondefine HAVE_CPOWL
