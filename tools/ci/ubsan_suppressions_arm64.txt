@@ -19,7 +19,6 @@ pointer-overflow:_core/src/umath/loops_arithm_fp.dispatch.c.src
 pointer-overflow:_core/src/umath/loops_unary.dispatch.c.src
 pointer-overflow:_core/src/umath/loops_unary_complex.dispatch.c.src
 pointer-overflow:_core/src/umath/loops_unary_fp_le.dispatch.c.src
-pointer-overflow:linalg/umath_linalg.cpp
 pointer-overflow:numpy/random/bit_generator.pyx.c
 
 float-cast-overflow:_core/src/multiarray/lowlevel_strided_loops.c.src
