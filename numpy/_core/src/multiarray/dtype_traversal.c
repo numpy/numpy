@@ -4,7 +4,7 @@
  * a single array (and mutating it in-place).
  *
  * As of writing, it is only used for CLEARing, which means mainly
- * Python object DECREF/dealloc followed by NULL'ing the data
+ * setting the slot to NULL before releasing its Python reference
  * (to support double clearing and ensure data is again in a usable state).
  * However, memory initialization and traverse follows similar
  * protocols (although traversal needs additional arguments).
@@ -17,9 +17,11 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <structmember.h>
+#include <string.h>
 
 #include "numpy/ndarraytypes.h"
 #include "numpy/arrayobject.h"
+#include "npy_pycompat.h"
 
 #include "alloc.h"
 #include "array_method.h"
@@ -140,13 +142,8 @@ clear_object_strided_loop(
         char *data, npy_intp size, npy_intp stride,
         NpyAuxData *NPY_UNUSED(auxdata))
 {
-    PyObject *aligned_copy = NULL;
     while (size > 0) {
-        /* Release the reference in src and set it to NULL */
-        memcpy(&aligned_copy, data, sizeof(PyObject *));
-        Py_XDECREF(aligned_copy);
-        memset(data, 0, sizeof(PyObject *));
-
+        npy_xsetref_unaligned(data, NULL);
         data += stride;
         --size;
     }
@@ -343,11 +340,11 @@ get_fields_traverse_function(
 
     single_field_traverse_data *field = data->fields;
     for (i = 0; i < field_count; ++i) {
-        int offset;
+        npy_intp offset;
 
         key = PyTuple_GET_ITEM(names, i);
         tup = PyDict_GetItem(dtype->fields, key); // noqa: borrowed-ref OK
-        if (!PyArg_ParseTuple(tup, "Oi|O", &fld_dtype, &offset, &title)) {
+        if (!PyArg_ParseTuple(tup, "On|O", &fld_dtype, &offset, &title)) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }

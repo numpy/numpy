@@ -409,6 +409,23 @@ def test_copyto_fromscalar():
     np.copyto(a.T, 4.5, where=mask)
     assert_equal(a, [[2.5, 4.5, 4.5], [4.5, 4.5, 3.5]])
 
+def test_copyto_fromscalar_unaligned():
+    # U2 has alignment 4 but is copied as a uint64, which the offset of 4
+    # leaves unaligned
+    src = np.array((b"", "ab"), dtype=[("pad", "S4"), ("f", "U2")])["f"]
+    # a single element is assigned directly, more go through a temporary
+    for size in [1, 2]:
+        a = np.zeros(size, dtype="U2")
+        np.copyto(a, src)
+        assert_equal(a, "ab")
+
+def test_copyto_fromscalar_object():
+    # The source is converted to a single object whatever its dtype
+    for src in [np.array(1.5, dtype=object), np.array(1.5)]:
+        a = np.empty(3, dtype=object)
+        np.copyto(a, src)
+        assert a[0] is a[1] is a[2]
+
 def test_copyto():
     a = np.arange(6, dtype='i4').reshape(2, 3)
 
@@ -470,14 +487,29 @@ def test_copyto_cast_safety():
     np.copyto(np.arange(3., dtype="float32"), 3., casting="safe")
 
     # But not equiv:
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="under the casting rule 'equiv'"):
         np.copyto(np.arange(3, dtype="uint8"), 3, casting="equiv")
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="under the casting rule 'equiv'"):
         np.copyto(np.arange(3., dtype="float32"), 3., casting="equiv")
+
+    # and neither "no", which is stricter:
+    np.copyto(np.arange(3), 3, casting="no")
+    with pytest.raises(TypeError, match="under the casting rule 'no'"):
+        np.copyto(np.arange(3, dtype="uint8"), 3, casting="no")
+    with pytest.raises(TypeError, match="under the casting rule 'no'"):
+        np.copyto(np.arange(3., dtype="float32"), 3., casting="no")
 
     # As a special thing, object is equiv currently:
     np.copyto(np.arange(3, dtype=object), 3, casting="equiv")
+
+    # A Python str adopts a StringDType's semantics in the same way
+    np.copyto(np.empty(3, dtype=np.dtypes.StringDType()), "x", casting="safe")
+    with pytest.raises(TypeError):
+        np.copyto(np.empty(3, dtype=np.dtypes.StringDType()), "x",
+                  casting="equiv")
+    # and object is equiv for a str, too:
+    np.copyto(np.empty(3, dtype=object), "x", casting="equiv")
 
     # The following raises an overflow error/gives a warning but not
     # type error (due to casting), though:

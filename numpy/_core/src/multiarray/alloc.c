@@ -5,6 +5,7 @@
 #include <Python.h>
 #include <structmember.h>
 #include <pymem.h>
+#include <string.h>
 
 #include "numpy/ndarraytypes.h"
 #include "numpy/arrayobject.h"
@@ -14,6 +15,7 @@
 #include "npy_static_data.h"
 #include "templ_common.h"
 #include "multiarraymodule.h"
+#include "module_state.h"
 
 #include <assert.h>
 #ifdef NPY_OS_LINUX
@@ -70,7 +72,7 @@ NPY_NO_EXPORT PyObject *
 _get_madvise_hugepage(PyObject *NPY_UNUSED(self), PyObject *NPY_UNUSED(args))
 {
 #ifdef NPY_OS_LINUX
-    if (npy_global_state.madvise_hugepage) {
+    if (_npy_module_state->global_state.madvise_hugepage) {
         Py_RETURN_TRUE;
     }
 #endif
@@ -86,14 +88,15 @@ _get_madvise_hugepage(PyObject *NPY_UNUSED(self), PyObject *NPY_UNUSED(args))
  * It is exposed to Python as `np._core.multiarray._set_madvise_hugepage`.
  */
 NPY_NO_EXPORT PyObject *
-_set_madvise_hugepage(PyObject *NPY_UNUSED(self), PyObject *enabled_obj)
+_set_madvise_hugepage(PyObject *self, PyObject *enabled_obj)
 {
-    int was_enabled = npy_global_state.madvise_hugepage;
+    multiarray_umath_state *state = get_module_state(self);
+    int was_enabled = state->global_state.madvise_hugepage;
     int enabled = PyObject_IsTrue(enabled_obj);
     if (enabled < 0) {
         return NULL;
     }
-    npy_global_state.madvise_hugepage = enabled;
+    state->global_state.madvise_hugepage = enabled;
     if (was_enabled) {
         Py_RETURN_TRUE;
     }
@@ -106,7 +109,7 @@ indicate_hugepages(void *p, size_t size) {
 #ifdef NPY_OS_LINUX
     /* allow kernel allocating huge pages for large arrays */
     if (NPY_UNLIKELY(size >= ((1u<<22u))) &&
-        npy_global_state.madvise_hugepage) {
+        _npy_module_state->global_state.madvise_hugepage) {
         npy_uintp offset = 4096u - (npy_uintp)p % (4096u);
         npy_uintp length = size - offset;
         /**
@@ -231,7 +234,7 @@ npy_free_cache_dim(void * p, npy_uintp sz)
         sz = 2;
     }
     _npy_free_cache(p, sz, NBUCKETS_DIM, dimcache,
-                    &PyArray_free);
+                    &PyMem_RawFree);
 }
 
 /* Similar to array_dealloc in arrayobject.c */
@@ -432,20 +435,29 @@ PyDataMem_Handler default_handler = {
         default_free     /* free */
     }
 };
-/* singleton capsule of the default handler */
+/*
+ * Singleton capsule of the default handler. Stays process-global, it is a
+ * public C-API slot (numpy_api.py, slot 306).
+ */
 PyObject *PyDataMem_DefaultHandler;
-PyObject *current_handler;
-
-int uo_index=0;   /* user_override index */
 
 /* Wrappers for the default or any user-assigned PyDataMem_Handler */
+
+static inline PyDataMem_Handler *
+get_mem_handler(PyObject *mem_handler)
+{
+    if (mem_handler == PyDataMem_DefaultHandler) {
+        return &default_handler;
+    }
+    return (PyDataMem_Handler *)PyCapsule_GetPointer(
+            mem_handler, MEM_HANDLER_CAPSULE_NAME);
+}
 
 NPY_NO_EXPORT void *
 PyDataMem_UserNEW(size_t size, PyObject *mem_handler)
 {
     void *result;
-    PyDataMem_Handler *handler = (PyDataMem_Handler *) PyCapsule_GetPointer(
-            mem_handler, MEM_HANDLER_CAPSULE_NAME);
+    PyDataMem_Handler *handler = get_mem_handler(mem_handler);
     if (handler == NULL) {
         return NULL;
     }
@@ -466,8 +478,7 @@ NPY_NO_EXPORT void *
 PyDataMem_UserNEW_ZEROED(size_t nmemb, size_t size, PyObject *mem_handler)
 {
     void *result;
-    PyDataMem_Handler *handler = (PyDataMem_Handler *) PyCapsule_GetPointer(
-            mem_handler, MEM_HANDLER_CAPSULE_NAME);
+    PyDataMem_Handler *handler = get_mem_handler(mem_handler);
     if (handler == NULL) {
         return NULL;
     }
@@ -487,8 +498,7 @@ PyDataMem_UserNEW_ZEROED(size_t nmemb, size_t size, PyObject *mem_handler)
 NPY_NO_EXPORT void
 PyDataMem_UserFREE(void *ptr, size_t size, PyObject *mem_handler)
 {
-    PyDataMem_Handler *handler = (PyDataMem_Handler *) PyCapsule_GetPointer(
-            mem_handler, MEM_HANDLER_CAPSULE_NAME);
+    PyDataMem_Handler *handler = get_mem_handler(mem_handler);
     if (handler == NULL) {
         WARN_NO_RETURN(PyExc_RuntimeWarning,
                      "Could not get pointer to 'mem_handler' from PyCapsule");
@@ -503,8 +513,7 @@ NPY_NO_EXPORT void *
 PyDataMem_UserRENEW(void *ptr, size_t size, PyObject *mem_handler)
 {
     void *result;
-    PyDataMem_Handler *handler = (PyDataMem_Handler *) PyCapsule_GetPointer(
-            mem_handler, MEM_HANDLER_CAPSULE_NAME);
+    PyDataMem_Handler *handler = get_mem_handler(mem_handler);
     if (handler == NULL) {
         return NULL;
     }
@@ -540,6 +549,8 @@ PyDataMem_SetHandler(PyObject *handler)
 {
     PyObject *old_handler;
     PyObject *token;
+    
+    PyObject *current_handler = _npy_module_state->current_handler;
     if (PyContextVar_Get(current_handler, NULL, &old_handler)) {
         return NULL;
     }
@@ -567,7 +578,7 @@ NPY_NO_EXPORT PyObject *
 PyDataMem_GetHandler()
 {
     PyObject *handler;
-    if (PyContextVar_Get(current_handler, NULL, &handler)) {
+    if (PyContextVar_Get(_npy_module_state->current_handler, NULL, &handler)) {
         return NULL;
     }
     return handler;

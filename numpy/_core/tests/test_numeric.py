@@ -17,6 +17,8 @@ from numpy.exceptions import AxisError
 from numpy.random import rand, randint, randn
 from numpy.testing import (
     HAS_REFCOUNT,
+    IS_64BIT,
+    IS_PYPY,
     IS_WASM,
     assert_,
     assert_almost_equal,
@@ -28,7 +30,7 @@ from numpy.testing import (
     assert_raises_regex,
 )
 from numpy.testing._private.hypothesis_helpers import HAS_HYPOTHESIS, given, hynp, st
-from numpy.testing._private.utils import longdouble_fpe_mark
+from numpy.testing._private.utils import longdouble_fpe_mark, requires_memory
 
 
 class TestResize:
@@ -153,6 +155,17 @@ class TestNonarrayArgs:
     def test_ptp(self):
         a = [3, 4, 5, 10, -3, -5, 6.0]
         assert_equal(np.ptp(a, axis=0), 15.0)
+
+    @pytest.mark.parametrize("axis, out_index", [
+        (0, (0,)), (0, (1,)), (1, (slice(None), 0)), (1, (slice(None), 1)),
+    ])
+    def test_ptp_out_overlaps_input(self, axis, out_index):
+        a = np.array([[1., 2.], [5., 10.]])
+        expected = np.ptp(a, axis=axis)
+        out = a[out_index]
+        res = np.ptp(a, axis=axis, out=out)
+        assert res is out
+        assert_equal(res, expected)
 
     def test_prod(self):
         arr = [[1, 2, 3, 4],
@@ -1641,7 +1654,51 @@ class TestFromiter:
             np.fromiter(iterable, dtype=np.dtype((int, 2)))
 
 
+class TestWrapFunc:
+    # Functions like np.take, np.nonzero and np.argsort dispatch through
+    # the C helpers _wrapfunc/_wrapit (see gh-32165).
+
+    def test_typeerror_fallback_exception_chain(self):
+        # If the object's own method raises TypeError, _wrapfunc retries
+        # via array conversion.  A failure in the fallback must chain the
+        # original TypeError as __context__ while preserving any nested
+        # context raised inside the fallback, exactly as when _wrapit was
+        # called from within an `except TypeError:` clause in Python.
+        class FailingDuckArray:
+            def nonzero(self):
+                raise TypeError("direct method failed")
+
+            def __array__(self, dtype=None, copy=None):
+                try:
+                    raise KeyError("inner conversion error")
+                except KeyError:
+                    raise ValueError("fallback conversion failed")
+
+        with pytest.raises(ValueError,
+                           match="fallback conversion failed") as exc_info:
+            np.nonzero(FailingDuckArray())
+
+        chain = []
+        err = exc_info.value
+        while err is not None:
+            chain.append(type(err))
+            err = err.__context__
+        assert chain == [ValueError, KeyError, TypeError]
+
+
 class TestNonzero:
+    @pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
+    @requires_memory(free_bytes=2.2e9)
+    @pytest.mark.parametrize("dtype", [
+        [("x", "u1", 2**31 + 2)],
+         "V2147483650",
+        ])
+    def test_nonzero_large_dtype(self, dtype):
+        # gh-32809
+        a = np.zeros(1, dtype)
+        a.view(np.uint8)[-1] = 1
+        assert np.count_nonzero(a) == 1
+
     def test_nonzero_trivial(self):
         assert_equal(np.count_nonzero(np.array([])), 0)
         assert_equal(np.count_nonzero(np.array([], dtype='?')), 0)
@@ -2087,6 +2144,12 @@ class TestBinaryRepr:
 class TestBaseRepr:
     def test_base3(self):
         assert_equal(np.base_repr(3**5, 3), '100000')
+
+    def test_zero(self):
+        assert_equal(np.base_repr(0), '0')
+        assert_equal(np.base_repr(0, 10, 4), '00000')
+        assert_equal(np.base_repr(0, 2, 1), '00')
+        assert_equal(np.base_repr(np.int64(0), padding=3), '0000')
 
     def test_positive(self):
         assert_equal(np.base_repr(12, 10), '12')
@@ -4027,7 +4090,7 @@ class TestCross:
     def test_zero_dimension(self, a, b):
         with pytest.raises(ValueError) as exc:
             np.cross(a, b)
-        assert "At least one array has zero dimension" in str(exc.value)
+        assert "Input arrays must be at least 1-dimensional" in str(exc.value)
 
 
 def test_outer_out_param():
@@ -4127,6 +4190,13 @@ class TestRequire:
         a = self.generate_all_false('f8')
         assert_raises(KeyError, np.require, a, None, 'Q')
 
+    @pytest.mark.parametrize("flag", flag_names)
+    def test_string_requirement(self, flag):
+        # gh-33469
+        a = self.generate_all_false('f8')
+        b = np.require(a, None, flag)
+        assert_(b.flags[flag])
+
     def test_non_array_input(self):
         a = np.require([1, 2, 3, 4], 'i4', ['C', 'A', 'O'])
         assert_(a.flags['O'])
@@ -4213,6 +4283,7 @@ class TestBroadcast:
             np.broadcast([[1, 2, 3]], [[4], [5]], [6, 7])
 
     @pytest.mark.skipif(sys.flags.optimize == 2, reason="Python running -OO")
+    @pytest.mark.xfail(IS_PYPY, reason="PyPy does not modify tp_doc")
     def test_signatures(self):
         sig_new = inspect.signature(np.broadcast)
         assert len(sig_new.parameters) == 1

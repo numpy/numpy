@@ -33,6 +33,7 @@
 #include "shape.h"
 #include "dtype_transfer.h"
 #include "dtype_traversal.h"
+#include "refcount.h"
 #include "alloc.h"
 #include "dtypemeta.h"
 #include "array_method.h"
@@ -41,6 +42,8 @@
 #include "umathmodule.h"
 
 #define NPY_LOWLEVEL_BUFFER_BLOCKSIZE  128
+/* fewer elements per block when they are large, but always at least one */
+#define NPY_LOWLEVEL_BUFFER_MAXBYTES  (1024 * 1024)
 
 /********** PRINTF DEBUG TRACING **************/
 #define NPY_DT_DBG_TRACING 0
@@ -77,7 +80,11 @@ _safe_print(PyObject *obj)
 
 /*************************** COPY REFERENCES *******************************/
 
-/* Moves references from src to dst */
+/*
+ * Moves references from src to dst.
+ * TODO: Benchmark whether a specialized loop using npy_xmoveref is faster
+ * when both operands are aligned.
+ */
 NPY_NO_EXPORT int
 _strided_to_strided_move_references(
         PyArrayMethod_Context *NPY_UNUSED(context), char *const *args,
@@ -93,15 +100,14 @@ _strided_to_strided_move_references(
         memcpy(&src_ref, src, sizeof(src_ref));
         memcpy(&dst_ref, dst, sizeof(dst_ref));
 
-        /* Release the reference in dst */
-        NPY_DT_DBG_REFTRACE("dec dst ref", dst_ref);
-        Py_XDECREF(dst_ref);
         /* Move the reference */
         NPY_DT_DBG_REFTRACE("move src ref", src_ref);
         memcpy(dst, &src_ref, sizeof(src_ref));
         /* Set the source reference to NULL */
         src_ref = NULL;
         memcpy(src, &src_ref, sizeof(src_ref));
+        NPY_DT_DBG_REFTRACE("dec dst ref", dst_ref);
+        Py_XDECREF(dst_ref);
 
         src += src_stride;
         dst += dst_stride;
@@ -205,14 +211,17 @@ _strided_to_strided_any_to_object(
 
     PyObject *dst_ref = NULL;
     char *orig_src = src;
+    int res = 0;
     while (N > 0) {
-        memcpy(&dst_ref, dst, sizeof(dst_ref));
-        Py_XDECREF(dst_ref);
+        PyObject *old_ref;
         dst_ref = data->getitem(src, &data->arr_fields);
+        memcpy(&old_ref, dst, sizeof(old_ref));
         memcpy(dst, &dst_ref, sizeof(PyObject *));
+        Py_XDECREF(old_ref);
 
         if (dst_ref == NULL) {
-            return -1;
+            res = -1;
+            break;
         }
         src += src_stride;
         dst += dst_stride;
@@ -221,11 +230,12 @@ _strided_to_strided_any_to_object(
     if (data->decref_src.func != NULL) {
         /* If necessary, clear the input buffer (`move_references`) */
         if (data->decref_src.func(NULL, data->decref_src.descr,
-                orig_src, N, src_stride, data->decref_src.auxdata) < 0) {
+                orig_src, dimensions[0], src_stride,
+                data->decref_src.auxdata) < 0) {
             return -1;
         }
     }
-    return 0;
+    return res;
 }
 
 
@@ -324,8 +334,8 @@ strided_to_strided_object_to_any(
         }
 
         if (data->move_references && src_ref != NULL) {
-            Py_DECREF(src_ref);
             memset(src, 0, sizeof(src_ref));
+            Py_DECREF(src_ref);
         }
 
         N--;
@@ -471,7 +481,7 @@ PyArray_GetStridedZeroPadCopyFn(int aligned, int unicode_swap,
     if ((src_itemsize == dst_itemsize) && !unicode_swap) {
         *out_stransfer = PyArray_GetStridedCopyFn(aligned, src_stride,
                                 dst_stride, src_itemsize);
-        return (*out_stransfer == NULL) ? NPY_FAIL : NPY_SUCCEED;
+        return (*out_stransfer == NULL) ? -1 : 0;
     }
     else {
         if (unicode_swap) {
@@ -483,7 +493,7 @@ PyArray_GetStridedZeroPadCopyFn(int aligned, int unicode_swap,
         else {
             *out_stransfer = &_strided_to_strided_truncate_copy;
         }
-        return NPY_SUCCEED;
+        return 0;
     }
 }
 
@@ -554,7 +564,7 @@ wrap_copy_swap_function(
         PyErr_NoMemory();
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
 
     data->base.free = &_wrap_copy_swap_data_free;
@@ -575,13 +585,13 @@ wrap_copy_swap_function(
             _NPY_ARRAY_ENSURE_DTYPE_IDENTITY);
     if (data->arr == NULL) {
         PyMem_Free(data);
-        return NPY_FAIL;
+        return -1;
     }
 
     *out_stransfer = &_strided_to_strided_wrap_copy_swap;
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 /*************************** DTYPE CAST FUNCTIONS *************************/
@@ -682,9 +692,9 @@ _aligned_strided_to_strided_cast_decref_src(
         }
         /* After casting, decrement the source ref and set it to NULL */
         memcpy(&src_ref, src, sizeof(src_ref));
-        Py_XDECREF(src_ref);
         memset(src, 0, sizeof(PyObject *));
         NPY_DT_DBG_REFTRACE("dec src ref (cast object -> not object)", src_ref);
+        Py_XDECREF(src_ref);
 
         dst += dst_stride;
         src += src_stride;
@@ -982,17 +992,17 @@ get_nbo_cast_datetime_transfer_function(int aligned,
 
     src_meta = get_datetime_metadata_from_dtype(src_dtype);
     if (src_meta == NULL) {
-        return NPY_FAIL;
+        return -1;
     }
     dst_meta = get_datetime_metadata_from_dtype(dst_dtype);
     if (dst_meta == NULL) {
-        return NPY_FAIL;
+        return -1;
     }
 
     get_datetime_conversion_factor(src_meta, dst_meta, &num, &denom);
 
     if (num == 0) {
-        return NPY_FAIL;
+        return -1;
     }
 
     /* Allocate the data for the casting */
@@ -1002,7 +1012,7 @@ get_nbo_cast_datetime_transfer_function(int aligned,
         PyErr_NoMemory();
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_strided_datetime_cast_data_free;
     data->base.clone = &_strided_datetime_cast_data_clone;
@@ -1042,7 +1052,7 @@ get_nbo_cast_datetime_transfer_function(int aligned,
 #endif
 
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 NPY_NO_EXPORT int
@@ -1055,7 +1065,7 @@ get_nbo_datetime_to_string_transfer_function(
 
     src_meta = get_datetime_metadata_from_dtype(src_dtype);
     if (src_meta == NULL) {
-        return NPY_FAIL;
+        return -1;
     }
 
     /* Allocate the data for the casting */
@@ -1065,7 +1075,7 @@ get_nbo_datetime_to_string_transfer_function(
         PyErr_NoMemory();
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_strided_datetime_cast_data_free;
     data->base.clone = &_strided_datetime_cast_data_clone;
@@ -1085,7 +1095,7 @@ get_nbo_datetime_to_string_transfer_function(
     printf("\n");
 #endif
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 
@@ -1102,7 +1112,7 @@ get_datetime_to_unicode_transfer_function(int aligned,
     /* Get an ASCII string data type, adapted to match the UNICODE one */
     str_dtype = PyArray_DescrNewFromType(NPY_STRING);
     if (str_dtype == NULL) {
-        return NPY_FAIL;
+        return -1;
     }
     str_dtype->elsize = dst_dtype->elsize / 4;
 
@@ -1112,9 +1122,9 @@ get_datetime_to_unicode_transfer_function(int aligned,
     /* Get the NBO datetime to string aligned contig function */
     if (get_nbo_datetime_to_string_transfer_function(
             src_dtype, str_dtype,
-            out_stransfer, out_transferdata) != NPY_SUCCEED) {
+            out_stransfer, out_transferdata) < 0) {
         Py_DECREF(str_dtype);
-        return NPY_FAIL;
+        return -1;
     }
 
     int res = wrap_aligned_transferfunction(
@@ -1124,11 +1134,8 @@ get_datetime_to_unicode_transfer_function(int aligned,
             src_dtype, str_dtype,
             out_stransfer, out_transferdata, out_needs_api);
     Py_DECREF(str_dtype);
-    if (res < 0) {
-        return NPY_FAIL;
-    }
 
-    return NPY_SUCCEED;
+    return res;
 }
 
 NPY_NO_EXPORT int
@@ -1141,7 +1148,7 @@ get_nbo_string_to_datetime_transfer_function(
 
     dst_meta = get_datetime_metadata_from_dtype(dst_dtype);
     if (dst_meta == NULL) {
-        return NPY_FAIL;
+        return -1;
     }
 
     /* Allocate the data for the casting */
@@ -1151,7 +1158,7 @@ get_nbo_string_to_datetime_transfer_function(
         PyErr_NoMemory();
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_strided_datetime_cast_data_free;
     data->base.clone = &_strided_datetime_cast_data_clone;
@@ -1162,7 +1169,7 @@ get_nbo_string_to_datetime_transfer_function(
         PyMem_Free(data);
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
 
     memcpy(&data->dst_meta, dst_meta, sizeof(data->dst_meta));
@@ -1178,7 +1185,7 @@ get_nbo_string_to_datetime_transfer_function(
     printf("\n");
 #endif
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 NPY_NO_EXPORT int
@@ -1194,7 +1201,7 @@ get_unicode_to_datetime_transfer_function(int aligned,
     /* Get an ASCII string data type, adapted to match the UNICODE one */
     str_dtype = PyArray_DescrNewFromType(NPY_STRING);
     if (str_dtype == NULL) {
-        return NPY_FAIL;
+        return -1;
     }
     assert(src_dtype->type_num == NPY_UNICODE);
     str_dtype->elsize = src_dtype->elsize / 4;
@@ -1202,9 +1209,9 @@ get_unicode_to_datetime_transfer_function(int aligned,
     /* Get the string to NBO datetime aligned function */
     if (get_nbo_string_to_datetime_transfer_function(
             str_dtype, dst_dtype,
-            out_stransfer, out_transferdata) != NPY_SUCCEED) {
+            out_stransfer, out_transferdata) < 0) {
         Py_DECREF(str_dtype);
-        return NPY_FAIL;
+        return -1;
     }
 
     int res = wrap_aligned_transferfunction(
@@ -1215,10 +1222,7 @@ get_unicode_to_datetime_transfer_function(int aligned,
             out_stransfer, out_transferdata, out_needs_api);
     Py_DECREF(str_dtype);
 
-    if (res < 0) {
-        return NPY_FAIL;
-    }
-    return NPY_SUCCEED;
+    return res;
 }
 
 
@@ -1275,7 +1279,7 @@ get_legacy_dtype_cast_function(
     if (!castfunc) {
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
 
     /* Allocate the data for the casting */
@@ -1284,7 +1288,7 @@ get_legacy_dtype_cast_function(
         PyErr_NoMemory();
         *out_stransfer = NULL;
         *out_transferdata = NULL;
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_strided_cast_data_free;
     data->base.clone = &_strided_cast_data_clone;
@@ -1304,7 +1308,7 @@ get_legacy_dtype_cast_function(
         tmp_dtype = PyArray_DescrNewByteorder(src_dtype, NPY_NATIVE);
         if (tmp_dtype == NULL) {
             PyMem_Free(data);
-            return NPY_FAIL;
+            return -1;
         }
     }
     data->aip = (PyArrayObject *)PyArray_NewFromDescr_int(
@@ -1314,7 +1318,7 @@ get_legacy_dtype_cast_function(
             _NPY_ARRAY_ENSURE_DTYPE_IDENTITY);
     if (data->aip == NULL) {
         PyMem_Free(data);
-        return NPY_FAIL;
+        return -1;
     }
     /*
      * TODO: This is a hack so the cast functions have an array.
@@ -1331,7 +1335,7 @@ get_legacy_dtype_cast_function(
         if (tmp_dtype == NULL) {
             Py_DECREF(data->aip);
             PyMem_Free(data);
-            return NPY_FAIL;
+            return -1;
         }
     }
     data->aop = (PyArrayObject *)PyArray_NewFromDescr_int(
@@ -1342,7 +1346,7 @@ get_legacy_dtype_cast_function(
     if (data->aop == NULL) {
         Py_DECREF(data->aip);
         PyMem_Free(data);
-        return NPY_FAIL;
+        return -1;
     }
 
     /* If it's aligned and all native byte order, we're all done */
@@ -1365,7 +1369,7 @@ get_legacy_dtype_cast_function(
     }
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 
@@ -1500,7 +1504,7 @@ get_one_to_n_transfer_function(int aligned,
     _one_to_n_data *data = PyMem_Malloc(sizeof(_one_to_n_data));
     if (data == NULL) {
         PyErr_NoMemory();
-        return NPY_FAIL;
+        return -1;
     }
 
     data->base.free = &_one_to_n_data_free;
@@ -1519,9 +1523,9 @@ get_one_to_n_transfer_function(int aligned,
                     src_dtype, dst_dtype,
                     0,
                     &data->wrapped,
-                    out_flags) != NPY_SUCCEED) {
+                    out_flags) < 0) {
         NPY_AUXDATA_FREE((NpyAuxData *)data);
-        return NPY_FAIL;
+        return -1;
     }
 
     /* If the src object will need a DECREF, set src_dtype */
@@ -1531,7 +1535,7 @@ get_one_to_n_transfer_function(int aligned,
                 aligned, src_stride, src_dtype,
                 &data->decref_src, &clear_flags) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
         *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, clear_flags);
     }
@@ -1544,7 +1548,7 @@ get_one_to_n_transfer_function(int aligned,
     }
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 /**************************** COPY N TO N CONTIGUOUS ************************/
@@ -1662,7 +1666,7 @@ get_n_to_n_transfer_function(int aligned,
     _n_to_n_data *data = PyMem_Malloc(sizeof(_n_to_n_data));
     if (data == NULL) {
         PyErr_NoMemory();
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_n_to_n_data_free;
     data->base.clone = &_n_to_n_data_clone;
@@ -1689,9 +1693,9 @@ get_n_to_n_transfer_function(int aligned,
                     src_dtype, dst_dtype,
                     move_references,
                     &data->wrapped,
-                    out_flags) != NPY_SUCCEED) {
+                    out_flags) < 0) {
         NPY_AUXDATA_FREE((NpyAuxData *)data);
-        return NPY_FAIL;
+        return -1;
     }
 
     if (N == 1) {
@@ -1712,7 +1716,7 @@ get_n_to_n_transfer_function(int aligned,
     }
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 /********************** COPY WITH SUBARRAY BROADCAST ************************/
@@ -1916,7 +1920,7 @@ get_subarray_broadcast_transfer_function(int aligned,
     data = (_subarray_broadcast_data *)PyMem_Malloc(structsize);
     if (data == NULL) {
         PyErr_NoMemory();
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_subarray_broadcast_data_free;
     data->base.clone = &_subarray_broadcast_data_clone;
@@ -1936,9 +1940,9 @@ get_subarray_broadcast_transfer_function(int aligned,
                     src_dtype, dst_dtype,
                     0,
                     &data->wrapped,
-                    out_flags) != NPY_SUCCEED) {
+                    out_flags) < 0) {
         NPY_AUXDATA_FREE((NpyAuxData *)data);
-        return NPY_FAIL;
+        return -1;
     }
 
     /* If the src object will need a DECREF */
@@ -1947,7 +1951,7 @@ get_subarray_broadcast_transfer_function(int aligned,
                         src_dtype->elsize, src_dtype,
                         &data->decref_src, out_flags) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
     }
 
@@ -1957,7 +1961,7 @@ get_subarray_broadcast_transfer_function(int aligned,
                         dst_dtype->elsize, dst_dtype,
                         &data->decref_dst, out_flags) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
     }
 
@@ -2057,7 +2061,7 @@ get_subarray_broadcast_transfer_function(int aligned,
     }
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 /*
@@ -2082,7 +2086,7 @@ get_subarray_transfer_function(int aligned,
                                             &src_shape))) {
             PyErr_SetString(PyExc_ValueError,
                     "invalid subarray shape");
-            return NPY_FAIL;
+            return -1;
         }
         src_size = PyArray_MultiplyList(src_shape.ptr, src_shape.len);
         src_dtype = PyDataType_SUBARRAY(src_dtype)->base;
@@ -2093,7 +2097,7 @@ get_subarray_transfer_function(int aligned,
             npy_free_cache_dim_obj(src_shape);
             PyErr_SetString(PyExc_ValueError,
                     "invalid subarray shape");
-            return NPY_FAIL;
+            return -1;
         }
         dst_size = PyArray_MultiplyList(dst_shape.ptr, dst_shape.len);
         dst_dtype = PyDataType_SUBARRAY(dst_dtype)->base;
@@ -2284,7 +2288,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
     npy_int i;
     size_t structsize;
     Py_ssize_t field_count;
-    int src_offset, dst_offset;
+    npy_intp src_offset, dst_offset;
     _field_transfer_data *data;
 
     /*
@@ -2302,7 +2306,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
         data = PyMem_Malloc(structsize);
         if (data == NULL) {
             PyErr_NoMemory();
-            return NPY_FAIL;
+            return -1;
         }
         data->base.free = &_field_transfer_data_free;
         data->base.clone = &_field_transfer_data_clone;
@@ -2313,10 +2317,10 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
         for (i = 0; i < field_count; ++i) {
             key = PyTuple_GET_ITEM(PyDataType_NAMES(dst_dtype), i);
             tup = PyDict_GetItem(PyDataType_FIELDS(dst_dtype), key); // noqa: borrowed-ref OK
-            if (!PyArg_ParseTuple(tup, "Oi|O", &dst_fld_dtype,
+            if (!PyArg_ParseTuple(tup, "On|O", &dst_fld_dtype,
                                                     &dst_offset, &title)) {
                 PyMem_Free(data);
-                return NPY_FAIL;
+                return -1;
             }
             NPY_ARRAYMETHOD_FLAGS field_flags;
             if (PyArray_GetDTypeTransferFunction(0,
@@ -2324,9 +2328,9 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
                                     src_dtype, dst_fld_dtype,
                                     0,
                                     &data->fields[i].info,
-                                    &field_flags) != NPY_SUCCEED) {
+                                    &field_flags) < 0) {
                 NPY_AUXDATA_FREE((NpyAuxData *)data);
-                return NPY_FAIL;
+                return -1;
             }
             *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, field_flags);
             data->fields[i].src_offset = 0;
@@ -2343,7 +2347,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
                     0, src_stride, src_dtype, &data->decref_src,
                     &clear_flags) < 0) {
                 NPY_AUXDATA_FREE((NpyAuxData *)data);
-                return NPY_FAIL;
+                return -1;
             }
             *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, clear_flags);
         }
@@ -2351,7 +2355,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
         *out_stransfer = &_strided_to_strided_field_transfer;
         *out_transferdata = (NpyAuxData *)data;
 
-        return NPY_SUCCEED;
+        return 0;
     }
 
     /* 2. dst is non-structured. Allow transfer from single-field src to dst */
@@ -2360,7 +2364,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
             PyErr_SetString(PyExc_ValueError,
                     "Can't cast from structure to non-structure, except if the "
                     "structure only has a single field.");
-            return NPY_FAIL;
+            return -1;
         }
 
         /* Allocate the field-data structure and populate it */
@@ -2369,7 +2373,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
         data = PyMem_Malloc(structsize);
         if (data == NULL) {
             PyErr_NoMemory();
-            return NPY_FAIL;
+            return -1;
         }
         data->base.free = &_field_transfer_data_free;
         data->base.clone = &_field_transfer_data_clone;
@@ -2377,10 +2381,10 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
 
         key = PyTuple_GET_ITEM(PyDataType_NAMES(src_dtype), 0);
         tup = PyDict_GetItem(PyDataType_FIELDS(src_dtype), key); // noqa: borrowed-ref OK
-        if (!PyArg_ParseTuple(tup, "Oi|O",
+        if (!PyArg_ParseTuple(tup, "On|O",
                               &src_fld_dtype, &src_offset, &title)) {
             PyMem_Free(data);
-            return NPY_FAIL;
+            return -1;
         }
 
         if (PyArray_GetDTypeTransferFunction(0,
@@ -2388,9 +2392,9 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
                                              src_fld_dtype, dst_dtype,
                                              move_references,
                                              &data->fields[0].info,
-                                             out_flags) != NPY_SUCCEED) {
+                                             out_flags) < 0) {
             PyMem_Free(data);
-            return NPY_FAIL;
+            return -1;
         }
         data->fields[0].src_offset = src_offset;
         data->fields[0].dst_offset = 0;
@@ -2399,7 +2403,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
         *out_stransfer = &_strided_to_strided_field_transfer;
         *out_transferdata = (NpyAuxData *)data;
 
-        return NPY_SUCCEED;
+        return 0;
     }
 
     /* 3. Otherwise both src and dst are structured arrays */
@@ -2408,7 +2412,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
     /* Match up the fields to copy (field-by-field transfer) */
     if (PyTuple_GET_SIZE(PyDataType_NAMES(src_dtype)) != field_count) {
         PyErr_SetString(PyExc_ValueError, "structures must have the same size");
-        return NPY_FAIL;
+        return -1;
     }
 
     /* Allocate the field-data structure and populate it */
@@ -2417,7 +2421,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
     data = PyMem_Malloc(structsize);
     if (data == NULL) {
         PyErr_NoMemory();
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_field_transfer_data_free;
     data->base.clone = &_field_transfer_data_clone;
@@ -2429,17 +2433,17 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
     for (i = 0; i < field_count; ++i) {
         key = PyTuple_GET_ITEM(PyDataType_NAMES(dst_dtype), i);
         tup = PyDict_GetItem(PyDataType_FIELDS(dst_dtype), key); // noqa: borrowed-ref OK
-        if (!PyArg_ParseTuple(tup, "Oi|O", &dst_fld_dtype,
+        if (!PyArg_ParseTuple(tup, "On|O", &dst_fld_dtype,
                                                 &dst_offset, &title)) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
         key = PyTuple_GET_ITEM(PyDataType_NAMES(src_dtype), i);
         tup = PyDict_GetItem(PyDataType_FIELDS(src_dtype), key); // noqa: borrowed-ref OK
-        if (!PyArg_ParseTuple(tup, "Oi|O", &src_fld_dtype,
+        if (!PyArg_ParseTuple(tup, "On|O", &src_fld_dtype,
                                                 &src_offset, &title)) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
 
         NPY_ARRAYMETHOD_FLAGS field_flags;
@@ -2448,9 +2452,9 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
                                              src_fld_dtype, dst_fld_dtype,
                                              move_references,
                                              &data->fields[i].info,
-                                             &field_flags) != NPY_SUCCEED) {
+                                             &field_flags) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
         *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, field_flags);
         data->fields[i].src_offset = src_offset;
@@ -2461,7 +2465,7 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
     *out_stransfer = &_strided_to_strided_field_transfer;
     *out_transferdata = (NpyAuxData *)data;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 
@@ -2628,6 +2632,7 @@ typedef struct {
     NPY_cast_info to;
     char *from_buffer;
     char *to_buffer;
+    npy_intp block_size;
 } _multistep_castdata;
 
 
@@ -2657,17 +2662,24 @@ _multistep_cast_auxdata_clone_int(_multistep_castdata *castdata, int move_info)
     /* Round up the structure size to 16-byte boundary for the buffers */
     Py_ssize_t datasize = (sizeof(_multistep_castdata) + 15) & ~0xf;
 
-    Py_ssize_t from_buffer_offset = datasize;
+    Py_ssize_t src_itemsize = 0, dst_itemsize = 0;
     if (castdata->from.func != NULL) {
-        Py_ssize_t src_itemsize = castdata->main.context.descriptors[0]->elsize;
-        datasize += NPY_LOWLEVEL_BUFFER_BLOCKSIZE * src_itemsize;
-        datasize = (datasize + 15) & ~0xf;
+        src_itemsize = castdata->main.context.descriptors[0]->elsize;
     }
-    Py_ssize_t to_buffer_offset = datasize;
     if (castdata->to.func != NULL) {
-        Py_ssize_t dst_itemsize = castdata->main.context.descriptors[1]->elsize;
-        datasize += NPY_LOWLEVEL_BUFFER_BLOCKSIZE * dst_itemsize;
+        dst_itemsize = castdata->main.context.descriptors[1]->elsize;
     }
+    Py_ssize_t max_itemsize = Py_MAX(src_itemsize, dst_itemsize);
+    npy_intp block_size = NPY_LOWLEVEL_BUFFER_BLOCKSIZE;
+    if (max_itemsize > 0) {
+        block_size = Py_MIN(block_size, Py_MAX(1, NPY_LOWLEVEL_BUFFER_MAXBYTES / max_itemsize));
+    }
+
+    Py_ssize_t from_buffer_offset = datasize;
+    datasize += block_size * src_itemsize;
+    datasize = (datasize + 15) & ~0xf;
+    Py_ssize_t to_buffer_offset = datasize;
+    datasize += block_size * dst_itemsize;
 
     char *char_data = PyMem_Malloc(datasize);
     if (char_data == NULL) {
@@ -2682,6 +2694,7 @@ _multistep_cast_auxdata_clone_int(_multistep_castdata *castdata, int move_info)
     /* And buffer information: */
     newdata->from_buffer = char_data + from_buffer_offset;
     newdata->to_buffer = char_data + to_buffer_offset;
+    newdata->block_size = block_size;
 
     /* Initialize funcs to NULL to signal no-cleanup in case of an error. */
     newdata->from.func = NULL;
@@ -2749,8 +2762,9 @@ _strided_to_strided_multistep_cast(
 
     char *main_src, *main_dst;
     npy_intp main_src_stride, main_dst_stride;
+    NPY_ALLOW_C_API_DEF
 
-    npy_intp block_size = NPY_LOWLEVEL_BUFFER_BLOCKSIZE;
+    npy_intp block_size = castdata->block_size;
     while (N > 0) {
         if (block_size > N) {
             block_size = N;
@@ -2764,8 +2778,7 @@ _strided_to_strided_multistep_cast(
                     data, &block_size,
                     strides,
                     castdata->from.auxdata) != 0) {
-                /* TODO: Internal buffer may require cleanup on error. */
-                return -1;
+                goto fail;
             }
             main_src = castdata->from_buffer;
             main_src_stride = out_stride;
@@ -2790,8 +2803,7 @@ _strided_to_strided_multistep_cast(
                 data, &block_size,
                 strides,
                 castdata->main.auxdata) != 0) {
-            /* TODO: Internal buffer may require cleanup on error. */
-            return -1;
+            goto fail;
         }
 
         if (castdata->to.func != NULL) {
@@ -2801,7 +2813,7 @@ _strided_to_strided_multistep_cast(
                     data, &block_size,
                     strides,
                     castdata->to.auxdata) != 0) {
-                return -1;
+                goto fail;
             }
         }
 
@@ -2810,6 +2822,31 @@ _strided_to_strided_multistep_cast(
         dst += block_size * dst_stride;
     }
     return 0;
+
+  fail:
+    /*
+     * A failed cast can leave references behind in the elements of either
+     * buffer that were used for the current block.
+     */
+    NPY_ALLOW_C_API;
+    PyObject *exc = PyErr_GetRaisedException();
+    if (castdata->from.func != NULL) {
+        PyArray_Descr *descr = castdata->main.descriptors[0];
+        if (PyArray_ClearBuffer(descr, castdata->from_buffer,
+                descr->elsize, block_size, 1) < 0) {
+            PyErr_WriteUnraisable(NULL);
+        }
+    }
+    if (castdata->to.func != NULL) {
+        PyArray_Descr *descr = castdata->main.descriptors[1];
+        if (PyArray_ClearBuffer(descr, castdata->to_buffer,
+                descr->elsize, block_size, 1) < 0) {
+            PyErr_WriteUnraisable(NULL);
+        }
+    }
+    PyErr_SetRaisedException(exc);
+    NPY_DISABLE_C_API;
+    return -1;
 }
 
 
@@ -3086,14 +3123,10 @@ PyArray_GetDTypeTransferFunction(int aligned,
                             NPY_cast_info *cast_info,
                             NPY_ARRAYMETHOD_FLAGS *out_flags)
 {
-    if (define_cast_for_descrs(aligned,
+    return define_cast_for_descrs(aligned,
             src_stride, dst_stride,
             src_dtype, dst_dtype, move_references,
-            cast_info, out_flags) < 0) {
-        return NPY_FAIL;
-    }
-
-    return NPY_SUCCEED;
+            cast_info, out_flags);
 }
 
 
@@ -3165,7 +3198,7 @@ wrap_aligned_transferfunction(
         if (PyArray_GetDTypeTransferFunction(aligned,
                 src_stride, castdata.main.descriptors[0]->elsize,
                 src_dtype, castdata.main.descriptors[0], 0,
-                &castdata.from, &flags) != NPY_SUCCEED) {
+                &castdata.from, &flags) < 0) {
             goto fail;
         }
         if (flags & NPY_METH_REQUIRES_PYAPI) {
@@ -3178,7 +3211,7 @@ wrap_aligned_transferfunction(
                 castdata.main.descriptors[1]->elsize, dst_stride,
                 castdata.main.descriptors[1], dst_dtype,
                 1,  /* clear buffer if it includes references */
-                &castdata.to, &flags) != NPY_SUCCEED) {
+                &castdata.to, &flags) < 0) {
             goto fail;
         }
         if (flags & NPY_METH_REQUIRES_PYAPI) {
@@ -3249,7 +3282,7 @@ get_wrapped_legacy_cast_function(int aligned,
             out_stransfer,
             out_transferdata,
             out_needs_api,
-            &needs_wrap) != NPY_SUCCEED) {
+            &needs_wrap) < 0) {
         return -1;
     }
     if (!needs_wrap) {
@@ -3316,7 +3349,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
                             mask_dtype->type_num != NPY_UINT8) {
         PyErr_SetString(PyExc_TypeError,
                 "Only bool and uint8 masks are supported.");
-        return NPY_FAIL;
+        return -1;
     }
 
     /* Create the wrapper function's auxdata */
@@ -3324,7 +3357,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
     data = PyMem_Malloc(sizeof(_masked_wrapper_transfer_data));
     if (data == NULL) {
         PyErr_NoMemory();
-        return NPY_FAIL;
+        return -1;
     }
     data->base.free = &_masked_wrapper_transfer_data_free;
     data->base.clone = &_masked_wrapper_transfer_data_clone;
@@ -3336,9 +3369,9 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
                                 src_dtype, dst_dtype,
                                 move_references,
                                 &data->wrapped,
-                                out_flags) != NPY_SUCCEED) {
+                                out_flags) < 0) {
         PyMem_Free(data);
-        return NPY_FAIL;
+        return -1;
     }
 
     /* If the src object will need a DECREF, get a function to handle that */
@@ -3348,7 +3381,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
                 aligned, src_stride, src_dtype,
                 &data->decref_src, &clear_flags) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
-            return NPY_FAIL;
+            return -1;
         }
         *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, clear_flags);
         cast_info->func = (PyArrayMethod_StridedLoop *)
@@ -3368,7 +3401,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
     cast_info->context.caller = NULL;
     cast_info->context.method = NULL;
 
-    return NPY_SUCCEED;
+    return 0;
 }
 
 NPY_NO_EXPORT int
@@ -3384,10 +3417,10 @@ PyArray_CastRawArrays(npy_intp count,
     if (dst_stride == 0 && count > 1) {
         PyErr_SetString(PyExc_ValueError,
                     "NumPy CastRawArrays cannot do a reduction");
-        return NPY_FAIL;
+        return -1;
     }
     else if (count == 0) {
-        return NPY_SUCCEED;
+        return 0;
     }
 
     /* Check data alignment, both uint and true */
@@ -3408,8 +3441,8 @@ PyArray_CastRawArrays(npy_intp count,
                         src_dtype, dst_dtype,
                         move_references,
                         &cast_info,
-                        &flags) != NPY_SUCCEED) {
-        return NPY_FAIL;
+                        &flags) < 0) {
+        return -1;
     }
 
     if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
@@ -3424,18 +3457,18 @@ PyArray_CastRawArrays(npy_intp count,
     /* Cleanup */
     NPY_cast_info_xfree(&cast_info);
     if (result < 0) {
-        return NPY_FAIL;
+        return -1;
     }
     if (flags & NPY_METH_REQUIRES_PYAPI && PyErr_Occurred()) {
-        return NPY_FAIL;
+        return -1;
     }
     if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
         int fpes = npy_get_floatstatus_barrier(*args);
         if (fpes && PyUFunc_GiveFloatingpointErrors("cast", fpes) < 0) {
-            return NPY_FAIL;
+            return -1;
         }
     }
-    return NPY_SUCCEED;
+    return 0;
 }
 
 /*

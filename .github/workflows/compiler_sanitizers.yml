@@ -29,6 +29,9 @@ concurrency:
 permissions:
   contents: read # to fetch code (actions/checkout)
 
+env:
+  APT_TIMEOUT_MINUTES: 15
+
 jobs:
   clang_ASAN_UBSAN:
     # To enable this workflow on a fork, comment out:
@@ -66,9 +69,8 @@ jobs:
         pyenv global 3.14
     - name: Install dependencies
       run: |
-        pip install -r requirements/build_requirements.txt
-        pip install -r requirements/ci_requirements.txt
-        pip install -r requirements/test_requirements.txt
+        pip install --group dev-cli
+        pip install --group test-c-extending
         # xdist captures stdout/stderr, but we want the ASAN output
         pip uninstall -y pytest-xdist
     - name: Build
@@ -85,22 +87,32 @@ jobs:
   clang_TSAN:
     # To enable this workflow on a fork, comment out:
     if: github.repository == 'numpy/numpy'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container:
         image: ghcr.io/nascheme/numpy-tsan:3.14t@sha256:1ec427e2e480cc373d0fecbf21b8ac590fb94119fb81d18489945cd0afd04dd3
         options: --shm-size=2g # increase memory for large matrix ops
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust working directory and initialize submodules
         run: |
           git config --global --add safe.directory /__w/numpy/numpy
           git submodule update --init --recursive
       - name: Get OpenBLAS version
         run: |
-          version=$(sed -nE 's/^scipy-openblas64==([0-9]+\.[0-9]+\.[0-9]+)\..*$/\1/p' requirements/ci_requirements.txt)
+          version=$(python - <<'EOF'
+          import tomllib
+          
+          with open("pyproject.toml", "rb") as f:
+              req = tomllib.load(f)["dependency-groups"]["openblas64"][0]
+          
+          print(".".join(req.split("==")[1].split(".")[:3]))
+          EOF
+          )
           if [ -z "$version" ]; then
-            echo "Could not parse the scipy-openblas64 pin from requirements/ci_requirements.txt"
+            echo "Could not obtain the scipy-openblas64 pin from pyproject.toml"
             exit 1
           fi
           echo "OPENBLAS_VERSION=v$version"
@@ -112,13 +124,14 @@ jobs:
         run: pip install -U spin
 
       - name: Install ccache
+        timeout-minutes: ${{ fromJSON(env.APT_TIMEOUT_MINUTES) }}
         run: |
           apt-get update && apt-get install -y ccache
           echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
 
       - name: Set up ccache
-        uses: ./.github/ccache
+        uses: $/.github/ccache
         with:
           workflow_name: ${{ github.workflow }}
           job_name: ${{ github.job }}
@@ -189,8 +202,8 @@ jobs:
           export LD_LIBRARY_PATH=$GITHUB_WORKSPACE/openblas-tsan/lib
           python -m spin run python -P -c "import numpy; numpy.show_config()"
           python -m spin test \
-          `find numpy -name "test*.py" | xargs grep -E -l "import threading|ThreadPoolExecutor" | tr '\n' ' '` \
-           -- -v -s --timeout=600 --durations=10
+          `find numpy -name "test*.py" | xargs grep -E -l "import threading|ThreadPoolExecutor|run_threaded" | tr '\n' ' '` \
+           -- -v -s --timeout=600 --durations=10 --available-memory=1GB
 
   clang_ASAN:
     # To enable this workflow on a fork, comment out:
@@ -202,6 +215,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust working directory and initialize submodules
         run: |
           git config --global --add safe.directory /__w/numpy/numpy
@@ -209,9 +224,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install -r requirements/build_requirements.txt
-          pip install -r requirements/ci_requirements.txt
-          pip install -r requirements/test_requirements.txt
+          pip install --group dev-cli --group test-c-extending
           # xdist captures stdout/stderr, but we want the ASAN output
           pip uninstall -y pytest-xdist
 

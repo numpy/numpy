@@ -13,6 +13,7 @@ from numpy._core._multiarray_umath import (
     __cpu_features__,
 )
 from numpy.testing import HAS_SUBPROCESSES
+from numpy.testing._private.utils import run_subprocess
 
 
 def assert_features_equal(actual, desired, fname):
@@ -130,7 +131,7 @@ class TestEnvPrivation:
     env = os.environ.copy()
     _enable = os.environ.pop('NPY_ENABLE_CPU_FEATURES', None)
     _disable = os.environ.pop('NPY_DISABLE_CPU_FEATURES', None)
-    SUBPROCESS_ARGS = {"cwd": cwd, "capture_output": True, "text": True, "check": True}
+    SUBPROCESS_ARGS = {"cwd": cwd, "check": True}
     unavailable_feats = [
         feat for feat in __cpu_dispatch__ if not __cpu_features__[feat]
     ]
@@ -161,7 +162,7 @@ if __name__ == "__main__":
         self.file = file
 
     def _run(self):
-        return subprocess.run(
+        return run_subprocess(
             [sys.executable, self.file],
             env=self.env,
             **self.SUBPROCESS_ARGS,
@@ -285,6 +286,27 @@ if __name__ == "__main__":
         MAX_VAR_LENGTH = 1024
         self.env[f'NPY_{action}_CPU_FEATURES'] = "t" * (MAX_VAR_LENGTH - 1)
         self._run()
+
+    @pytest.mark.skipif(
+        not __cpu_dispatch__,
+        reason=(
+            "NPY_*_CPU_FEATURES only parsed if "
+            "`__cpu_dispatch__` is non-empty"
+        ),
+    )
+    @pytest.mark.parametrize("action", ["ENABLE", "DISABLE"])
+    def test_unknown_feature_warning_is_visible(self, action):
+        feature = "NOT_A_CPU_FEATURE"
+        self.env[f"NPY_{action}_CPU_FEATURES"] = feature
+        self.env.pop("PYTHONWARNINGS", None)
+
+        out = self._run()
+
+        assert re.search(
+            rf"UserWarning:.*{re.escape(feature)}",
+            out.stderr,
+            flags=re.DOTALL,
+        )
 
     @pytest.mark.skipif(
         not __cpu_dispatch__,

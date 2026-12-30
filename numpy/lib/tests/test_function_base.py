@@ -541,6 +541,17 @@ class TestAverage:
         a = np.array([Fraction(1, 5), Fraction(3, 5)])
         assert_equal(np.average(a), Fraction(2, 5))
 
+    def test_returned_object_dtype(self):
+        a = np.array([[1, 2], [3, 4]], dtype=object)
+        avg, scl = np.average(a, axis=1, returned=True)
+        assert_array_equal(avg, [1.5, 3.5])
+        assert_array_equal(scl, [2, 2])
+        assert avg.dtype == object
+        assert scl.dtype == object
+        avg, scl = np.average(a[0], weights=[1, 3], returned=True)
+        assert_equal(avg, 1.75)
+        assert_equal(scl, 4)
+
 
 class TestSelect:
     choices = [np.array([1, 2, 3]),
@@ -617,6 +628,12 @@ class TestInsert:
         assert_equal(insert(a, np.array([True] * 4), 9), [9, 1, 9, 2, 9, 3, 9])
         assert_equal(insert(a, np.array([True, False, True, False]), 9),
                      [9, 1, 2, 9, 3])
+        assert_equal(insert(a, [True, False, True, False], 9),
+                     [9, 1, 2, 9, 3])
+        assert_equal(insert(a, (True, False, True, False), 9),
+                     [9, 1, 2, 9, 3])
+        m = np.ma.array([False, True, False], mask=[False, True, False])
+        assert_equal(insert([10, 20, 30], m, 99), [10, 20, 30])
 
     def test_multidim(self):
         a = [[1, 1, 1]]
@@ -709,6 +726,11 @@ class TestInsert:
     def test_index_out_of_bounds(self, idx, values):
         with pytest.raises(IndexError, match='out of bounds'):
             np.insert([0, 1, 2], idx, values)
+
+    @pytest.mark.parametrize("obj", [True, False, [[True, False]]])
+    def test_boolean_obj_invalid(self, obj):
+        with pytest.raises(ValueError, match="must be one dimensional"):
+            np.insert([1, 2, 3], obj, 0)
 
 
 class TestAmax:
@@ -849,6 +871,13 @@ def test_cumulative_include_initial():
     assert_array_equal(
         np.cumulative_prod(np.array([2, 2]), include_initial=True), expected
     )
+
+    arr = np.array(['a', 'bc'], dtype='T')
+    expected = ['', 'a', 'abc']
+    assert_array_equal(np.cumulative_sum(arr, include_initial=True), expected)
+    out = np.empty(3, dtype='T')
+    np.cumulative_sum(arr, out=out, include_initial=True)
+    assert_array_equal(out, expected)
 
 
 class TestDiff:
@@ -1364,6 +1393,23 @@ class TestGradient:
         f = np.array([minint // 2, 0])
         dfdx = gradient(f, x)
         assert_array_equal(dfdx, [0.5, 0.5])
+
+    def test_integer_spacing_precision(self):
+        # Large integer offsets must not affect the spacing differences.
+        elapsed = np.array([0, 1, 3, 6], dtype=np.int64)
+        timestamps = 1767225600000000000 + elapsed
+        values = elapsed.astype(np.float64)
+
+        result = gradient(values, timestamps)
+
+        assert_array_equal(result, np.ones(4))
+
+    @pytest.mark.parametrize("dtype", ["<i8", ">i8", "<u8", ">u8"])
+    def test_integer_spacing_byteorder(self, dtype):
+        f = np.array([0.0, 2.0, 6.0, 12.0])
+        x = np.array([0, 1, 3, 6], dtype=dtype)
+        assert_array_equal(gradient(f, x), np.full(4, 2.0))
+        assert_array_equal(gradient(-f[::-1], x[::-1]), np.full(4, -2.0))
 
     def test_return_type(self):
         res = np.gradient(([1, 2], [2, 3]))
@@ -2213,12 +2259,24 @@ class TestDigitize:
         bins = [1, 1, 0, 1]
         assert_raises(ValueError, digitize, x, bins)
 
+    def test_non_monotonic_bins_error(self):
+        with pytest.raises(
+            ValueError, match="bins must be monotonically increasing or decreasing"
+        ):
+            digitize(1, [0, 2, 1])
+
     def test_casting_error(self):
         x = [1, 2, 3 + 1.j]
         bins = [1, 2, 3]
         assert_raises(TypeError, digitize, x, bins)
         x, bins = bins, x
-        assert_raises(TypeError, digitize, x, bins)
+        with pytest.raises(TypeError, match="bins may not be complex"):
+            digitize(x, bins)
+
+    @pytest.mark.parametrize("bins", [np.array(1), np.array([[1, 2]])])
+    def test_bins_must_be_one_dimensional(self, bins):
+        with pytest.raises(ValueError, match="bins must be one-dimensional"):
+            digitize([1], bins)
 
     def test_return_type(self):
         # Functions returning indices should always return base ndarrays
@@ -2229,17 +2287,17 @@ class TestDigitize:
         assert_(not isinstance(digitize(b, a, False), A))
         assert_(not isinstance(digitize(b, a, True), A))
 
-    def test_large_integers_increasing(self):
+    @pytest.mark.parametrize("dtype", [np.int64, np.uint64])
+    @pytest.mark.parametrize("right", [False, True])
+    @pytest.mark.parametrize(
+        "offsets", [(-1, 1), (1, -1)], ids=["increasing", "decreasing"]
+    )
+    def test_large_integers(self, dtype, right, offsets):
         # gh-11022
-        x = 2**54  # loses precision in a float
-        assert_equal(np.digitize(x, [x - 1, x + 1]), 1)
-
-    @pytest.mark.xfail(
-        reason="gh-11022: np._core.multiarray._monoticity loses precision")
-    def test_large_integers_decreasing(self):
-        # gh-11022
-        x = 2**54  # loses precision in a float
-        assert_equal(np.digitize(x, [x + 1, x - 1]), 1)
+        x = 2**54  # float64 cannot distinguish adjacent integers near here
+        bins = np.array([x + offset for offset in offsets], dtype=dtype)
+        x_value = np.array(x, dtype=dtype)[()]
+        assert_equal(np.digitize(x_value, bins, right=right), 1)
 
 
 class TestUnwrap:
@@ -2442,6 +2500,18 @@ class TestUnwrap:
         p = np.array([0, 1, 2, -1, 0], dtype=np.int32)
         swapped = p.astype(p.dtype.newbyteorder())
         assert_array_equal(unwrap(swapped, period=4), unwrap(p, period=4))
+
+    @pytest.mark.parametrize("dtype",
+        [np.float16, np.float32, np.float64, np.longdouble])
+    def test_nan_no_invalid_fpe(self, dtype):
+        a = np.array([0.0, np.nan, 3.0, -3.0], dtype=dtype)
+        with np.errstate(invalid="raise"):
+            res = unwrap(a)
+        assert_array_equal(res, np.array([0.0, np.nan, np.nan, np.nan], dtype=dtype))
+        p = np.array([0.0, 3.0, -3.0], dtype=dtype)
+        with np.errstate(invalid="raise"):
+            res_disc = unwrap(p, discont=np.nan)
+        assert_array_equal(res_disc, unwrap(p, discont=0))
 
     def test_custom_dtype(self):
         # quaddtype <= 1.0.0 corrupts unrelated dtype promotions for the
@@ -3032,6 +3102,24 @@ class Test_I0:
 
         assert_array_equal(exp, res)
 
+    def test_i0_large_input(self):
+        """Test that i0 returns finite values for large inputs like 713.0"""
+        x = np.float64(713.0)
+        expected = np.float64(6.705128263670996e307)
+        actual = np.i0(x)
+
+        # Should be finite (not inf)
+        assert np.isfinite(actual), f"i0({x}) returned inf, expected finite value"
+        # Should be close to expected value
+        np.testing.assert_allclose(actual, expected, rtol=1e-13)
+
+    def test_i0_inf(self):
+        """Test that i0 handles infinity correctly"""
+        # i0(inf) should return inf
+        result = np.i0(np.inf)
+        assert np.isinf(result), f"i0(inf) returned {result}, expected inf"
+        assert result > 0, "i0(inf) should be positive infinity"
+
     def test_complex(self):
         a = np.array([0, 1 + 2j])
         with pytest.raises(TypeError, match="i0 not supported for complex values"):
@@ -3329,7 +3417,28 @@ class TestBincount:
     @pytest.mark.parametrize('minlength', [0, 3])
     def test_empty_list(self, minlength):
         assert_array_equal(np.bincount([], minlength=minlength),
-                           np.zeros(minlength, dtype=int))
+                           np.zeros(minlength, dtype=np.intp), strict=True)
+
+    @pytest.mark.parametrize("x, kwargs, expected_length", [
+        ([], {"weights": []}, 0),
+        (np.array([], dtype=np.intp),
+         {"weights": np.array([], dtype=np.float64), "minlength": 3}, 3),
+        (np.array([], dtype=np.intp),
+         {"weights": np.array([], dtype=np.intp), "minlength": 3}, 3),
+    ], ids=["list", "float-weights", "int-weights"])
+    def test_empty_with_weights(self, x, kwargs, expected_length):
+        actual = np.bincount(x, **kwargs)
+        expected = np.zeros(expected_length, dtype=np.float64)
+        assert_array_equal(actual, expected, strict=True)
+
+    @pytest.mark.parametrize("weights, error", [
+        ([1.0], ValueError),
+        (np.empty((0, 1)), ValueError),
+        (np.array([], dtype=np.complex128), TypeError),
+    ], ids=["wrong-length", "2d", "complex"])
+    def test_empty_with_invalid_weights(self, weights, error):
+        with pytest.raises(error):
+            np.bincount([], weights=weights)
 
     def test_with_incorrect_minlength(self):
         x = np.array([], dtype=int)
@@ -3384,6 +3493,20 @@ class TestBincount:
         actual = np.bincount(a)
         expected = [1, 3, 1, 1, 0, 0, 0, 1]
         assert_array_equal(actual, expected)
+
+    def test_max_intp_overflow(self):
+        # gh-33305: mx + 1 overflowed and the loop wrote out of bounds
+        with assert_raises(ValueError):
+            np.bincount([np.iinfo(np.intp).max])
+        with assert_raises(ValueError):
+            np.bincount([np.iinfo(np.intp).max], weights=[1.0])
+
+    @pytest.mark.parametrize("val", [np.iinfo(np.intp).max,
+                                     np.iinfo(np.intp).max + 1,
+                                     np.iinfo(np.uintp).max])
+    def test_too_large_unsigned(self, val):
+        with pytest.raises(ValueError, match="too large"):
+            np.bincount(np.array([val], dtype=np.uintp))
 
     def test_contiguous_handling(self):
         # check for absence of hard crash
@@ -4031,6 +4154,13 @@ class TestPercentile:
         assert_equal(np.percentile(d, 25, axis=(1, 3))[2, 2],
                      np.percentile(d[2, :, 2, :].flatten(), 25))
 
+    def test_extended_axis_empty_kept_dim(self):
+        # gh-32535
+        d = np.zeros((0, 3, 4))
+        assert_equal(np.percentile(d, 25, axis=(1, 2)).shape, (0,))
+        assert_equal(np.quantile(d, 0.25, axis=(1, 2)).shape, (0,))
+        assert_equal(np.percentile(d, [25, 50], axis=(1, 2)).shape, (2, 0))
+
     def test_extended_axis_invalid(self):
         d = np.ones((3, 5, 7, 11))
         assert_raises(AxisError, np.percentile, d, axis=-5, q=25)
@@ -4231,6 +4361,19 @@ class TestPercentile:
         assert z == one
         assert z.dtype == a.dtype
 
+    @pytest.mark.parametrize("method", quantile_methods)
+    @pytest.mark.parametrize("func", [np.percentile, np.quantile])
+    def test_float16_gh_31487(self, func, method):
+        # gh-31487: overflows when q is a float16 array (also see
+        # test_nanfunctions.py for nanpercentile/nanquantile).
+        a = np.zeros(65521, dtype=np.float16)
+        a[:20_000] = 1.0
+        scale = 100 if func is np.percentile else 1
+        q = np.array([0.5 * scale, 0.99 * scale, 1.0 * scale], dtype=np.float16)
+        z = func(a, q, method=method)
+        assert_array_equal(z, np.array([0.0, 1.0, 1.0], dtype=np.float16))
+        assert z.dtype == np.float16
+
     @pytest.mark.slow
     def test_percentile_gh_29003_Fraction(self):
         zero = Fraction(0)
@@ -4290,6 +4433,13 @@ class TestQuantile:
         assert_equal(np.quantile(x, 0), 0.)
         assert_equal(np.quantile(x, 1), 3.5)
         assert_equal(np.quantile(x, 0.5), 1.75)
+
+    @pytest.mark.parametrize("func", [np.quantile, np.percentile])
+    def test_invalid_method_error_message(self, func):
+        with pytest.raises(
+            ValueError, match=r"is not a valid method\. Use one of: 'inverted_cdf'"
+        ):
+            func(np.arange(4), 1, method="bogus")
 
     def test_correct_quantile_value(self):
         a = np.array([True])
@@ -4692,6 +4842,12 @@ class TestQuantile:
         assert value == q * 50_000
         assert value.dtype == np.float16
 
+    def test_longdouble_q_precision(self):
+        # gh-31487: longdouble q must not be cast down to float64
+        a = np.array([0, 1], dtype=np.longdouble)
+        q = np.array([1], dtype=np.longdouble) / 3
+        assert_equal(np.quantile(a, q), q)
+
     @pytest.mark.parametrize("method", interpolating_quantile_methods)
     @pytest.mark.parametrize("q", [0.5, 1])
     def test_q_weak_promotion(self, method, q):
@@ -4710,6 +4866,23 @@ class TestQuantile:
         # Check that we don't do accidental promotion either:
         value = np.quantile(a, np.float32(0.5), method=method)
         assert value.dtype == np.float32
+
+    @pytest.mark.parametrize(
+        "func, qs",
+        [
+            (np.nanpercentile, (10, 90, [10, 90])),
+            (np.percentile, (10, 90, [10, 90])),
+            (np.nanquantile, (0.1, 0.9, [0.1, 0.9])),
+            (np.quantile, (0.1, 0.9, [0.1, 0.9])),
+        ],
+    )
+    def test_all_masked(self, func, qs):
+        # gh-29117
+        a = np.ma.masked_array([1.0, 2.0, 3.0], mask=True)
+        for q in qs:
+            with pytest.warns(UserWarning, match="'partition' will ignore the 'mask'"):
+                res = func(a, q)
+            assert np.all(np.ma.getmaskarray(res))
 
 
 class TestLerp:
@@ -4756,7 +4929,9 @@ class TestLerp:
         # double subtraction is needed to remove the extra precision of t < 0.5
         left = nfb._lerp(a, b, 1 - (1 - t))
         right = nfb._lerp(b, a, 1 - t)
-        assert_allclose(left, right)
+        # Scale atol by input magnitude for catastrophic cancellation cases.
+        atol = max(abs(a), abs(b)) * np.finfo(np.float64).eps * 100
+        assert_allclose(left, right, atol=atol, rtol=0)
 
     def test_linear_interpolation_formula_0d_inputs(self):
         a = np.array(2)
@@ -4990,6 +5165,12 @@ class TestMedian:
                      np.median(d[2, :, :, 1].flatten()))
         assert_equal(np.median(d, axis=(1, 3))[2, 2],
                      np.median(d[2, :, 2, :].flatten()))
+
+    def test_extended_axis_empty_kept_dim(self):
+        # gh-32535
+        d = np.zeros((0, 3, 4))
+        assert_equal(np.median(d, axis=(1, 2)).shape, (0,))
+        assert_equal(np.median(d, axis=(1, 2), keepdims=True).shape, (0, 1, 1))
 
     def test_extended_axis_invalid(self):
         d = np.ones((3, 5, 7, 11))

@@ -1,0 +1,1 @@
+* `numpy.lexsort` now sorts byte-swapped unicode and complex keys correctly.

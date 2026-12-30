@@ -104,6 +104,17 @@ class TestIndexing:
         assert_equal(s[()], s)
         assert_equal(type(s[...]), np.ndarray)
 
+    def test_void_scalar_ellipsis_tuple(self):
+        # gh-32742
+        v = np.void((3,), dtype=[('x', np.int8)])
+        assert_equal(type(v[...]), np.ndarray)
+        assert_equal(type(v[...,]), np.ndarray)
+        assert_equal(v[...,], v[...])
+        assert_equal(type(v[()]), np.void)
+        # field selection still yields a scalar
+        assert_equal(type(v['x']), np.int8)
+        assert_equal(type(v[['x']]), np.void)
+
     def test_same_kind_index_casting(self):
         # Indexes should be cast with same-kind and not safe, even if that
         # is somewhat unsafe. So test various different code paths.
@@ -1391,6 +1402,24 @@ class TestBooleanIndexing:
             a[mask] = vals
         # rows after the failing chunk are untouched
         assert not a[2:].any()
+
+    @pytest.mark.parametrize("extra", [False, True])
+    def test_assignment_mask_overlaps_destination(self, extra):
+        # gh-33729: the mask was re-read while the destination was written
+        a = np.array([True, True, False, False])
+        values = np.array([True, True, extra])
+        a[1:][a[:-1]] = values[:2]
+        assert a.tolist() == [True, True, True, False]
+
+    def test_assignment_values_overlap_destination(self):
+        # gh-33729: the values were read while the destination was written
+        a = np.arange(5)
+        a[np.ones(5, dtype=bool)] = a[::-1]
+        assert_array_equal(a, [4, 3, 2, 1, 0])
+
+        a = np.arange(6)
+        a[::2][np.ones(3, dtype=bool)] = a[:3]
+        assert_array_equal(a, [0, 1, 1, 3, 2, 5])
 
 
 class TestArrayToIndexDeprecation:

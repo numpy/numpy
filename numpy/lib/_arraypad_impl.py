@@ -866,6 +866,11 @@ def pad(array, pad_width, mode='constant', **kwargs):
         raise ValueError("unsupported keyword arguments for mode "
                          f"'{mode}': {unsupported_kwargs}")
 
+    if mode in {"reflect", "symmetric"}:
+        method = kwargs.get("reflect_type", "even")
+        if method not in {"even", "odd"}:
+            raise ValueError("reflect_type must be either 'even' or 'odd'")
+
     stat_functions = {"maximum": np.amax, "minimum": np.amin,
                       "mean": np.mean, "median": np.median}
 
@@ -929,7 +934,6 @@ def pad(array, pad_width, mode='constant', **kwargs):
             _set_pad_area(roi, axis, width_pair, stat_pair)
 
     elif mode in {"reflect", "symmetric"}:
-        method = kwargs.get("reflect_type", "even")
         include_edge = mode == "symmetric"
         for axis, (left_index, right_index) in zip(axes, pad_width):
             if array.shape[axis] == 1 and (left_index > 0 or right_index > 0):

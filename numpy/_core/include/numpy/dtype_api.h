@@ -173,8 +173,9 @@ typedef struct {
 #define _NPY_METH_static_data 10
 /*
  * A `PyArrayMethod_GetLoop` that returns the dedicated (nout+1)->nout
- * reduction loop for `ufunc.reduce`, needed for ufuncs with more than one
- * output whose forward loop cannot double as a reduction loop.
+ * reduction loop for `ufunc.reduce`, `ufunc.reduceat`, and `ufunc.accumulate`,
+ * needed for ufuncs with more than one output whose forward loop cannot
+ * double as a reduction loop.
  */
 #define NPY_METH_get_reduction_loop 11
 /*
@@ -519,7 +520,7 @@ typedef PyArray_DTypeMeta *(PyArrayDTypeMeta_CommonDType)(
  * Convenience utility for getting a reference to the DType metaclass associated
  * with a dtype instance.
  */
-#define NPY_DTYPE(descr) ((PyArray_DTypeMeta *)Py_TYPE(descr))
+#define NPY_DTYPE(descr) ((PyArray_DTypeMeta *)Py_TYPE((PyObject *)(descr)))
 
 static inline PyArray_DTypeMeta *
 NPY_DT_NewRef(PyArray_DTypeMeta *o) {

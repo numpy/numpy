@@ -295,6 +295,7 @@ mat                     Use ``np.asmatrix`` instead.
 maximum_sctype          Use a specific dtype instead. You should avoid relying
                         on any implicit mechanism and select the largest dtype of
                         a kind explicitly in the code.
+msort                   Use ``np.sort(a, axis=0)`` instead.
 NaN                     Use ``np.nan`` instead.
 nbytes                  Use ``np.dtype(<dtype>).itemsize`` instead.
 NINF                    Use ``-np.inf`` instead.

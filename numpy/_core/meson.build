@@ -52,7 +52,9 @@ C_ABI_VERSION = '0x02000000'
 # 0x00000014 - 2.3.x
 # 0x00000015 - 2.4.x
 # 0x00000016 - 2.5.x
-C_API_VERSION = '0x00000016'
+# 0x00000017 - 2.6.x
+# 0x00000017 - 2.7.x
+C_API_VERSION = '0x00000017'
 
 # Check whether we have a mismatch between the set C API VERSION and the
 # actual C API VERSION. Will raise a MismatchCAPIError if so.
@@ -686,6 +688,9 @@ npymath_sources = [
   'src/npymath/halffloat.cpp',
   'src/npymath/npy_math.c',
 ]
+if host_machine.system() == 'emscripten'
+  npymath_sources += 'src/common/npy_fenv.c'
+endif
 npymath_lib = static_library('npymath',
   npymath_sources,
   c_args: staticlib_cflags,
@@ -758,7 +763,7 @@ src_umath_doc_h = custom_target('_umath_doc_generated',
 )
 
 src_numpy_api = custom_target('__multiarray_api',
-  output : ['__multiarray_api.c', '__multiarray_api.h'],
+  output : ['__multiarray_api.c', '__multiarray_api.h', '_public_dtype_api_table.h'],
   depend_files: codegen_files,
   command: [py, '-m', 'code_generators.generate_numpy_api', '-o', '@OUTDIR@', '--ignore', src_umath_api_c],
   env: codegen_env,
@@ -859,8 +864,17 @@ py.extension_module('_multiarray_tests',
   gnu_symbol_visibility: 'default',
   install: true,
   subdir: 'numpy/_core',
+  limited_api: py_limited_api,
   install_tag: 'tests'
 )
+
+# `limited_api:` only reaches an extension module's own sources, so a static
+# library linked into one is still built against the unrestricted API and must
+# be passed these args too. Drop this once
+# https://github.com/mesonbuild/meson/issues/13824 is resolved.
+py_limited_api_args = (get_option('python.allow_limited_api')
+                       and py_limited_api_hex != '') \
+  ? ['-DPy_LIMITED_API=' + py_limited_api_hex] : []
 
 _umath_tests_mtargets = mod_features.multi_targets(
   '_umath_tests.dispatch.h',
@@ -873,20 +887,23 @@ _umath_tests_mtargets = mod_features.multi_targets(
   ],
   baseline: CPU_BASELINE,
   prefix: 'NPY_',
-  dependencies: [py_dep, np_core_dep]
+  dependencies: [py_dep, np_core_dep],
+  c_args: py_limited_api_args,
 )
 
+# [module name, sources, libraries to link with, limited API version ('' to
+# build against the full API)]
 test_modules_src = [
   ['_umath_tests', [
       src_file.process('src/umath/_umath_tests.c.src'),
       'src/common/npy_cpu_features.c',
     ],
-    _umath_tests_mtargets.static_lib('_umath_tests_mtargets')
+    _umath_tests_mtargets.static_lib('_umath_tests_mtargets'), py_limited_api
   ],
-  ['_rational_tests', 'src/umath/_rational_tests.c', []],
-  ['_struct_ufunc_tests', 'src/umath/_struct_ufunc_tests.c', []],
-  ['_operand_flag_tests', 'src/umath/_operand_flag_tests.c', []],
-  ['_reduction_loop_tests', 'src/umath/_reduction_loop_tests.c', []],
+  ['_rational_tests', 'src/umath/_rational_tests.c', [], py_limited_api],
+  ['_struct_ufunc_tests', 'src/umath/_struct_ufunc_tests.c', [], py_limited_api],
+  ['_operand_flag_tests', 'src/umath/_operand_flag_tests.c', [], py_limited_api],
+  ['_reduction_loop_tests', 'src/umath/_reduction_loop_tests.c', [], py_limited_api],
 ]
 foreach gen: test_modules_src
   py.extension_module(gen[0],
@@ -897,6 +914,7 @@ foreach gen: test_modules_src
     install: true,
     subdir: 'numpy/_core',
     link_with: gen[2],
+    limited_api: gen[3],
     install_tag: 'tests'
   )
 endforeach
@@ -944,6 +962,8 @@ endforeach
 
 # Build npysort dispatch-able sources
 # -----------------------------------
+# FIXME: s390x is excluded due to the VXE runtime segfault
+highway_qsort_baseline = use_highway and cpu_family not in ['x86', 'x86_64', 's390x'] ? {'baseline': CPU_BASELINE} : {}
 foreach gen_mtargets : [
   [
     'x86_simd_argsort.dispatch.h',
@@ -967,14 +987,16 @@ foreach gen_mtargets : [
     'src/npysort/highway_qsort.dispatch.cpp',
     use_highway ? [
       ASIMD, VSX2,  # FIXME: disable VXE due to runtime segfault
-    ] : []
+    ] : [],
+    highway_qsort_baseline
   ],
   [
     'highway_qsort_16bit.dispatch.h',
     'src/npysort/highway_qsort_16bit.dispatch.cpp',
     use_highway ? [
       ASIMDHP, VSX2,  # VXE FIXME: disable VXE due to runtime segfault
-    ] : []
+    ] : [],
+    highway_qsort_baseline
   ],
 ]
 
@@ -983,7 +1005,7 @@ foreach gen_mtargets : [
   mtargets = mod_features.multi_targets(
     gen_mtargets[0], multiarray_gen_headers + gen_mtargets[1],
     dispatch: gen_mtargets[2],
-    # baseline: CPU_BASELINE, it doesn't provide baseline fallback
+    kwargs: gen_mtargets.get(3, {}),
     prefix: 'NPY_',
     dependencies: [py_dep, np_core_dep, omp_dep],
     c_args: c_args_common + max_opt,
@@ -1027,6 +1049,17 @@ foreach gen_mtargets : [
   [
     'loops_arithmetic.dispatch.h',
     src_file.process('src/umath/loops_arithmetic.dispatch.c.src'),
+    [
+      X86_V4, X86_V3, X86_V2,
+      NEON,
+      VSX4, VSX2,
+      VX,
+      LSX,
+    ]
+  ],
+  [
+    'loops_arithmetic_timedelta.dispatch.h',
+    'src/umath/loops_arithmetic_timedelta.dispatch.cpp',
     [
       X86_V4, X86_V3, X86_V2,
       NEON,
@@ -1289,7 +1322,7 @@ src_multiarray = multiarray_gen_headers + [
   'src/npysort/heapsort.cpp',
   'src/npysort/npysort_methods.cpp',
   'src/common/npy_partition.h',
-  'src/npysort/selection.cpp',
+  'src/npysort/selection_methods.cpp',
   'src/common/npy_binsearch.h',
   'src/npysort/binsearch.cpp',
   'src/multiarray/textreading/conversions.c',
@@ -1324,6 +1357,8 @@ src_umath = umath_gen_headers + [
   src_file.process('src/umath/scalarmath.c.src'),
   'src/umath/ufunc_object.c',
   'src/umath/umathmodule.c',
+  'src/umath/minmax.cpp',
+  'src/umath/minmax.h',
   'src/umath/real_imag_ufuncs.cpp',
   'src/umath/special_integer_comparisons.cpp',
   'src/umath/string_ufuncs.cpp',
@@ -1452,7 +1487,7 @@ _simd_mtargets = mod_features.multi_targets(
   prefix: 'NPY_',
   dependencies: [py_dep, np_core_dep],
   include_directories: ['src/_simd', 'src/npymath'],
-  c_args: c_args_common,
+  c_args: c_args_common + py_limited_api_args,
   cpp_args: cpp_args_common,
 )
 
@@ -1468,6 +1503,7 @@ py.extension_module('_simd',
   install: true,
   subdir: 'numpy/_core',
   install_tag: 'tests',
+  limited_api: py_limited_api,
 )
 
 python_sources = [

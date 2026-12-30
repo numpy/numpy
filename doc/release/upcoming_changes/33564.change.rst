@@ -1,0 +1,17 @@
+``np.full`` and ``np.copyto`` share one object when filling object arrays
+-------------------------------------------------------------------------
+A NumPy scalar or 0-D array fill value is now converted to a Python object
+once, so every element holds the same object, as was already the case when
+filling with a Python object:
+
+.. code-block:: python
+
+    >>> arr = np.full(3, object())
+    >>> arr[0] is arr[1]  # unchanged
+    True
+    >>> arr = np.full(3, 1.5, dtype=object)
+    >>> arr[0] is arr[1]  # unchanged
+    True
+    >>> arr = np.full(3, np.float64(1.5), dtype=object)
+    >>> arr[0] is arr[1]  # previously False
+    True

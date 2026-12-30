@@ -11,13 +11,17 @@
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <ctype.h>
 
 #include "numpy/arrayobject.h"
 #include "numpyos.h"
 
 #include "npy_config.h"
+#include "npy_float_to_int.h"
 #include "npy_pycompat.h"  // PyObject_GetOptionalAttr
 #include "npy_static_data.h"
+#include "module_state.h"
+#include "numpy/npy_math.h"
 
 #include "common.h"
 #include "numpy/arrayscalars.h"
@@ -697,7 +701,7 @@ parse_datetime_extended_unit_from_string(char const *str, Py_ssize_t len,
         // check for 32-bit integer overflow
         char *endptr = NULL;
         true_meta_val = NumPyOS_strtoll(substr, &endptr, 10);
-        if (true_meta_val > INT_MAX || true_meta_val < 0) {
+        if (true_meta_val > INT_MAX || true_meta_val <= 0) {
             goto bad_input;
         }
     }
@@ -725,6 +729,12 @@ parse_datetime_extended_unit_from_string(char const *str, Py_ssize_t len,
         den = (int)strtol_const(substr, &substrend, 10);
         /* If the '/' exists, there must be a number followed by ']' */
         if (substr == substrend || *substrend != ']') {
+            goto bad_input;
+        }
+        // check for 32-bit integer overflow
+        char *endptr = NULL;
+        true_meta_val = NumPyOS_strtoll(substr, &endptr, 10);
+        if (true_meta_val > INT_MAX || true_meta_val <= 0) {
             goto bad_input;
         }
         substr = substrend + 1;
@@ -2109,6 +2119,7 @@ NpyDatetime_ConvertPyDateTimeToDatetimeStruct(
         PyObject *obj, npy_datetimestruct *out, NPY_DATETIMEUNIT *out_bestunit,
         int apply_tzinfo)
 {
+    multiarray_umath_state *state = _npy_module_state;
     int isleap;
     int has_time;
 
@@ -2144,16 +2155,36 @@ NpyDatetime_ConvertPyDateTimeToDatetimeStruct(
      * instance (this includes date/datetime subclasses).
      */
     long val;
-    int found = pydatetime_attr_to_long(obj, npy_interned_str.year, &val);
+    PyObject *tmp;
+    int found = PyObject_GetOptionalAttr(obj, state->interned_str.year, &tmp);
     if (found < 0) {
         return -1;
     }
     if (found == 0) {
         return 1;
     }
+    /*
+     * NaT-like objects (e.g. pandas NaT) duck-type as datetimes but expose
+     * year/month/day as NaN floats instead of integers. Represent these as
+     * NaT (year == NPY_DATETIME_NAT); downstream conversion turns this into
+     * a datetime64 NaT value instead of raising a TypeError.
+     */
+    if (PyFloat_Check(tmp) && npy_isnan(PyFloat_AS_DOUBLE(tmp))) {
+        Py_DECREF(tmp);
+        out->year = NPY_DATETIME_NAT;
+        if (out_bestunit != NULL) {
+            *out_bestunit = NPY_FR_GENERIC;
+        }
+        return 0;
+    }
+    val = PyLong_AsLong(tmp);
+    Py_DECREF(tmp);
+    if (error_converting(val)) {
+        return -1;
+    }
     out->year = val;
 
-    found = pydatetime_attr_to_long(obj, npy_interned_str.month, &val);
+    found = pydatetime_attr_to_long(obj, state->interned_str.month, &val);
     if (found < 0) {
         return -1;
     }
@@ -2162,7 +2193,7 @@ NpyDatetime_ConvertPyDateTimeToDatetimeStruct(
     }
     out->month = val;
 
-    found = pydatetime_attr_to_long(obj, npy_interned_str.day, &val);
+    found = pydatetime_attr_to_long(obj, state->interned_str.day, &val);
     if (found < 0) {
         return -1;
     }
@@ -2175,8 +2206,8 @@ NpyDatetime_ConvertPyDateTimeToDatetimeStruct(
      * are present. */
     long time_vals[4];
     PyObject *const time_names[4] = {
-        npy_interned_str.hour, npy_interned_str.minute,
-        npy_interned_str.second, npy_interned_str.microsecond,
+        state->interned_str.hour, state->interned_str.minute,
+        state->interned_str.second, state->interned_str.microsecond,
     };
     has_time = 1;
     for (int i = 0; i < 4; i++) {
@@ -2231,7 +2262,7 @@ validate_and_return:
             tzinfo = Py_NewRef(PyDateTime_DATE_GET_TZINFO(obj));
         }
         else if (PyObject_GetOptionalAttr(
-                        obj, npy_interned_str.tzinfo, &tzinfo) < 0) {
+                        obj, state->interned_str.tzinfo, &tzinfo) < 0) {
             return -1;
         }
         if (tzinfo != NULL && tzinfo != Py_None) {
@@ -2244,8 +2275,9 @@ validate_and_return:
                 }
 
             /* The utcoffset function should return a timedelta */
-            PyObject *offset = PyObject_CallMethodOneArg(
-                    tzinfo, npy_interned_str.utcoffset, obj);
+            PyObject *args[2] = {tzinfo, obj};
+            PyObject *offset = PyObject_VectorcallMethod(
+                    state->interned_str.utcoffset, args, 2, NULL);
             Py_DECREF(tzinfo);
             if (offset == NULL) {
                 return -1;
@@ -2255,8 +2287,8 @@ validate_and_return:
              * The timedelta should have a function "total_seconds"
              * which contains the value we want.
              */
-            PyObject *total_seconds = PyObject_CallMethodNoArgs(
-                    offset, npy_interned_str.total_seconds);
+            PyObject *total_seconds = PyObject_VectorcallMethod(
+                    state->interned_str.total_seconds, &offset, 1, NULL);
             Py_DECREF(offset);
             if (total_seconds == NULL) {
                 return -1;
@@ -2264,9 +2296,13 @@ validate_and_return:
             /* Rounding here is no worse than the integer division below.
              * Only whole minute offsets are supported by numpy anyway.
              */
-            seconds_offset = (int)PyFloat_AsDouble(total_seconds);
+            double seconds = PyFloat_AsDouble(total_seconds);
             Py_DECREF(total_seconds);
-            if (error_converting(seconds_offset)) {
+            if (error_converting(seconds)) {
+                return -1;
+            }
+            if (npy_double_to_int(seconds, &seconds_offset) < 0) {
+                PyErr_SetString(PyExc_ValueError, "timezone offset is out of range");
                 return -1;
             }
 
@@ -2320,7 +2356,9 @@ get_tzoffset_from_pytzinfo(PyObject *timezone_obj, npy_datetimestruct *dts)
     }
 
     /* Convert the datetime from UTC to local time */
-    loc_dt = PyObject_CallMethod(dt, "astimezone", "O", timezone_obj);
+    PyObject *args[2] = {dt, timezone_obj};
+    loc_dt = PyObject_VectorcallMethod(
+            _npy_module_state->interned_str.astimezone, args, 2, NULL);
     Py_DECREF(dt);
     if (loc_dt == NULL) {
         return -1;
@@ -2405,7 +2443,7 @@ convert_pyobject_to_datetime(PyArray_DatetimeMetaData *meta, PyObject *obj,
             if (DEPRECATE(
                         "The 'generic' unit for NumPy timedelta is deprecated, "
                         "and will raise an error in the future. "
-                        "This includes implicit conversion of bare integers (e.g. `+ 1`)."
+                        "This includes implicit conversion of bare integers (e.g. `+ 1`). "
                         "Please use a specific unit instead.") < 0) {
                 return -1;
             }
@@ -2503,6 +2541,27 @@ convert_pyobject_to_datetime(PyArray_DatetimeMetaData *meta, PyObject *obj,
             return -1;
         }
         else if (code == 0) {
+            /*
+             * Allow NaT-like objects (e.g. pandas NaT) to convert to NaT,
+             * bypassing the unit cast-safety checks just like NaT scalars
+             * do.
+             */
+            if (dts.year == NPY_DATETIME_NAT) {
+                if (meta->base == NPY_FR_ERROR) {
+                    meta->base = NPY_FR_GENERIC;
+                    meta->num = 1;
+                }
+                if (meta->base == NPY_FR_GENERIC) {
+                    if (DEPRECATE(
+                                "The 'generic' unit for NumPy datetime is deprecated, "
+                                "and will raise an error in the future. "
+                                "Please use a specific unit instead.") < 0) {
+                        return -1;
+                    }
+                }
+                *out = NPY_DATETIME_NAT;
+                return 0;
+            }
             /* Use the detected unit if none was specified */
             if (meta->base == NPY_FR_ERROR) {
                 meta->base = bestunit;
@@ -2541,7 +2600,7 @@ convert_pyobject_to_datetime(PyArray_DatetimeMetaData *meta, PyObject *obj,
             if (DEPRECATE(
                         "The 'generic' unit for NumPy timedelta is deprecated, "
                         "and will raise an error in the future. "
-                        "This includes implicit conversion of bare integers (e.g. `+ 1`)."
+                        "This includes implicit conversion of bare integers (e.g. `+ 1`). "
                         "Please use a specific unit instead.") < 0) {
                 return -1;
             }
@@ -2575,6 +2634,8 @@ NPY_NO_EXPORT int
 convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
                                 NPY_CASTING casting, npy_timedelta *out)
 {
+    multiarray_umath_state *state = _npy_module_state;
+
     if (PyBytes_Check(obj) || PyUnicode_Check(obj)) {
         PyObject *utf8 = NULL;
         int succeeded = 0;
@@ -2627,7 +2688,7 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
                 if (DEPRECATE(
                             "The 'generic' unit for NumPy timedelta is deprecated, "
                             "and will raise an error in the future. "
-                            "This includes implicit conversion of bare integers (e.g. `+ 1`)."
+                            "This includes implicit conversion of bare integers (e.g. `+ 1`). "
                             "Please use a specific unit instead.") < 0) {
                     return -1;
                 }
@@ -2653,7 +2714,7 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
             if (DEPRECATE(
                     "The 'generic' unit for NumPy timedelta is deprecated, "
                     "and will raise an error in the future. "
-                    "This includes implicit conversion of bare integers (e.g. `+ 1`)."
+                    "This includes implicit conversion of bare integers (e.g. `+ 1`). "
                     "Please use a specific unit instead.") < 0) {
                 return -1;
             }
@@ -2726,50 +2787,37 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
         }
     }
     /* Convert from a Python timedelta object */
-    else if (PyObject_HasAttrString(obj, "days") &&
-                PyObject_HasAttrString(obj, "seconds") &&
-                PyObject_HasAttrString(obj, "microseconds")) {
-        PyObject *tmp;
+    else {
         PyArray_DatetimeMetaData us_meta;
         npy_timedelta td;
         npy_int64 days;
-        int seconds = 0, useconds = 0;
+        long seconds = 0, useconds = 0;
 
-        /* Get the days */
-        tmp = PyObject_GetAttrString(obj, "days");
-        if (tmp == NULL) {
-            return -1;
+        if (PyDelta_CheckExact(obj)) {
+            /* Reads from the C struct. */
+            days = PyDateTime_DELTA_GET_DAYS(obj);
+            seconds = PyDateTime_DELTA_GET_SECONDS(obj);
+            useconds = PyDateTime_DELTA_GET_MICROSECONDS(obj);
         }
-        days = PyLong_AsLongLong(tmp);
-        if (error_converting(days)) {
-            Py_DECREF(tmp);
-            return -1;
+        else {
+            long vals[3];
+            PyObject *const names[3] = {
+                state->interned_str.days, state->interned_str.seconds,
+                state->interned_str.microseconds,
+            };
+            for (int i = 0; i < 3; i++) {
+                int found = pydatetime_attr_to_long(obj, names[i], &vals[i]);
+                if (found < 0) {
+                    return -1;
+                }
+                if (found == 0) {
+                    goto not_a_timedelta;
+                }
+            }
+            days = vals[0];
+            seconds = vals[1];
+            useconds = vals[2];
         }
-        Py_DECREF(tmp);
-
-        /* Get the seconds */
-        tmp = PyObject_GetAttrString(obj, "seconds");
-        if (tmp == NULL) {
-            return -1;
-        }
-        seconds = PyLong_AsLong(tmp);
-        if (error_converting(seconds)) {
-            Py_DECREF(tmp);
-            return -1;
-        }
-        Py_DECREF(tmp);
-
-        /* Get the microseconds */
-        tmp = PyObject_GetAttrString(obj, "microseconds");
-        if (tmp == NULL) {
-            return -1;
-        }
-        useconds = PyLong_AsLong(tmp);
-        if (error_converting(useconds)) {
-            Py_DECREF(tmp);
-            return -1;
-        }
-        Py_DECREF(tmp);
 
         td = days*(24*60*60*1000000LL) + seconds*1000000LL + useconds;
 
@@ -2825,6 +2873,7 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
         }
     }
 
+not_a_timedelta:
     /*
      * With unsafe casting, convert unrecognized objects into NaT
      * and with same_kind casting, convert None into NaT
@@ -3320,7 +3369,7 @@ convert_pyobjects_to_datetimes(int count,
     /* Use the inputs to resolve the unit metadata if requested */
     if (inout_meta->base == NPY_FR_ERROR) {
         /* Allocate an array of metadata corresponding to the objects */
-        meta = PyArray_malloc(count * sizeof(PyArray_DatetimeMetaData));
+        meta = PyMem_RawMalloc(count * sizeof(PyArray_DatetimeMetaData));
         if (meta == NULL) {
             PyErr_NoMemory();
             return -1;
@@ -3339,14 +3388,14 @@ convert_pyobjects_to_datetimes(int count,
             else if (type_nums[i] == NPY_DATETIME) {
                 if (convert_pyobject_to_datetime(&meta[i], objs[i],
                                             casting, &out_values[i]) < 0) {
-                    PyArray_free(meta);
+                    PyMem_RawFree(meta);
                     return -1;
                 }
             }
             else if (type_nums[i] == NPY_TIMEDELTA) {
                 if (convert_pyobject_to_timedelta(&meta[i], objs[i],
                                             casting, &out_values[i]) < 0) {
-                    PyArray_free(meta);
+                    PyMem_RawFree(meta);
                     return -1;
                 }
             }
@@ -3354,7 +3403,7 @@ convert_pyobjects_to_datetimes(int count,
                 PyErr_SetString(PyExc_ValueError,
                         "convert_pyobjects_to_datetimes requires that "
                         "all the type_nums provided be datetime or timedelta");
-                PyArray_free(meta);
+                PyMem_RawFree(meta);
                 return -1;
             }
         }
@@ -3368,7 +3417,7 @@ convert_pyobjects_to_datetimes(int count,
                                     &meta[i], inout_meta, inout_meta,
                                     type_nums[i] == NPY_TIMEDELTA,
                                     is_out_strict) < 0) {
-                PyArray_free(meta);
+                PyMem_RawFree(meta);
                 return -1;
             }
             is_out_strict = is_out_strict || (type_nums[i] == NPY_TIMEDELTA);
@@ -3379,20 +3428,20 @@ convert_pyobjects_to_datetimes(int count,
             if (type_nums[i] == NPY_DATETIME) {
                 if (cast_datetime_to_datetime(&meta[i], inout_meta,
                                          out_values[i], &out_values[i]) < 0) {
-                    PyArray_free(meta);
+                    PyMem_RawFree(meta);
                     return -1;
                 }
             }
             else if (type_nums[i] == NPY_TIMEDELTA) {
                 if (cast_timedelta_to_timedelta(&meta[i], inout_meta,
                                          out_values[i], &out_values[i]) < 0) {
-                    PyArray_free(meta);
+                    PyMem_RawFree(meta);
                     return -1;
                 }
             }
         }
 
-        PyArray_free(meta);
+        PyMem_RawFree(meta);
     }
     /* Otherwise convert to the provided unit metadata */
     else {
@@ -3679,7 +3728,7 @@ find_string_array_datetime64_type(PyArrayObject *arr,
     maxlen = NpyIter_GetDescrArray(iter)[0]->elsize;
 
     /* Allocate a buffer for strings which fill the buffer completely */
-    tmp_buffer = PyArray_malloc(maxlen+1);
+    tmp_buffer = PyMem_RawMalloc(maxlen+1);
     if (tmp_buffer == NULL) {
         PyErr_NoMemory();
         NpyIter_Deallocate(iter);
@@ -3735,13 +3784,13 @@ find_string_array_datetime64_type(PyArrayObject *arr,
         }
     } while(iternext(iter));
 
-    PyArray_free(tmp_buffer);
+    PyMem_RawFree(tmp_buffer);
     NpyIter_Deallocate(iter);
 
     return 0;
 
 fail:
-    PyArray_free(tmp_buffer);
+    PyMem_RawFree(tmp_buffer);
     NpyIter_Deallocate(iter);
 
     return -1;
@@ -3929,6 +3978,37 @@ find_object_datetime_type(PyObject *obj, int type_num)
 
 
 /*
+ * Returns true if both metadata describe the same time unit, either
+ * identically or through metric prefixes of seconds (e.g. 1000 ps and 1 ns).
+ * The result does not depend on the argument order.
+ */
+static npy_bool
+time_units_are_equivalent(PyArray_DatetimeMetaData *meta1,
+                          PyArray_DatetimeMetaData *meta2)
+{
+    if (meta1->base == meta2->base) {
+        return meta1->num == meta2->num;
+    }
+    PyArray_DatetimeMetaData *coarse = meta1, *fine = meta2;
+    if (meta1->base > meta2->base) {
+        coarse = meta2;
+        fine = meta1;
+    }
+    if (coarse->base < NPY_FR_s || fine->base == NPY_FR_GENERIC) {
+        return NPY_FALSE;
+    }
+    npy_int64 num = coarse->num;
+    for (int base = coarse->base; base < fine->base; base++) {
+        num *= 1000;
+        if (num > fine->num) {
+            return NPY_FALSE;
+        }
+    }
+    return num == fine->num;
+}
+
+
+/*
  * Describes casting within datetimes or timedelta
  */
 static NPY_CASTING
@@ -3967,17 +4047,7 @@ time_to_time_resolve_descriptors(
     meta2 = get_datetime_metadata_from_dtype(loop_descrs[1]);
     assert(meta2 != NULL);
 
-    if ((meta1->base == meta2->base && meta1->num == meta2->num) ||
-            // handle some common metric prefix conversions
-            // 1000 fold conversions
-            ((meta2->base >= 7) && (meta1->base - meta2->base == 1)
-              && ((meta1->num / meta2->num) == 1000)) ||
-            // 10^6 fold conversions
-            ((meta2->base >= 7) && (meta1->base - meta2->base == 2)
-              && ((meta1->num / meta2->num) == 1000000)) ||
-            // 10^9 fold conversions
-            ((meta2->base >= 7) && (meta1->base - meta2->base == 3)
-              && ((meta1->num / meta2->num) == 1000000000))) {
+    if (time_units_are_equivalent(meta1, meta2)) {
         if (byteorder_may_allow_view) {
             *view_offset = 0;
             return NPY_NO_CASTING;
@@ -4054,7 +4124,7 @@ time_to_time_get_loop(
     }
     if (get_nbo_cast_datetime_transfer_function(
             inner_aligned, descrs[0], descrs[1],
-            out_loop, out_transferdata) == NPY_FAIL) {
+            out_loop, out_transferdata) < 0) {
         return -1;
     }
 
@@ -4179,22 +4249,17 @@ datetime_to_string_get_loop(
     *flags = context->method->flags & NPY_METH_RUNTIME_FLAGS;
 
     if (descrs[1]->type_num == NPY_STRING) {
-        if (get_nbo_datetime_to_string_transfer_function(
+        return get_nbo_datetime_to_string_transfer_function(
                 descrs[0], descrs[1],
-                out_loop, out_transferdata) == NPY_FAIL) {
-            return -1;
-        }
+                out_loop, out_transferdata);
     }
     else {
         assert(descrs[1]->type_num == NPY_UNICODE);
         int out_needs_api;
-        if (get_datetime_to_unicode_transfer_function(
+        return get_datetime_to_unicode_transfer_function(
                 aligned, strides[0], strides[1], descrs[0], descrs[1],
-                out_loop, out_transferdata, &out_needs_api) == NPY_FAIL) {
-            return -1;
-        }
+                out_loop, out_transferdata, &out_needs_api);
     }
-    return 0;
 }
 
 
@@ -4239,21 +4304,16 @@ string_to_datetime_cast_get_loop(
     *flags = context->method->flags & NPY_METH_RUNTIME_FLAGS;
 
     if (descrs[0]->type_num == NPY_STRING) {
-        if (get_nbo_string_to_datetime_transfer_function(
-                descrs[0], descrs[1], out_loop, out_transferdata) == NPY_FAIL) {
-            return -1;
-        }
+        return get_nbo_string_to_datetime_transfer_function(
+                descrs[0], descrs[1], out_loop, out_transferdata);
     }
     else {
         assert(descrs[0]->type_num == NPY_UNICODE);
         int out_needs_api;
-        if (get_unicode_to_datetime_transfer_function(
+        return get_unicode_to_datetime_transfer_function(
                 aligned, strides[0], strides[1], descrs[0], descrs[1],
-                out_loop, out_transferdata, &out_needs_api) == NPY_FAIL) {
-            return -1;
-        }
+                out_loop, out_transferdata, &out_needs_api);
     }
-    return 0;
 }
 
 

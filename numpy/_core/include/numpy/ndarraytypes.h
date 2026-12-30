@@ -392,32 +392,24 @@ struct NpyAuxData_tag {
 #define NPY_ERR2(str) fprintf(stderr, str); fflush(stderr);
 
 /*
-* Macros to define how array, and dimension/strides data is
-* allocated. These should be made private
-*/
+ * These are soft-deprecated but are left for backward compatibility.
+ * Use PyMem_Raw APIs directly instead.
+ */
 
 #define NPY_USE_PYMEM 1
 
-
-#if NPY_USE_PYMEM == 1
-/* use the Raw versions which are safe to call with the GIL released */
 #define PyArray_malloc PyMem_RawMalloc
 #define PyArray_free PyMem_RawFree
 #define PyArray_realloc PyMem_RawRealloc
-#else
-#define PyArray_malloc malloc
-#define PyArray_free free
-#define PyArray_realloc realloc
-#endif
 
 /* Dimensions and strides */
 #define PyDimMem_NEW(size)                                         \
-    ((npy_intp *)PyArray_malloc(size*sizeof(npy_intp)))
+    ((npy_intp *)PyMem_RawMalloc(size*sizeof(npy_intp)))
 
-#define PyDimMem_FREE(ptr) PyArray_free(ptr)
+#define PyDimMem_FREE(ptr) PyMem_RawFree(ptr)
 
 #define PyDimMem_RENEW(ptr,size)                                   \
-        ((npy_intp *)PyArray_realloc(ptr,size*sizeof(npy_intp)))
+        ((npy_intp *)PyMem_RawRealloc(ptr,size*sizeof(npy_intp)))
 
 /* forward declaration */
 struct _PyArray_Descr;
@@ -1198,6 +1190,13 @@ typedef void (NpyIter_GetMultiIndexFunc)(NpyIter *iter,
 #define NPY_ITER_ARRAYMASK                  0x20000000
 /* Assume iterator order data access for COPY_IF_OVERLAP */
 #define NPY_ITER_OVERLAP_ASSUME_ELEMENTWISE 0x40000000
+#if defined(NPY_INTERNAL_BUILD) && NPY_INTERNAL_BUILD
+/*
+ * The caller initializes the operand. A copy is not filled from it, and a
+ * buffered iterator only copies if the cast back to the operand is not safe.
+ */
+#define NPY_ITER_ACCUMULATOR                0x80000000
+#endif
 
 #define NPY_ITER_GLOBAL_FLAGS               0x0000ffff
 #define NPY_ITER_PER_OP_FLAGS               0xffff0000
@@ -1492,6 +1491,8 @@ typedef struct PyArray_StringDTypeObject PyArray_StringDTypeObject;
     /* TODO: Make this definition public in the API, as soon as its settled */
     NPY_NO_EXPORT extern PyTypeObject PyArrayDTypeMeta_Type;
 
+#ifndef Py_LIMITED_API
+
     /*
      * While NumPy DTypes would not need to be heap types the plan is to
      * make DTypes available in Python at which point they will be heap types.
@@ -1531,6 +1532,17 @@ typedef struct PyArray_StringDTypeObject PyArray_StringDTypeObject;
         void *dt_slots;
         void *reserved[3];
     } PyArray_DTypeMeta;
+
+#else
+
+    /*
+     * PyHeapTypeObject is not part of the Limited API, so the fields above
+     * are not accessible there.  This is the same opaque form dtype_api.h
+     * already uses for downstream Limited API builds.
+     */
+    typedef PyTypeObject PyArray_DTypeMeta;
+
+#endif /* Py_LIMITED_API */
 
 #endif  /* NPY_INTERNAL_BUILD */
 
