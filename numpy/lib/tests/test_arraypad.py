@@ -822,6 +822,14 @@ class TestLinearRamp:
         assert_equal(result, expected)
 
 
+@pytest.mark.parametrize("mode", ["reflect", "symmetric"])
+@pytest.mark.parametrize("array, width", [([1, 2, 3], 2), ([], 0)])
+@pytest.mark.parametrize("invalid", ["oddd", None])
+def test_invalid_reflect_type(mode, array, width, invalid):
+    with pytest.raises(ValueError, match="reflect_type"):
+        np.pad(array, width, mode=mode, reflect_type=invalid)
+
+
 class TestReflect:
     def test_check_simple(self):
         a = np.arange(100)
