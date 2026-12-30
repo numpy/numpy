@@ -11410,6 +11410,12 @@ class TestWhere:
         assert_equal(np.where(True, a, b), "abcd")
         assert_equal(np.where(False, b, a), "abcd")
 
+    def test_structured_cast(self):
+        # gh-33892: casting x needs the GIL, casting y does not
+        x = np.array([(b"abc",)] * 1000, dtype=[("a", "S5")])
+        y = x.astype([("a", "U5")])
+        assert_array_equal(np.where(True, x, y), y)
+
     def test_empty_result(self):
         # pass empty where result through an assignment which reads the data of
         # empty arrays, error detectable with valgrind, see gh-8922
