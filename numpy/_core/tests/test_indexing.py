@@ -388,6 +388,7 @@ class TestIndexing:
         ind[0] = 11
         assert_raises(IndexError, a.__getitem__, ind)
         assert_raises(IndexError, a.__setitem__, ind, 0)
+        assert_raises(IndexError, np.zeros(0).__getitem__, ind)
 
     def test_trivial_fancy_not_possible(self):
         # Test that the fast path for trivial assignment is not incorrectly
@@ -395,6 +396,10 @@ class TestIndexing:
         a = np.arange(6)
         idx = np.arange(6, dtype=np.intp).reshape(2, 1, 3)[:, :, 0]
         assert_array_equal(a[idx], idx)
+        # nor for the rows of a 2-D array when the index is in Fortran order
+        b = np.arange(12).reshape(6, 2)
+        fidx = np.asfortranarray(np.arange(6, dtype=np.intp).reshape(2, 3))
+        assert_array_equal(b[fidx], b.reshape(2, 3, 2))
 
         # this case must not go into the fast path, note that idx is
         # a non-contiguous none 1D array here.
