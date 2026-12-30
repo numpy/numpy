@@ -23,6 +23,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -466,6 +467,30 @@ report_no_memory()
     NPY_ALLOW_C_API;
     PyErr_NoMemory();
     NPY_DISABLE_C_API;
+}
+
+/*
+ * LAPACK computes workspace sizes as `fortran_int`. If the required size does
+ * not fit, the workspace query wraps around and can report success with a size
+ * that is much too small (gh-25564), so the minimum has to be checked before
+ * calling LAPACK. `min_size` is a double so that computing it cannot overflow.
+ *
+ * Returns 1 if the size fits, otherwise sets an OverflowError and returns 0.
+ */
+static inline int
+check_work_size(double min_size)
+{
+    if (min_size <= (double)std::numeric_limits<fortran_int>::max()) {
+        return 1;
+    }
+    NPY_ALLOW_C_API_DEF
+    NPY_ALLOW_C_API;
+    PyErr_Format(PyExc_OverflowError,
+            "matrix is too large: the required LAPACK workspace size does not "
+            "fit in the %d-bit integers used by the LAPACK library",
+            (int)(8 * sizeof(fortran_int)));
+    NPY_DISABLE_C_API;
+    return 0;
 }
 
 /*
@@ -1364,6 +1389,11 @@ init_evd(EIGH_PARAMS_t<typ>* params, char JOBZ, char UPLO,
     size_t alloc_size = safe_N * (safe_N + 1) * sizeof(typ);
     fortran_int lda = fortran_int_max(N, 1);
 
+    /* Minimum LWORK of ?syevd; it is linear in N without eigenvectors */
+    if (JOBZ == 'V' && !check_work_size(1 + 6.0*N + 2.0*N*N)) {
+        return 0;
+    }
+
     mem_buff = (npy_uint8 *)PyMem_RawMalloc(alloc_size);
 
     if (!mem_buff) {
@@ -1475,6 +1505,11 @@ using fbasetyp = fortran_type_t<basetyp>;
     npy_uint8 *a, *w, *work, *rwork, *iwork;
     size_t safe_N = N;
     fortran_int lda = fortran_int_max(N, 1);
+
+    /* Minimum LRWORK of ?heevd, which is larger than its minimum LWORK */
+    if (JOBZ == 'V' && !check_work_size(1 + 5.0*N + 2.0*N*N)) {
+        return 0;
+    }
 
     mem_buff = (npy_uint8 *)PyMem_RawMalloc(safe_N * safe_N * sizeof(typ) +
                       safe_N * sizeof(basetyp));
@@ -2798,6 +2833,19 @@ init_gesdd(GESDD_PARAMS_t<ftyp> *params,
         goto error;
     }
 
+    if (jobz != 'N') {
+        /*
+         * Minimum LWORK of ?gesdd. LAPACK needs an extra k*k when one
+         * dimension is at least 11/6 times the other, since it then starts
+         * with a QR or LQ factorization.
+         */
+        double k = min_m_n;
+        double factor = fortran_int_max(m, n) >= (fortran_int)(k * 11 / 6) ? 4 : 3;
+        if (!check_work_size(factor*k*k + 7*k)) {
+            return 0;
+        }
+    }
+
     safe_u_row_count = u_row_count;
     safe_vt_column_count = vt_column_count;
 
@@ -2928,6 +2976,17 @@ using frealtyp = basetype_t<ftyp>;
 
     if (!compute_urows_vtcolumns(jobz, m, n, &u_row_count, &vt_column_count)) {
         goto error;
+    }
+
+    if (jobz != 'N') {
+        /*
+         * LWORK is not the limit here: LAPACK stores two k*k matrices in
+         * RWORK and computes the offset just past them as a fortran_int.
+         */
+        double k = min_m_n;
+        if (!check_work_size(2*k*k + k + 1)) {
+            return 0;
+        }
     }
 
     safe_u_row_count = u_row_count;

@@ -34,6 +34,7 @@ from numpy.linalg._linalg import _multi_dot_matrix_chain_order
 from numpy.testing import (
     HAS_LAPACK64,
     HAS_SUBPROCESSES,
+    IS_64BIT,
     NOGIL_BUILD,
     assert_,
     assert_allclose,
@@ -2429,6 +2430,29 @@ def test_blas64_geqrf_lwork_smoketest():
     # Should result to an integer of a reasonable size
     lwork = int(work.item())
     assert_(2**32 < lwork < 2**42)
+
+
+@pytest.mark.skipif(HAS_LAPACK64 or not IS_64BIT,
+                    reason="needs 32-bit LAPACK integers and 64-bit pointers")
+@pytest.mark.parametrize("func, dtype, shape", [
+    # The smallest sizes for which the workspace size does not fit
+    (linalg.eigh, np.float64, (32767, 32767)),
+    (linalg.eigh, np.complex128, (32767, 32767)),
+    (linalg.svd, np.float64, (26754, 26754)),
+    (linalg.svd, np.float64, (42478, 23170)),
+    (linalg.svd, np.float64, (23170, 42478)),
+    (linalg.svd, np.complex128, (32768, 32768)),
+])
+def test_lapack_work_size_overflow(func, dtype, shape):
+    # gh-25564: the error is raised before the matrix is copied and before the
+    # results are written, so this does not use much physical memory.
+    a = np.broadcast_to(np.zeros((), dtype=dtype), shape)
+    kwargs = {"full_matrices": False} if func is linalg.svd else {}
+    try:
+        with pytest.raises(OverflowError, match="matrix is too large"):
+            func(a, **kwargs)
+    except MemoryError:
+        pytest.skip("not enough address space for the result arrays")
 
 
 def test_diagonal():
