@@ -467,8 +467,9 @@ class TestArray2String:
                 return ""
 
         a = np.array([EmptyRepr(), 1], dtype=object)
-        assert_equal(repr(a), "array([, 1], dtype=object)")
-        assert_equal(str(a), "[ 1]")
+        assert_equal(repr(a), "array(['', 1], dtype=object)")
+        assert_equal(str(a), "['' 1]")
+        # but the output of a custom formatter is used as-is
         assert_equal(
             np.array2string(np.arange(2), formatter={"all": lambda x: ""}),
             "[ ]"
