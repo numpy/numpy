@@ -1,0 +1,8 @@
+Compiler-evaluated ``selected_real_kind`` in ``f2py``
+-----------------------------------------------------
+``f2py`` now leaves ``selected_real_kind`` for the Fortran compiler and uses
+the narrowest of ``float``, ``double`` and ``long double`` (or the matching
+complex type) that covers the requested precision and range, or fails the
+build when none does. Key ``.f2py_f2cmap`` entries for such kinds by the
+parameter name, since entries keyed by the kind number older ``f2py``
+computed no longer apply.
