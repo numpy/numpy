@@ -3449,13 +3449,13 @@ PyArray_Where(PyObject *condition, PyObject *x, PyObject *y)
         if (PyArray_GetDTypeTransferFunction(
                     1, x_strides[0], x_strides[1],
                     PyArray_DESCR(op_in[2]), ret_dt, 0,
-                    &x_cast_info, &transfer_flags) != NPY_SUCCEED) {
+                    &x_cast_info, &transfer_flags) < 0) {
             goto fail;
         }
         if (PyArray_GetDTypeTransferFunction(
                     1, y_strides[0], y_strides[1],
                     PyArray_DESCR(op_in[3]), ret_dt, 0,
-                    &y_cast_info, &transfer_flags) != NPY_SUCCEED) {
+                    &y_cast_info, &transfer_flags) < 0) {
             goto fail;
         }
     }

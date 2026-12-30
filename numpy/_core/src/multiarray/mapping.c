@@ -1013,7 +1013,7 @@ array_boolean_subscript(PyArrayObject *self,
                         dtype, ret_dtype,
                         0,
                         &cast_info,
-                        &cast_flags) != NPY_SUCCEED) {
+                        &cast_flags) < 0) {
             Py_DECREF(ret);
             NpyIter_Deallocate(iter);
             return NULL;
@@ -1223,7 +1223,7 @@ array_assign_boolean_subscript(PyArrayObject *self,
                         PyArray_DESCR(v), PyArray_DESCR(self),
                         0,
                         &cast_info,
-                        &cast_flags) != NPY_SUCCEED) {
+                        &cast_flags) < 0) {
             NpyIter_Deallocate(iter);
             return -1;
         }
@@ -1619,7 +1619,8 @@ array_subscript(PyArrayObject *self, PyObject *op)
             if (PyArray_GetDTypeTransferFunction(is_aligned,
                     itemsize, itemsize,
                     PyArray_DESCR(self), PyArray_DESCR((PyArrayObject *)result),
-                    0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                    0, &cast_info, &transfer_flags) < 0) {
+                Py_CLEAR(result);
                 goto finish;
             }
 
@@ -1659,7 +1660,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
     }
 
     /* Reset the outer iterator */
-    if (NpyIter_Reset(mit->outer, NULL) < 0) {
+    if (NpyIter_Reset(mit->outer, NULL) != NPY_SUCCEED) {
         goto finish;
     }
 
@@ -1693,7 +1694,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(is_aligned,
                 fixed_strides[0], fixed_strides[1],
                 PyArray_DESCR(self), PyArray_DESCR(mit->extra_op),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto finish;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -1706,7 +1707,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(1,
                 itemsize, itemsize,
                 PyArray_DESCR(self), PyArray_DESCR(mit->extra_op),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto finish;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -2074,7 +2075,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
             if (PyArray_GetDTypeTransferFunction(
                         is_aligned, itemsize, itemsize,
                         PyArray_DESCR(tmp_arr), PyArray_DESCR(self),
-                    0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                    0, &cast_info, &transfer_flags) < 0) {
                 goto fail;
             }
 
@@ -2156,7 +2157,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(is_aligned,
                 fixed_strides[1], fixed_strides[0],
                 PyArray_DESCR(mit->extra_op), PyArray_DESCR(self),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto fail;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -2174,7 +2175,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
                 1, itemsize, itemsize,
                 NpyIter_GetDescrArray(mit->outer)[mit->num_fancy],
                 PyArray_DESCR(self),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto fail;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -2185,7 +2186,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
     }
 
     /* Can now reset the outer iterator (delayed bufalloc) */
-    if (NpyIter_Reset(mit->outer, NULL) < 0) {
+    if (NpyIter_Reset(mit->outer, NULL) != NPY_SUCCEED) {
         goto fail;
     }
 

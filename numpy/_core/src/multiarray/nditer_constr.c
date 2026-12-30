@@ -3508,7 +3508,7 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                                         op_dtype[iop],
                                         move_references,
                                         &transferinfo[iop].read,
-                                        &nc_flags) != NPY_SUCCEED) {
+                                        &nc_flags) < 0) {
                     iop -= 1;  /* This one cannot be cleaned up yet. */
                     goto fail;
                 }
@@ -3541,7 +3541,7 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                             mask_dtype,
                             move_references,
                             &transferinfo[iop].write,
-                            &nc_flags) != NPY_SUCCEED) {
+                            &nc_flags) < 0) {
                         goto fail;
                     }
                     cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);
@@ -3555,7 +3555,7 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                             PyArray_DESCR(op[iop]),
                             move_references,
                             &transferinfo[iop].write,
-                            &nc_flags) != NPY_SUCCEED) {
+                            &nc_flags) < 0) {
                         goto fail;
                     }
                     cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);

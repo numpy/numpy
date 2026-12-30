@@ -1361,7 +1361,7 @@ _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
 
         if (PyArray_GetDTypeTransferFunction(
                 is_aligned, astride, elsize, descr, odescr, 0, &to_cast_info,
-                &to_transfer_flags) != NPY_SUCCEED) {
+                &to_transfer_flags) < 0) {
             goto fail;
         }
 
@@ -1369,7 +1369,7 @@ _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
 
         if (PyArray_GetDTypeTransferFunction(
                 is_aligned, elsize, astride, odescr, descr, 0, &from_cast_info,
-                &from_transfer_flags) != NPY_SUCCEED) {
+                &from_transfer_flags) < 0) {
             goto fail;
         }
     }
@@ -1575,7 +1575,7 @@ _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
 
         if (PyArray_GetDTypeTransferFunction(
                 is_aligned, astride, elsize, descr, odescr, 0, &cast_info,
-                &transfer_flags) != NPY_SUCCEED) {
+                &transfer_flags) < 0) {
             goto fail;
         }
     }
