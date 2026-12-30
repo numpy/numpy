@@ -3030,7 +3030,6 @@ arraydescr_setstate(_PyArray_LegacyDescr *self, PyObject *args)
                     &version, &endian_obj,
                     &subarray, &names, &fields, &elsize,
                     &alignment, &signed_dtypeflags, &metadata)) {
-            PyErr_Clear();
             return NULL;
         }
         break;
