@@ -5106,7 +5106,9 @@ def meshgrid(*xi, copy=True, sparse=False, indexing='xy'):
         1-D arrays representing the coordinates of a grid.
     indexing : {'xy', 'ij'}, optional
         Cartesian ('xy', default) or matrix ('ij') indexing of output.
-        See Notes for more details.
+        With 'ij', the output axes follow the order of the inputs. With 'xy',
+        the first two axes are swapped, so `x1` varies along axis 1 and `x2`
+        along axis 0. See Notes for more details.
     sparse : bool, optional
         If True the shape of the returned coordinate array for dimension *i*
         is reduced from ``(N1, ..., Ni, ... Nn)`` to
@@ -5131,8 +5133,10 @@ def meshgrid(*xi, copy=True, sparse=False, indexing='xy'):
         For vectors `x1`, `x2`,..., `xn` with lengths ``Ni=len(xi)``,
         returns ``(N1, N2, N3,..., Nn)`` shaped arrays if indexing='ij'
         or ``(N2, N1, N3,..., Nn)`` shaped arrays if indexing='xy'
-        with the elements of `xi` repeated to fill the matrix along
-        the first dimension for `x1`, the second for `x2` and so on.
+        with the elements of `xi` repeated to fill the matrix. For
+        indexing='ij', `x1` varies along the first dimension, `x2` along
+        the second, and so on. For indexing='xy', `x1` varies along the
+        second dimension and `x2` along the first.
 
     Notes
     -----
