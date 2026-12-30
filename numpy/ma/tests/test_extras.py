@@ -391,6 +391,35 @@ class TestAverage:
         assert_almost_equal(wav1.real, expected1.real)
         assert_almost_equal(wav1.imag, expected1.imag)
 
+    def test_returned_keepdims_without_weights(self):
+        x = np.ma.array([[1, 3], [5, 7]], mask=[[True, False], [False, False]])
+        avg, counts = np.ma.average(x, axis=1, returned=True, keepdims=True)
+        assert avg.shape == counts.shape == (2, 1)
+        assert counts.flags.writeable
+        assert_array_equal(getmaskarray(avg), False)
+        assert_array_equal(getmaskarray(counts), False)
+        assert_array_equal(avg, [[3], [6]])
+        assert_array_equal(counts, [[1], [2]])
+
+    def test_returned_keepdims_multiple_axes(self):
+        x = np.ma.masked_less(np.arange(12).reshape(2, 3, 2), 9)
+        avg, counts = np.ma.average(x, axis=(2, 0), returned=True, keepdims=True)
+        assert avg.shape == counts.shape == (1, 3, 1)
+        assert_array_equal(getmaskarray(avg), [[[True], [False], [False]]])
+        assert_array_equal(getmaskarray(counts), False)
+        assert_array_equal(np.ma.compressed(avg), [9, 10.5])
+        assert_array_equal(counts, [[[0], [1], [2]]])
+
+    def test_returned_keepdims_timedelta(self):
+        x = np.ma.array([1, 3, 7], dtype="timedelta64[D]", mask=[False, True, False])
+        avg, counts = np.ma.average(x, returned=True, keepdims=True)
+        assert avg.shape == counts.shape == (1,)
+        assert avg.dtype == x.dtype
+        assert_array_equal(getmaskarray(avg), False)
+        assert_array_equal(getmaskarray(counts), False)
+        assert_array_equal(avg, [np.timedelta64(4, "D")])
+        assert counts.item() == 2
+
     @pytest.mark.parametrize(
         'x, axis, expected_avg, weights, expected_wavg, expected_wsum',
         [([1, 2, 3], None, [2.0], [3, 4, 1], [1.75], [8.0]),

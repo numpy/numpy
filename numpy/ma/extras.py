@@ -697,7 +697,14 @@ def average(a, axis=None, weights=None, returned=False, *,
 
     if returned:
         if scl.shape != avg.shape:
-            scl = np.broadcast_to(scl, avg.shape).copy()
+            # Broadcasting can only restore leading axes.
+            # Passing keepdims to count can break timedelta64 conversion.
+            scl = np.broadcast_to(
+                scl.reshape(avg.shape)
+                if weights is None and axis and scl.shape != avg.shape[len(axis) :]
+                else scl,
+                avg.shape,
+            ).copy()
         return avg, scl
     else:
         return avg
