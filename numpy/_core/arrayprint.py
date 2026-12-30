@@ -463,8 +463,7 @@ def _object_format(o):
         fmt = 'list({!r})'
     else:
         fmt = '{!r}'
-    # Show an empty repr as '', so that the element is still visible
-    return fmt.format(o) or "''"
+    return fmt.format(o)
 
 def repr_format(x):
     if isinstance(x, (np.str_, np.bytes_)):
