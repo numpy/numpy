@@ -1980,6 +1980,20 @@ add_newdoc('numpy._core.multiarray', 'issubdtype',
     isdtype : Similar function with clearer defined semantics.
     :ref:`arrays.scalars` : Overview of the numpy type hierarchy.
 
+    Notes
+    -----
+    .. warning::
+
+        Passing a built-in Python type such as ``complex`` or ``float``
+        coerces it with `dtype` to a concrete NumPy scalar type rather than
+        an abstract category; for example, ``np.dtype(complex)`` is
+        `numpy.complex128` and ``np.dtype(float)`` is `numpy.float64`. As a
+        result, ``np.issubdtype(np.complex64, complex)`` and
+        ``np.issubdtype(np.float32, float)`` return ``False``. To match any
+        precision of a scalar kind, use the corresponding abstract NumPy type
+        such as `numpy.complexfloating` or `numpy.floating` (see also
+        :ref:`arrays.scalars`).
+
     Examples
     --------
     `issubdtype` can be used to check the type of arrays:
@@ -2015,6 +2029,20 @@ add_newdoc('numpy._core.multiarray', 'issubdtype',
     >>> np.issubdtype('S1', np.bytes_)
     True
     >>> np.issubdtype('i4', np.signedinteger)
+    True
+
+    Built-in Python types map to concrete fixed-precision dtypes, so use
+    abstract NumPy scalar types to match any precision:
+
+    >>> np.issubdtype(np.complex64, complex)
+    False
+    >>> np.issubdtype(np.complex128, complex)
+    True
+    >>> np.issubdtype(np.complex64, np.complexfloating)
+    True
+    >>> np.issubdtype(np.float32, float)
+    False
+    >>> np.issubdtype(np.float32, np.floating)
     True
 
     """)
