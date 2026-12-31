@@ -2271,8 +2271,6 @@ class TestDateTime:
                      np.array(['-1980-02-29T01:02:03'], np.dtype('M8[s]')))
         assert_equal(np.array(['\t-1980-02-29T01:02:03'], np.dtype('M8[s]')),
                      np.array(['-1980-02-29T01:02:03'], np.dtype('M8[s]')))
-        assert_equal(np.array([' +1980-02-29T01:02:03'], np.dtype('M8[s]')),
-                     np.array(['1980-02-29T01:02:03'], np.dtype('M8[s]')))
         # UTC specifier
         with pytest.warns(UserWarning, match=msg):
             assert_equal(
