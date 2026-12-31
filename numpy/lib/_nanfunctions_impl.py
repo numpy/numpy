@@ -1590,8 +1590,8 @@ def _nanquantile_unchecked(
         if q.ndim == 0:
             return np.nanmean(a, axis, out=out, keepdims=keepdims)
 
-        # All quantiles of an empty slice are the same. Reduce once, leaving
-        # nanmean to handle the output dtype and the non-quantile dimensions.
+        # All quantiles of an empty slice are NaN. Reduce once to get the
+        # non-quantile dimensions and warn only if there are slices.
         reduced_out = None
         if out is not None:
             if out.shape[:q.ndim] != q.shape:
@@ -1599,7 +1599,15 @@ def _nanquantile_unchecked(
             reduced_out = np.empty_like(out, shape=out.shape[q.ndim:])
         result = np.nanmean(a, axis, out=reduced_out, keepdims=keepdims)
         if out is None:
-            out = np.empty_like(result, shape=q.shape + np.shape(result))
+            dtype = None
+            if a.dtype.kind == "f":
+                # As for all-NaN slices in _nanquantile_1d, let quantile
+                # handle promotion. Only one quantile is needed for the dtype.
+                dtype = fnb._quantile_unchecked(
+                    np.full(1, np.nan, dtype=a.dtype), q.flat[:1], method=method,
+                ).dtype
+            out = np.empty_like(result, dtype=dtype,
+                                shape=q.shape + np.shape(result))
         out[...] = result
         return out
     return fnb._ureduce(a,

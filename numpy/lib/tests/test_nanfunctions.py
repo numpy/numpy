@@ -1400,6 +1400,22 @@ class TestNanFunctions_Quantile:
         assert result is out
         assert np.isnan(out).all()
 
+    @pytest.mark.parametrize("func, q", [
+        (np.nanquantile, [0.25, 0.75]),
+        (np.nanpercentile, [25, 75]),
+    ])
+    @pytest.mark.parametrize("method", ["linear", "nearest"])
+    def test_empty_quantiles_dtype(self, func, q, method):
+        a = np.ones((2, 3), dtype=np.float32)
+        expected = func(a, q, axis=1, method=method)
+        with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+            all_nan = func(np.full_like(a, np.nan), q, axis=1, method=method)
+        with pytest.warns(RuntimeWarning, match="Mean of empty slice"):
+            empty = func(a[:, :0], q, axis=1, method=method)
+
+        assert empty.dtype == expected.dtype
+        assert_array_equal(empty, all_nan, strict=True)
+
     def test_empty_quantiles_out_shape(self):
         a = np.empty((2, 0))
         # The shape of the reduction alone is not a valid output shape.
