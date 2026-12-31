@@ -14,7 +14,7 @@ f2py_version = 'See `f2py -v`'
 
 import numpy as np
 
-from . import capi_maps, func2subr
+from . import capi_maps, derived_type_rules, func2subr
 
 # The environment provided by auxfuncs.py is needed for some calls to eval.
 # As the needed functions cannot be determined by static inspection of the
@@ -37,6 +37,30 @@ def findf90modules(m):
         else:
             ret = ret + findf90modules(b)
     return ret
+
+
+def plan(pymod):
+    """Return ``(saw, catalog, skip, defined)`` after one pass over the modules."""
+    usenames = getuseblocks(pymod)
+    used = {name.lower() for name in usenames}
+    catalog, skip, defined, saw = {}, set(), {}, False
+    for mod in findf90modules(pymod):
+        if containsderivedtypes(mod):
+            saw = True
+        modname = mod['name'].lower()
+        for block in mod.get('body') or ():
+            if block.get('block') == 'type':
+                defined.setdefault(block['name'].lower(), []).append(modname)
+        if mod['name'] in usenames and containscommon(mod):
+            continue
+        types, failed = derived_type_rules.describe_module(mod)
+        if mod['name'].lower() in used and (
+                failed or derived_type_rules._has_dt_var(mod)):
+            skip.add(mod['name'].lower())
+            continue
+        if types:
+            catalog[modname] = types
+    return saw, catalog, skip, defined
 
 
 fgetdims1 = f"""\
@@ -79,7 +103,7 @@ fgetdims2_sa = """\
       call f2pysetdata(d,allocated(d))"""
 
 
-def buildhooks(pymod):
+def buildhooks(pymod, catalog, skip, saw, defined):
     from . import rules
     ret = {'f90modhooks': [], 'initf90modhooks': [], 'body': [],
            'need': ['F_FUNC', 'arrayobject.h'],
@@ -96,6 +120,7 @@ def buildhooks(pymod):
         s[0] = f'{s[0]}\n{line}'
 
     usenames = getuseblocks(pymod)
+    shared = False
     for m in findf90modules(pymod):
         sargs, fargs, efargs, modobjs, notvars, onlyvars = [], [], [], [], [
             m['name']], []
@@ -107,6 +132,8 @@ def buildhooks(pymod):
                 notvars.append(b['name'])
         for n in m['vars'].keys():
             var = m['vars'][n]
+            if var.get('typespec') == 'type':
+                continue
 
             if (n not in notvars and isvariable(var)) and (not l_or(isintent_hide, isprivate)(var)):
                 onlyvars.append(n)
@@ -120,10 +147,19 @@ def buildhooks(pymod):
         if m['name'] in usenames and containscommon(m):
             outmess(f"\t\t\tSkipping {m['name']} since it is in 'use' and contains a common block...\n")
             continue
-        # skip modules with derived types
-        if m['name'] in usenames and containsderivedtypes(m):
+        # A used module stays skipped when a public derived type cannot
+        # be wrapped or a module variable has derived type.
+        if m['name'].lower() in skip:
             outmess(f"\t\t\tSkipping {m['name']} since it is in 'use' and contains a derived type...\n")
             continue
+        dtypes = catalog.get(m['name'].lower(), {})
+        if dtypes:
+            if not shared:
+                ret['f90modhooks'].append(derived_type_rules.shared_c())
+                shared = True
+            ret['f90modhooks'].append(derived_type_rules.c_types(dtypes))
+            fhooks[0] = fhooks[0] + derived_type_rules.fortran_accessors(
+                m['name'], dtypes)
         if onlyvars:
             outmess(f"\t\t  Variables: {' '.join(onlyvars)}\n")
         chooks = ['']
@@ -198,8 +234,16 @@ def buildhooks(pymod):
                     outmess("f90mod_rules.buildhooks:"
                             f" skipping {b['block']} {b_name}\n")
                     continue
-                modobjs.append(f"{b_name}()")
                 b['modulename'] = m_name
+                if saw and derived_type_rules.has_derived_dummies(b):
+                    offered = derived_type_rules.types_for(
+                        b, catalog, defined)
+                    why = derived_type_rules.prepare_routine(b, offered)
+                    if why is not None:
+                        outmess("f90mod_rules.buildhooks:"
+                                f" skipping {b['block']} {b_name}: {why}\n")
+                        continue
+                modobjs.append(f"{b_name}()")
                 api, wrap = rules.buildapi(b)
                 if isfunction(b):
                     fhooks[0] = fhooks[0] + wrap
@@ -242,14 +286,17 @@ def buildhooks(pymod):
              f'F2PYINIT{m_name.upper()})(f2py_setup_{m_name});')
         iadd('}\n')
         ret['f90modhooks'] = ret['f90modhooks'] + chooks + ihooks
-        ret['initf90modhooks'] = [
+        init_lines = [
             '\t{',
             ('\t\tPyObject *tmp = '
             f'PyFortranObject_New(f2py_{m_name}_def,f2py_init_{m_name});'),
             f'\t\tPyDict_SetItemString(d, "{m_name}", tmp);',
             '\t\tPy_XDECREF(tmp);',
             '\t}',
-        ] + ret["initf90modhooks"]
+        ]
+        if dtypes:
+            init_lines.append(derived_type_rules.c_init(m['name'], dtypes))
+        ret['initf90modhooks'] = init_lines + ret["initf90modhooks"]
         fadd('')
         fadd(f"subroutine f2pyinit{m_name}(f2pysetupfunc)")
         if mfargs:

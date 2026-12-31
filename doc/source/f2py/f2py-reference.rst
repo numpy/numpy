@@ -12,3 +12,4 @@ F2PY reference manual
    advanced/use_cases.rst
    advanced/boilerplating.rst
    f2py-testing
+   derived-types

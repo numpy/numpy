@@ -155,9 +155,8 @@ PyFortranObject_New(FortranDataDef *defs, f2py_void_func init)
     while (defs[fp->len].name != NULL) {
         fp->len++;
     }
-    if (fp->len == 0) {
-        goto fail;
-    }
+    /* A module whose only public content is a derived type has no
+       FortranDataDef entries.  The Python class is attached later. */
     fp->defs = defs;
     for (i = 0; i < fp->len; i++) {
         if (fp->defs[i].rank == -1) { /* Is Fortran routine */

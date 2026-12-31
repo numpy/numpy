@@ -28,6 +28,7 @@ from .auxfuncs import (
     outmess,
     show,
 )
+from .derived_type_rules import wrapper_prolog
 
 
 def var2fixfortran(vars, a, fa=None, f90mode=None):
@@ -41,6 +42,8 @@ def var2fixfortran(vars, a, fa=None, f90mode=None):
         show(vars[a])
         outmess(f'var2fixfortran: No typespec for argument "{a}".\n')
         return ''
+    if 'f2py_dt' in vars[a]:
+        return f'type(c_ptr) :: {fa}'
     vardef = vars[a]['typespec']
     if vardef == 'type' and 'typename' in vars[a]:
         vardef = f"{vardef}({vars[a]['typename']})"
@@ -173,9 +176,18 @@ def createfuncwrapper(rout, signature=0):
         sargs = sargs.replace(f"{name}, ", '')
         args = [arg for arg in args if arg != name]
         rout['args'] = args
+    dt_args = [a for a in args if a != newname]
+    dt_uses, dt_locals, dt_prolog, dt_actuals = wrapper_prolog(rout, dt_args)
+    useisoc = useisoc or bool(dt_actuals)
+    # A free routine has no explicit interface.  Optional and value
+    # derived-type arguments need the interface saved before wrapping.
+    dt_iface = (not f90mode) and bool(dt_actuals) and not need_interface
+    if f90mode:
         add(f"subroutine f2pywrap_{rout['modulename']}_{name} ({sargs})")
         if not signature:
             add(f"use {rout['modulename']}, only : {fortranname}")
+            for line in dt_uses:
+                add(line)
         if useisoc:
             add('use iso_c_binding')
         if iso_use:
@@ -186,7 +198,10 @@ def createfuncwrapper(rout, signature=0):
             add('use iso_c_binding')
         if iso_use:
             add(iso_use)
-        if not need_interface:
+        if not signature:
+            for line in dt_uses:
+                add(line)
+        if not need_interface and not dt_iface:
             add(f'external {fortranname}')
             rl = l_tmpl.replace('@@@NAME@@@', '') + ' ' + fortranname
 
@@ -221,19 +236,30 @@ def createfuncwrapper(rout, signature=0):
     add(l1)
     if rl is not None:
         add(rl)
+    if not signature:
+        for line in dt_locals:
+            add(line)
 
-    if need_interface:
+    if need_interface or dt_iface:
         if f90mode:
             # f90 module already defines needed interface
             pass
         else:
             add('interface')
-            add(rout['saved_interface'].lstrip())
+            iface = rout['saved_interface'].lstrip()
+            if dt_iface and 'result' not in rout:
+                # The saved interface leaves the result type implicit.
+                body, _, end = iface.rpartition('\n')
+                iface = f"{body}\n{l_tmpl.replace('@@@NAME@@@', name)}\n{end}"
+            add(iface)
             add('end interface')
 
-    sargs = ', '.join([a for a in args if a not in extra_args])
+    sargs = ', '.join(
+        dt_actuals.get(a, a) for a in args if a not in extra_args)
 
     if not signature:
+        for line in dt_prolog:
+            add(line)
         if islogicalfunction(rout):
             add(f'{newname} = .not.(.not.{fortranname}({sargs}))')
         else:
@@ -275,6 +301,9 @@ def createsubrwrapper(rout, signature=0):
 
     useisoc = useiso_c_binding(rout)
     iso_use = _iso_fortran_env_use(rout, need_interface)
+    dt_uses, dt_locals, dt_prolog, dt_actuals = wrapper_prolog(rout, args)
+    useisoc = useisoc or bool(dt_actuals)
+    dt_iface = (not f90mode) and bool(dt_actuals) and not need_interface
     sargs = ', '.join(args)
     if f90mode:
         add(f"subroutine f2pywrap_{rout['modulename']}_{name} ({sargs})")
@@ -284,13 +313,18 @@ def createsubrwrapper(rout, signature=0):
             add(iso_use)
         if not signature:
             add(f"use {rout['modulename']}, only : {fortranname}")
+            for line in dt_uses:
+                add(line)
     else:
         add(f'subroutine f2pywrap{name} ({sargs})')
         if useisoc:
             add('use iso_c_binding')
         if iso_use:
             add(iso_use)
-        if not need_interface:
+        if not signature:
+            for line in dt_uses:
+                add(line)
+        if not need_interface and not dt_iface:
             add(f'external {fortranname}')
 
     if need_interface:
@@ -313,22 +347,28 @@ def createsubrwrapper(rout, signature=0):
         if a in dumped_args:
             continue
         add(var2fixfortran(vars, a, f90mode=f90mode))
+    if not signature:
+        for line in dt_locals:
+            add(line)
 
-    if need_interface:
+    if need_interface or dt_iface:
         if f90mode:
             # f90 module already defines needed interface
             pass
         else:
             add('interface')
-            for line in rout['saved_interface'].split('\n'):
+            for line in rout.get('saved_interface', '').split('\n'):
                 if line.lstrip().startswith('use ') and '__user__' in line:
                     continue
                 add(line)
             add('end interface')
 
-    sargs = ', '.join([a for a in args if a not in extra_args])
+    sargs = ', '.join(
+        dt_actuals.get(a, a) for a in args if a not in extra_args)
 
     if not signature:
+        for line in dt_prolog:
+            add(line)
         add(f'call {fortranname}({sargs})')
     if f90mode:
         add(f"end subroutine f2pywrap_{rout['modulename']}_{name}")

@@ -110,7 +110,9 @@ def isarray(var):
 
 
 def isscalar(var):
-    return not (isarray(var) or isstring(var) or isexternal(var))
+    # A derived-type handle is not a numeric scalar.
+    return not (isarray(var) or isstring(var) or isexternal(var)
+                or 'f2py_dt' in var)
 
 
 def iscomplex(var):
@@ -315,7 +317,8 @@ def issubroutine_wrap(rout):
     return issubroutine(rout) and hasassumedshape(rout)
 
 def isattr_value(var):
-    return 'value' in var.get('attrspec', [])
+    # value applies after c_f_pointer, so the handle stays a pointer.
+    return 'value' in var.get('attrspec', []) and 'f2py_dt' not in var
 
 
 def hasassumedshape(rout):
