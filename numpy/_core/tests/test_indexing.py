@@ -301,6 +301,15 @@ class TestIndexing:
                          [4, 0, 6],
                          [0, 8, 0]])
 
+    @pytest.mark.parametrize("dtype", ["i1", "i2", "f4", "f8", "c16"])
+    def test_boolean_indexing_groups(self, dtype):
+        # The mask is read eight items at a time and any nonzero byte is True
+        mask = np.array([1] * 8 + [0] * 8 + [0, 1, 2, 0, 255] * 5, dtype="u1")
+        a = np.arange(2 * mask.size).astype(dtype)
+        for arr in [a[:mask.size], a[::2], a[::-2]]:
+            expected = [x for x, m in zip(arr.tolist(), mask) if m]
+            assert_array_equal(arr[mask.view(bool)], expected)
+
     def test_boolean_indexing_list(self):
         # Regression test for #13715. It's a use-after-free bug which the
         # test won't directly catch, but it will show up in valgrind.

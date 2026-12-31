@@ -938,6 +938,38 @@ get_view_from_index(PyArrayObject *self, PyArrayObject **view,
 
 
 /*
+ * Copy the items that a boolean mask selects, eight at a time. The caller
+ * ensures that *src* and *mask* are contiguous.
+ * Every item of a mixed group is written, but the output only advances past
+ * selected ones, so the mask causes no branches. Stops when fewer than eight
+ * mask or output items are left and returns the number of mask items used.
+ */
+NPY_FINLINE npy_intp
+copy_masked_groups(char **dst_ptr, const char *dst_end, const char *src,
+                   const char *mask, npy_intp n, npy_intp itemsize)
+{
+    char *dst = *dst_ptr;
+    npy_intp i = 0;
+
+    for (; n - i >= 8 && dst_end - dst >= 8 * itemsize; i += 8) {
+        npy_uint64 group;
+        memcpy(&group, mask + i, 8);
+        if (group == 0x0101010101010101ULL) {
+            memcpy(dst, src + i * itemsize, 8 * itemsize);
+            dst += 8 * itemsize;
+        }
+        else if (group != 0) {
+            for (int j = 0; j < 8; j++) {
+                memcpy(dst, src + (i + j) * itemsize, itemsize);
+                dst += (mask[i + j] != 0) * itemsize;
+            }
+        }
+    }
+    *dst_ptr = dst;
+    return i;
+}
+
+/*
  * Implements boolean indexing. This produces a one-dimensional
  * array which picks out all of the elements of 'self' for which
  * the corresponding element of 'op' is True.
@@ -1041,12 +1073,46 @@ array_boolean_subscript(PyArrayObject *self,
         self_stride = innerstrides[0];
         bmask_stride = innerstrides[1];
         npy_intp strides[2] = {self_stride, itemsize};
+        const char *ret_end = ret_data + size * itemsize;
+        /* without references a plain memcpy of each item is enough */
+        int trivial_copy = (self_stride == itemsize && bmask_stride == 1 &&
+                            dtype == ret_dtype && !PyDataType_REFCHK(dtype));
 
         int res = 0;
         do {
             innersize = *NpyIter_GetInnerLoopSizePtr(iter);
             self_data = dataptrs[0];
             bmask_data = dataptrs[1];
+
+            if (trivial_copy) {
+                npy_intp done = 0;
+                /* constant sizes so compiler replaces memcpy */
+                switch (itemsize) {
+                    case 1:
+                        done = copy_masked_groups(&ret_data, ret_end, self_data,
+                                bmask_data, innersize, 1);
+                        break;
+                    case 2:
+                        done = copy_masked_groups(&ret_data, ret_end, self_data,
+                                bmask_data, innersize, 2);
+                        break;
+                    case 4:
+                        done = copy_masked_groups(&ret_data, ret_end, self_data,
+                                bmask_data, innersize, 4);
+                        break;
+                    case 8:
+                        done = copy_masked_groups(&ret_data, ret_end, self_data,
+                                bmask_data, innersize, 8);
+                        break;
+                    case 16:
+                        done = copy_masked_groups(&ret_data, ret_end, self_data,
+                                bmask_data, innersize, 16);
+                        break;
+                }
+                self_data += done * itemsize;
+                bmask_data += done;
+                innersize -= done;
+            }
 
             while (innersize > 0) {
                 /* Skip masked values */
