@@ -3464,9 +3464,8 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
     NpyIter_AxisData *reduce_axisdata = NIT_INDEX_AXISDATA(axisdata, bufferdata->outerdim);
     npy_intp *reduce_strides = NAD_STRIDES(reduce_axisdata);
 
-    /* combined cast flags, the new cast flags for each cast: */
+    /* combined cast flags */
     NPY_ARRAYMETHOD_FLAGS cflags = PyArrayMethod_MINIMAL_FLAGS;
-    NPY_ARRAYMETHOD_FLAGS nc_flags;
 
     for (iop = 0; iop < nop; ++iop) {
         npyiter_opitflags flags = op_itflags[iop];
@@ -3507,12 +3506,12 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                                         PyArray_DESCR(op[iop]),
                                         op_dtype[iop],
                                         move_references,
-                                        &transferinfo[iop].read,
-                                        &nc_flags) < 0) {
+                                        &transferinfo[iop].read) < 0) {
                     iop -= 1;  /* This one cannot be cleaned up yet. */
                     goto fail;
                 }
-                cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);
+                cflags = PyArrayMethod_COMBINED_FLAGS(
+                        cflags, transferinfo[iop].read.method_flags);
             }
             else {
                 transferinfo[iop].read.func = NULL;
@@ -3540,11 +3539,11 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                             PyArray_DESCR(op[iop]),
                             mask_dtype,
                             move_references,
-                            &transferinfo[iop].write,
-                            &nc_flags) < 0) {
+                            &transferinfo[iop].write) < 0) {
                         goto fail;
                     }
-                    cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);
+                    cflags = PyArrayMethod_COMBINED_FLAGS(
+                            cflags, transferinfo[iop].write.method_flags);
                 }
                 else {
                     if (PyArray_GetDTypeTransferFunction(
@@ -3554,11 +3553,11 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                             op_dtype[iop],
                             PyArray_DESCR(op[iop]),
                             move_references,
-                            &transferinfo[iop].write,
-                            &nc_flags) < 0) {
+                            &transferinfo[iop].write) < 0) {
                         goto fail;
                     }
-                    cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);
+                    cflags = PyArrayMethod_COMBINED_FLAGS(
+                            cflags, transferinfo[iop].write.method_flags);
                 }
             }
             else {
@@ -3575,10 +3574,11 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                 if (PyArray_GetClearFunction(
                         aligned,
                         op_dtype[iop]->elsize, op_dtype[iop],
-                        &transferinfo[iop].clear, &nc_flags) < 0) {
+                        &transferinfo[iop].clear) < 0) {
                     goto fail;
                 }
-                cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);
+                cflags = PyArrayMethod_COMBINED_FLAGS(
+                        cflags, transferinfo[iop].clear.method_flags);
             }
             else {
                 transferinfo[iop].clear.func = NULL;

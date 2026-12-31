@@ -791,13 +791,12 @@ PyArray_NewFromDescr_int(
          */
 
         /* float errors do not matter and we do not release GIL */
-        NPY_ARRAYMETHOD_FLAGS zero_flags;
         PyArrayMethod_GetTraverseLoop *get_fill_zero_loop =
             NPY_DT_SLOTS(NPY_DTYPE(descr))->get_fill_zero_loop;
         if (get_fill_zero_loop != NULL) {
             if (get_fill_zero_loop(
                     NULL, descr, 1, descr->elsize, &(fill_zero_info.func),
-                    &(fill_zero_info.auxdata), &zero_flags) < 0) {
+                    &(fill_zero_info.auxdata), &(fill_zero_info.method_flags)) < 0) {
                 goto fail;
             }
         }
@@ -2781,18 +2780,18 @@ PyArray_CopyAsFlat(PyArrayObject *dst, PyArrayObject *src, NPY_ORDER order)
     }
 
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
     if (PyArray_GetDTypeTransferFunction(
                     IsUintAligned(src) && IsAligned(src) &&
                     IsUintAligned(dst) && IsAligned(dst),
                     src_stride, dst_stride,
                     PyArray_DESCR(src), PyArray_DESCR(dst),
                     0,
-                    &cast_info, &flags) < 0) {
+                    &cast_info) < 0) {
         NpyIter_Deallocate(dst_iter);
         NpyIter_Deallocate(src_iter);
         return -1;
     }
+    NPY_ARRAYMETHOD_FLAGS flags = cast_info.method_flags;
     /* No need to worry about API use in unbuffered iterator */
     int needs_api = (flags & NPY_METH_REQUIRES_PYAPI) != 0;
     if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {

@@ -43,9 +43,8 @@ PyArray_ClearBuffer(
 
     NPY_traverse_info clear_info;
     /* Flags unused: float errors do not matter and we do not release GIL */
-    NPY_ARRAYMETHOD_FLAGS flags_unused;
     if (PyArray_GetClearFunction(
-            aligned, stride, descr, &clear_info, &flags_unused) < 0) {
+            aligned, stride, descr, &clear_info) < 0) {
         return -1;
     }
 
@@ -76,13 +75,12 @@ PyArray_ZeroContiguousBuffer(
     NPY_traverse_info zero_info;
     NPY_traverse_info_init(&zero_info);
     /* Flags unused: float errors do not matter and we do not release GIL */
-    NPY_ARRAYMETHOD_FLAGS flags_unused;
     PyArrayMethod_GetTraverseLoop *get_fill_zero_loop =
             NPY_DT_SLOTS(NPY_DTYPE(descr))->get_fill_zero_loop;
     if (get_fill_zero_loop != NULL) {
         if (get_fill_zero_loop(
                     NULL, descr, aligned, descr->elsize, &(zero_info.func),
-                    &(zero_info.auxdata), &flags_unused) < 0) {
+                    &(zero_info.auxdata), &(zero_info.method_flags)) < 0) {
             return -1;
         }
     }
@@ -143,9 +141,8 @@ PyArray_ZeroContiguousBuffer(
     npy_intp inner_shape = shape_it[0];
     NPY_traverse_info clear_info;
     /* Flags unused: float errors do not matter and we do not release GIL */
-    NPY_ARRAYMETHOD_FLAGS flags_unused;
     if (PyArray_GetClearFunction(
-            aligned, inner_stride, descr, &clear_info, &flags_unused) < 0) {
+            aligned, inner_stride, descr, &clear_info) < 0) {
         return -1;
     }
     NPY_RAW_ITER_START(idim, ndim, coord, shape_it) {

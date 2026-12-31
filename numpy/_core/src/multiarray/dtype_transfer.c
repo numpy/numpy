@@ -270,15 +270,14 @@ any_to_object_get_loop(
     NPY_traverse_info_init(&data->decref_src);
 
     if (move_references && PyDataType_REFCHK(context->descriptors[0])) {
-        NPY_ARRAYMETHOD_FLAGS clear_flags;
         if (PyArray_GetClearFunction(
                 aligned, strides[0], context->descriptors[0],
-                &data->decref_src, &clear_flags) < 0)  {
+                &data->decref_src) < 0)  {
             NPY_AUXDATA_FREE(*out_transferdata);
             *out_transferdata = NULL;
             return -1;
         }
-        *flags = PyArrayMethod_COMBINED_FLAGS(*flags, clear_flags);
+        *flags = PyArrayMethod_COMBINED_FLAGS(*flags, data->decref_src.method_flags);
     }
     return 0;
 }
@@ -1522,22 +1521,21 @@ get_one_to_n_transfer_function(int aligned,
                     0, dst_dtype->elsize,
                     src_dtype, dst_dtype,
                     0,
-                    &data->wrapped,
-                    out_flags) < 0) {
+                    &data->wrapped) < 0) {
         NPY_AUXDATA_FREE((NpyAuxData *)data);
         return -1;
     }
+    *out_flags = data->wrapped.method_flags;
 
     /* If the src object will need a DECREF, set src_dtype */
     if (move_references && PyDataType_REFCHK(src_dtype)) {
-        NPY_ARRAYMETHOD_FLAGS clear_flags;
         if (PyArray_GetClearFunction(
                 aligned, src_stride, src_dtype,
-                &data->decref_src, &clear_flags) < 0) {
+                &data->decref_src) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }
-        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, clear_flags);
+        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, data->decref_src.method_flags);
     }
 
     if (data->decref_src.func == NULL) {
@@ -1692,11 +1690,11 @@ get_n_to_n_transfer_function(int aligned,
                     src_stride, dst_stride,
                     src_dtype, dst_dtype,
                     move_references,
-                    &data->wrapped,
-                    out_flags) < 0) {
+                    &data->wrapped) < 0) {
         NPY_AUXDATA_FREE((NpyAuxData *)data);
         return -1;
     }
+    *out_flags = data->wrapped.method_flags;
 
     if (N == 1) {
         /*
@@ -1939,30 +1937,32 @@ get_subarray_broadcast_transfer_function(int aligned,
                     src_dtype->elsize, dst_dtype->elsize,
                     src_dtype, dst_dtype,
                     0,
-                    &data->wrapped,
-                    out_flags) < 0) {
+                    &data->wrapped) < 0) {
         NPY_AUXDATA_FREE((NpyAuxData *)data);
         return -1;
     }
+    *out_flags = data->wrapped.method_flags;
 
     /* If the src object will need a DECREF */
     if (move_references && PyDataType_REFCHK(src_dtype)) {
         if (PyArray_GetClearFunction(aligned,
                         src_dtype->elsize, src_dtype,
-                        &data->decref_src, out_flags) < 0) {
+                        &data->decref_src) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }
+        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, data->decref_src.method_flags);
     }
 
     /* If the dst object needs a DECREF to set it to NULL */
     if (PyDataType_REFCHK(dst_dtype)) {
         if (PyArray_GetClearFunction(aligned,
                         dst_dtype->elsize, dst_dtype,
-                        &data->decref_dst, out_flags) < 0) {
+                        &data->decref_dst) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }
+        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, data->decref_dst.method_flags);
     }
 
     /* Calculate the broadcasting and set the offsets */
@@ -2322,17 +2322,16 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
                 PyMem_Free(data);
                 return -1;
             }
-            NPY_ARRAYMETHOD_FLAGS field_flags;
             if (PyArray_GetDTypeTransferFunction(0,
                                     src_stride, dst_stride,
                                     src_dtype, dst_fld_dtype,
                                     0,
-                                    &data->fields[i].info,
-                                    &field_flags) < 0) {
+                                    &data->fields[i].info) < 0) {
                 NPY_AUXDATA_FREE((NpyAuxData *)data);
                 return -1;
             }
-            *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, field_flags);
+            *out_flags = PyArrayMethod_COMBINED_FLAGS(
+                    *out_flags, data->fields[i].info.method_flags);
             data->fields[i].src_offset = 0;
             data->fields[i].dst_offset = dst_offset;
             data->field_count++;
@@ -2342,14 +2341,12 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
          * If references should be decrefd in src, add a clear function.
          */
         if (move_references && PyDataType_REFCHK(src_dtype)) {
-            NPY_ARRAYMETHOD_FLAGS clear_flags;
             if (PyArray_GetClearFunction(
-                    0, src_stride, src_dtype, &data->decref_src,
-                    &clear_flags) < 0) {
+                    0, src_stride, src_dtype, &data->decref_src) < 0) {
                 NPY_AUXDATA_FREE((NpyAuxData *)data);
                 return -1;
             }
-            *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, clear_flags);
+            *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, data->decref_src.method_flags);
         }
 
         *out_stransfer = &_strided_to_strided_field_transfer;
@@ -2391,11 +2388,11 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
                                              src_stride, dst_stride,
                                              src_fld_dtype, dst_dtype,
                                              move_references,
-                                             &data->fields[0].info,
-                                             out_flags) < 0) {
+                                             &data->fields[0].info) < 0) {
             PyMem_Free(data);
             return -1;
         }
+        *out_flags = data->fields[0].info.method_flags;
         data->fields[0].src_offset = src_offset;
         data->fields[0].dst_offset = 0;
         data->field_count = 1;
@@ -2446,17 +2443,15 @@ get_fields_transfer_function(int NPY_UNUSED(aligned),
             return -1;
         }
 
-        NPY_ARRAYMETHOD_FLAGS field_flags;
         if (PyArray_GetDTypeTransferFunction(0,
                                              src_stride, dst_stride,
                                              src_fld_dtype, dst_fld_dtype,
                                              move_references,
-                                             &data->fields[i].info,
-                                             &field_flags) < 0) {
+                                             &data->fields[i].info) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }
-        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, field_flags);
+        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, data->fields[i].info.method_flags);
         data->fields[i].src_offset = src_offset;
         data->fields[i].dst_offset = dst_offset;
         data->field_count++;
@@ -2960,7 +2955,7 @@ define_cast_for_descrs(
         npy_intp src_stride, npy_intp dst_stride,
         PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
         int move_references,
-        NPY_cast_info *cast_info, NPY_ARRAYMETHOD_FLAGS *out_flags)
+        NPY_cast_info *cast_info)
 {
     assert(dst_dtype != NULL);  /* Was previously used for decref */
 
@@ -2973,7 +2968,8 @@ define_cast_for_descrs(
     /* `view_offset` passed to `init_cast_info` but unused for the main cast */
     npy_intp view_offset = NPY_MIN_INTP;
     NPY_CASTING casting = -1;
-    *out_flags = PyArrayMethod_MINIMAL_FLAGS;
+    /* Combined flags of all steps */
+    NPY_ARRAYMETHOD_FLAGS flags = PyArrayMethod_MINIMAL_FLAGS;
 
     if (init_cast_info(
             cast_info, &casting, &view_offset, src_dtype, dst_dtype, 1) < 0) {
@@ -3015,16 +3011,16 @@ define_cast_for_descrs(
             /* Fetch the cast function and set up */
             PyArrayMethod_Context *context = &castdata.from.context;
             npy_intp strides[2] = {src_stride, cast_info->descriptors[0]->elsize};
-            NPY_ARRAYMETHOD_FLAGS flags;
             if (context->method->get_strided_loop(
                     context, aligned, move_references, strides,
-                    &castdata.from.func, &castdata.from.auxdata, &flags) < 0) {
+                    &castdata.from.func, &castdata.from.auxdata,
+                    &castdata.from.method_flags) < 0) {
                 _clear_cast_info_after_get_loop_failure(&castdata.from);
                 goto fail;
             }
             assert(castdata.from.func != NULL);
 
-            *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, flags);
+            flags = PyArrayMethod_COMBINED_FLAGS(flags, castdata.from.method_flags);
             /* The main cast now uses a buffered input: */
             src_stride = strides[1];
             move_references = 1;  /* main cast has to clear the buffer */
@@ -3054,16 +3050,16 @@ define_cast_for_descrs(
             /* Fetch the cast function and set up */
             PyArrayMethod_Context *context = &castdata.to.context;
             npy_intp strides[2] = {cast_info->descriptors[1]->elsize, dst_stride};
-            NPY_ARRAYMETHOD_FLAGS flags;
             if (context->method->get_strided_loop(
                     context, aligned, 1 /* clear buffer */, strides,
-                    &castdata.to.func, &castdata.to.auxdata, &flags) < 0) {
+                    &castdata.to.func, &castdata.to.auxdata,
+                    &castdata.to.method_flags) < 0) {
                 _clear_cast_info_after_get_loop_failure(&castdata.to);
                 goto fail;
             }
             assert(castdata.to.func != NULL);
 
-            *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, flags);
+            flags = PyArrayMethod_COMBINED_FLAGS(flags, castdata.to.method_flags);
             /* The main cast now uses a buffered input: */
             dst_stride = strides[0];
             if (castdata.from.func != NULL) {
@@ -3076,15 +3072,14 @@ define_cast_for_descrs(
     /* Fetch the main cast function (with updated values) */
     PyArrayMethod_Context *context = &cast_info->context;
     npy_intp strides[2] = {src_stride, dst_stride};
-    NPY_ARRAYMETHOD_FLAGS flags;
     if (context->method->get_strided_loop(
             context, aligned, move_references, strides,
-            &cast_info->func, &cast_info->auxdata, &flags) < 0) {
+            &cast_info->func, &cast_info->auxdata, &cast_info->method_flags) < 0) {
         _clear_cast_info_after_get_loop_failure(cast_info);
         goto fail;
     }
 
-    *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, flags);
+    flags = PyArrayMethod_COMBINED_FLAGS(flags, cast_info->method_flags);
 
     if (castdata.from.func == NULL && castdata.to.func == NULL) {
         /* Most of the time, there will be only one step required. */
@@ -3097,6 +3092,7 @@ define_cast_for_descrs(
     Py_INCREF(dst_dtype);
     cast_info->descriptors[1] = dst_dtype;
     cast_info->context.method = NULL;
+    cast_info->method_flags = flags;
 
     cast_info->func = &_strided_to_strided_multistep_cast;
     cast_info->auxdata = _multistep_cast_auxdata_clone_int(&castdata, 1);
@@ -3120,13 +3116,12 @@ PyArray_GetDTypeTransferFunction(int aligned,
                             npy_intp src_stride, npy_intp dst_stride,
                             PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
                             int move_references,
-                            NPY_cast_info *cast_info,
-                            NPY_ARRAYMETHOD_FLAGS *out_flags)
+                            NPY_cast_info *cast_info)
 {
     return define_cast_for_descrs(aligned,
             src_stride, dst_stride,
             src_dtype, dst_dtype, move_references,
-            cast_info, out_flags);
+            cast_info);
 }
 
 
@@ -3194,27 +3189,25 @@ wrap_aligned_transferfunction(
      *       have an explicit implementation instead if we want performance.
      */
     if (must_wrap || src_wrapped_dtype != src_dtype) {
-        NPY_ARRAYMETHOD_FLAGS flags;
         if (PyArray_GetDTypeTransferFunction(aligned,
                 src_stride, castdata.main.descriptors[0]->elsize,
                 src_dtype, castdata.main.descriptors[0], 0,
-                &castdata.from, &flags) < 0) {
+                &castdata.from) < 0) {
             goto fail;
         }
-        if (flags & NPY_METH_REQUIRES_PYAPI) {
+        if (castdata.from.method_flags & NPY_METH_REQUIRES_PYAPI) {
             *out_needs_api = 1;
         }
     }
     if (must_wrap || dst_wrapped_dtype != dst_dtype) {
-        NPY_ARRAYMETHOD_FLAGS flags;
         if (PyArray_GetDTypeTransferFunction(aligned,
                 castdata.main.descriptors[1]->elsize, dst_stride,
                 castdata.main.descriptors[1], dst_dtype,
                 1,  /* clear buffer if it includes references */
-                &castdata.to, &flags) < 0) {
+                &castdata.to) < 0) {
             goto fail;
         }
-        if (flags & NPY_METH_REQUIRES_PYAPI) {
+        if (castdata.to.method_flags & NPY_METH_REQUIRES_PYAPI) {
             *out_needs_api = 1;
         }
     }
@@ -3340,8 +3333,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
                             PyArray_Descr *dst_dtype,
                             PyArray_Descr *mask_dtype,
                             int move_references,
-                            NPY_cast_info *cast_info,
-                            NPY_ARRAYMETHOD_FLAGS *out_flags)
+                            NPY_cast_info *cast_info)
 {
     NPY_cast_info_init(cast_info);
 
@@ -3368,22 +3360,22 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
                                 src_stride, dst_stride,
                                 src_dtype, dst_dtype,
                                 move_references,
-                                &data->wrapped,
-                                out_flags) < 0) {
+                                &data->wrapped) < 0) {
         PyMem_Free(data);
         return -1;
     }
+    cast_info->method_flags = data->wrapped.method_flags;
 
     /* If the src object will need a DECREF, get a function to handle that */
     if (move_references && PyDataType_REFCHK(src_dtype)) {
-        NPY_ARRAYMETHOD_FLAGS clear_flags;
         if (PyArray_GetClearFunction(
                 aligned, src_stride, src_dtype,
-                &data->decref_src, &clear_flags) < 0) {
+                &data->decref_src) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }
-        *out_flags = PyArrayMethod_COMBINED_FLAGS(*out_flags, clear_flags);
+        cast_info->method_flags = PyArrayMethod_COMBINED_FLAGS(
+                cast_info->method_flags, data->decref_src.method_flags);
         cast_info->func = (PyArrayMethod_StridedLoop *)
                 &_strided_masked_wrapper_clear_function;
     }
@@ -3435,15 +3427,14 @@ PyArray_CastRawArrays(npy_intp count,
 
     /* Get the function to do the casting */
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
     if (PyArray_GetDTypeTransferFunction(aligned,
                         src_stride, dst_stride,
                         src_dtype, dst_dtype,
                         move_references,
-                        &cast_info,
-                        &flags) < 0) {
+                        &cast_info) < 0) {
         return -1;
     }
+    NPY_ARRAYMETHOD_FLAGS flags = cast_info.method_flags;
 
     if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
         npy_clear_floatstatus_barrier((char*)&cast_info);

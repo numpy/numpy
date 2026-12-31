@@ -681,7 +681,6 @@ array_flat_set(PyArrayObject *self, PyObject *val, void *NPY_UNUSED(ignored))
         /* reference dtypes have copyswap, but the transfer path handles
            refcounts and is better for structured dtypes */
         NPY_cast_info cast_info;
-        NPY_ARRAYMETHOD_FLAGS transfer_flags = 0;
         npy_intp one = 1;
         npy_intp itemsize = PyArray_ITEMSIZE(self);
         npy_intp transfer_strides[2] = {itemsize, itemsize};
@@ -691,7 +690,7 @@ array_flat_set(PyArrayObject *self, PyObject *val, void *NPY_UNUSED(ignored))
                 IsUintAligned(self) && IsUintAligned(arr),
                 itemsize, itemsize,
                 PyArray_DESCR(arr), PyArray_DESCR(self), 0,
-                &cast_info, &transfer_flags) < 0) {
+                &cast_info) < 0) {
             goto exit;
         }
         while (selfit->index < selfit->size) {

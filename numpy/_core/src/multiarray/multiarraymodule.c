@@ -3437,9 +3437,6 @@ PyArray_Where(PyObject *condition, PyObject *x, PyObject *y)
     ret = (PyObject*)NpyIter_GetOperandArray(iter)[0];
     PyArray_Descr *ret_dt = PyArray_DESCR((PyArrayObject *)ret);
 
-    NPY_ARRAYMETHOD_FLAGS x_transfer_flags = 0;
-    NPY_ARRAYMETHOD_FLAGS y_transfer_flags = 0;
-
     npy_intp x_strides[2] = {x_dt->elsize, itemsize};
     npy_intp y_strides[2] = {y_dt->elsize, itemsize};
     npy_intp one = 1;
@@ -3450,19 +3447,19 @@ PyArray_Where(PyObject *condition, PyObject *x, PyObject *y)
         if (PyArray_GetDTypeTransferFunction(
                     1, x_strides[0], x_strides[1],
                     PyArray_DESCR(op_in[2]), ret_dt, 0,
-                    &x_cast_info, &x_transfer_flags) < 0) {
+                    &x_cast_info) < 0) {
             goto fail;
         }
         if (PyArray_GetDTypeTransferFunction(
                     1, y_strides[0], y_strides[1],
                     PyArray_DESCR(op_in[3]), ret_dt, 0,
-                    &y_cast_info, &y_transfer_flags) < 0) {
+                    &y_cast_info) < 0) {
             goto fail;
         }
     }
 
     NPY_ARRAYMETHOD_FLAGS transfer_flags = PyArrayMethod_COMBINED_FLAGS(
-        x_transfer_flags, y_transfer_flags);
+        x_cast_info.method_flags, y_cast_info.method_flags);
     transfer_flags = PyArrayMethod_COMBINED_FLAGS(
         transfer_flags, NpyIter_GetTransferFlags(iter));
 
