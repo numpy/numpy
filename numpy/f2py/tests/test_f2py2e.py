@@ -177,6 +177,39 @@ def test_gh23598_warn(capfd, gh23598_warn, monkeypatch):
         assert "intproductf2pywrap, intpr" not in wrapper
 
 
+@pytest.mark.parametrize("module", [False, True])
+def test_gh33903_kind_imports(tmp_path, monkeypatch, module):
+    paths = get_io_paths(tmp_path / "demo.f90", mname="test")
+    if module:
+        source = """\
+            module counts
+                use iso_fortran_env, only: int32
+            contains
+                function count_items(x) result(n)
+                    use precision_kinds, only: real64
+                    real(kind=real64), intent(in) :: x(:)
+                    integer(kind=int32) :: n
+                    n = size(x)
+                end function count_items
+            end module counts
+            """
+    else:
+        source = """\
+            subroutine demo(x)
+                use precision_kinds, only: real64
+                real(kind=real64), intent(in) :: x(:)
+            end subroutine demo
+            """
+    paths.f90inp.write_text(textwrap.dedent(source), encoding="ascii")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["f2py", "-m", "test", paths.f90inp.name])
+    f2pycli()
+    wrapper = paths.wrap90.read_text().split("interface", 1)[0]
+    assert "use precision_kinds, only: real64" in wrapper
+    imports = re.findall(r"use iso_fortran_env.*", wrapper)
+    assert imports == (["use iso_fortran_env, only: int32"] if module else [])
+
+
 def test_gen_pyf(capfd, hello_world_f90, monkeypatch):
     """Ensures that a signature file is generated via the CLI
     CLI :: -h
