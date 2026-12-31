@@ -235,6 +235,7 @@ NpyDatetime_ParseISO8601Datetime(
 {
     int year_leap = 0;
     int i, numdigits;
+    int year_sign = 1;
     char const *substr;
     Py_ssize_t sublen;
     NPY_DATETIMEUNIT bestunit;
@@ -384,8 +385,9 @@ NpyDatetime_ParseISO8601Datetime(
         --sublen;
     }
 
-    /* Leading '-' sign for negative year */
+    /* Parse the optional year sign */
     if (sublen > 0 && (*substr == '-' || *substr == '+')) {
+        year_sign = (*substr == '-') ? -1 : 1;
         ++substr;
         --sublen;
     }
@@ -402,10 +404,9 @@ NpyDatetime_ParseISO8601Datetime(
         --sublen;
     }
 
-    /* Negate the year if necessary */
-    if (str[0] == '-') {
-        out->year = -out->year;
-    }
+    /* Apply the year sign */
+    out->year *= year_sign;
+
     /* Check whether it's a leap-year */
     year_leap = is_leapyear(out->year);
 

@@ -1,0 +1,4 @@
+* `numpy.datetime64` now correctly parses negative years in datetime
+  strings with leading whitespace, which were previously interpreted
+  as positive years.
+  
