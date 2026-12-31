@@ -141,6 +141,22 @@ Note that the ``base`` attribute should not be used to determine
 if an ndarray object is *new*; only if it is a view or a copy
 of another ndarray.
 
+The ``base`` attribute alone cannot tell you whether an operation copied
+the data. If an operation returns the input itself and the input owns its
+data, the result's ``base`` is ``None`` even though nothing was copied.
+To check whether the input and result share memory, use
+:func:`numpy.shares_memory`::
+
+    >>> import numpy as np
+    >>> a = np.arange(6)
+    >>> b = np.asarray(a)  # nothing to convert
+    >>> b is a
+    True
+    >>> b.base is None
+    True
+    >>> np.shares_memory(a, b)
+    True
+
 .. Every entry checked with np.shares_memory against numpy 2.6.0.dev0.
 
 Which operations return views
@@ -251,12 +267,14 @@ Converting and changing dtype
      - Behaves as :func:`numpy.asarray`, after raising on NaN or infinity.
    * - :func:`numpy.ascontiguousarray`
      - View or copy
-     - The input itself when it is already C-contiguous, otherwise a copy.
-       0-d input gives a new one-element view.
+     - The input itself, or a view for 0-d input, when it is already
+       C-contiguous and no ``dtype`` conversion is needed, otherwise a
+       copy. A 0-d input is returned as a 1-d array of shape ``(1,)``.
    * - :func:`numpy.asfortranarray`
      - View or copy
-     - The input itself when it is already Fortran-contiguous, otherwise a
-       copy. 0-d input gives a new one-element view.
+     - The input itself, or a view for 0-d input, when it is already
+       Fortran-contiguous and no ``dtype`` conversion is needed, otherwise
+       a copy. A 0-d input is returned as a 1-d array of shape ``(1,)``.
    * - :func:`numpy.require`
      - View or copy
      - The input itself when it already meets every requirement, otherwise a
@@ -296,12 +314,16 @@ Real and imaginary parts
      - Notes
    * - :func:`numpy.real`, :attr:`numpy.ndarray.real`
      - View or copy
-     - A view of the real parts for a complex dtype. The input itself for a
-       real dtype. A read-only copy for an object dtype.
+     - A view of the real parts for complex dtypes. For object arrays, a
+       read-only array containing each element's ``.real`` value, or
+       the element itself if the attribute is absent. For other dtypes,
+       the input itself.
    * - :func:`numpy.imag`, :attr:`numpy.ndarray.imag`
      - View or copy
-     - A view of the imaginary parts for a complex dtype. Otherwise a new
-       read-only array of zeros, since there is nothing to view.
+     - A view of the imaginary parts for complex dtypes. For object
+       arrays, a read-only array containing each element's ``.imag``
+       value, or zero if the attribute is absent. For other dtypes,
+       a read-only array of zeros.
 
 
 Diagonals and triangles
