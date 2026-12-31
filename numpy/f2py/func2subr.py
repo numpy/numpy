@@ -92,6 +92,31 @@ def useiso_fortran_env(rout):
             return True
     return useisof
 
+def _iso_fortran_env_use(rout, need_interface):
+    if not useiso_fortran_env(rout):
+        return None
+    if not need_interface or not rout.get('use'):
+        return 'use iso_fortran_env'
+
+    declared = {
+        var.get('kindselector', {}).get('kind')
+        for var in rout['vars'].values()
+    }
+    kinds = isof_kindmap.keys() & declared
+    if any(str(kind).lower() in isof_kindmap for kind in declared - kinds):
+        return 'use iso_fortran_env'
+    provided = {
+        name.lower()
+        for module, imports in rout['use'].items() if '__user__' not in module
+        for name in imports.get('map', {})
+    }
+    if kinds.isdisjoint(provided):
+        return 'use iso_fortran_env'
+    missing = kinds - provided
+    if missing:
+        return f"use iso_fortran_env, only: {', '.join(sorted(missing))}"
+    return None
+
 def createfuncwrapper(rout, signature=0):
     assert isfunction(rout)
 
@@ -139,7 +164,7 @@ def createfuncwrapper(rout, signature=0):
     rl = None
 
     useisoc = useiso_c_binding(rout)
-    useisof = useiso_fortran_env(rout)
+    iso_use = _iso_fortran_env_use(rout, need_interface)
     sargs = ', '.join(args)
     if f90mode:
         # gh-23598 fix warning
@@ -153,14 +178,14 @@ def createfuncwrapper(rout, signature=0):
             add(f"use {rout['modulename']}, only : {fortranname}")
         if useisoc:
             add('use iso_c_binding')
-        if useisof:
-            add('use iso_fortran_env')
+        if iso_use:
+            add(iso_use)
     else:
         add(f'subroutine f2pywrap{name} ({sargs})')
         if useisoc:
             add('use iso_c_binding')
-        if useisof:
-            add('use iso_fortran_env')
+        if iso_use:
+            add(iso_use)
         if not need_interface:
             add(f'external {fortranname}')
             rl = l_tmpl.replace('@@@NAME@@@', '') + ' ' + fortranname
@@ -249,22 +274,22 @@ def createsubrwrapper(rout, signature=0):
     args = rout['args']
 
     useisoc = useiso_c_binding(rout)
-    useisof = useiso_fortran_env(rout)
+    iso_use = _iso_fortran_env_use(rout, need_interface)
     sargs = ', '.join(args)
     if f90mode:
         add(f"subroutine f2pywrap_{rout['modulename']}_{name} ({sargs})")
         if useisoc:
             add('use iso_c_binding')
-        if useisof:
-            add('use iso_fortran_env')
+        if iso_use:
+            add(iso_use)
         if not signature:
             add(f"use {rout['modulename']}, only : {fortranname}")
     else:
         add(f'subroutine f2pywrap{name} ({sargs})')
         if useisoc:
             add('use iso_c_binding')
-        if useisof:
-            add('use iso_fortran_env')
+        if iso_use:
+            add(iso_use)
         if not need_interface:
             add(f'external {fortranname}')
 
