@@ -1,0 +1,6 @@
+Scalar derived types in ``f2py``
+--------------------------------
+``f2py`` now wraps Fortran derived types whose public components are scalar
+integers, reals, logicals or complexes as Python classes. Each instance owns
+a Fortran object and can be passed to procedures that take that type.
+See :ref:`f2py-derived-types`.
