@@ -1,0 +1,7 @@
+Assignments between overlapping slices preserve source values
+-------------------------------------------------------------
+Assigning between overlapping one-dimensional slices with different strides
+could overwrite values before reading them. For example, ``x[::2] = x[:3]``
+now gives the same result as ``x[::2] = x[:3].copy()`` for a five-element
+array. This fix also applies to `numpy.copyto` and assignments through
+`numpy.ndarray.flat`.
