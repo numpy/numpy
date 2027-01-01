@@ -2454,7 +2454,7 @@ def isclose(a, b, rtol=1.e-5, atol=1.e-8, equal_nan=False):
         y = float(y)
 
     # atol and rtol can be arrays, but are plain floats by default.
-    if type(atol) is float and type(rtol) is float:
+    if isinstance(atol, float) and isinstance(rtol, float):
         tolerances_are_finite = math.isfinite(atol) and math.isfinite(rtol)
     else:
         tolerances_are_finite = (np.all(np.isfinite(atol))
