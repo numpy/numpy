@@ -92,6 +92,28 @@ class TestFromrecords:
         x1[1] = 34
         assert_equal(r.a, np.array([1, 2, 3, 4]))
 
+    @pytest.mark.parametrize("fields", [
+        [('foo', np.int32, 2), ('bar', np.int32)],
+        [('bar', np.int32), ('foo', np.int32, (2, 3))],
+    ])
+    def test_fromarrays_empty_subarray(self, fields):
+        # gh-15470
+        dtype = np.dtype(fields)
+        r = np.rec.fromarrays([[], []], dtype=dtype)
+        assert_equal(r.shape, (0,))
+        assert_equal(r.dtype, dtype)
+        assert_equal(r.foo.shape, (0,) + dtype['foo'].shape)
+
+    def test_fromarrays_zero_length_field(self):
+        # A zero-length field can still describe a single scalar record.
+        r = np.rec.fromarrays([[]], dtype=[('foo', np.int32, (0,))])
+        assert_equal(r.shape, ())
+
+    def test_fromarrays_empty_subarray_mismatch(self):
+        dtype = [('foo', np.int32, 2), ('bar', np.int32)]
+        with pytest.raises(ValueError, match="array-shape mismatch in array 1"):
+            np.rec.fromarrays([[], [1]], dtype=dtype)
+
     def test_recarray_fromfile(self):
         data_dir = path.join(path.dirname(__file__), 'data')
         filename = path.join(data_dir, 'recarray_from_file.fits')

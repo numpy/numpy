@@ -647,7 +647,9 @@ def fromarrays(arrayList, dtype=None, shape=None, formats=None,
 
     d0 = descr[0].shape
     nn = len(d0)
-    if nn > 0:
+    # A flat empty column has no subarray axes to strip, unless its
+    # zero-length axis belongs to the field itself.
+    if nn > 0 and (shape != (0,) or d0[-1] == 0):
         shape = shape[:-nn]
 
     _array = recarray(shape, descr)
@@ -655,6 +657,9 @@ def fromarrays(arrayList, dtype=None, shape=None, formats=None,
     # populate the record array (makes a copy)
     for k, obj in enumerate(arrayList):
         nn = descr[k].ndim
+        if nn and obj.shape == shape == (0,):
+            # Restore the trailing field dimensions missing from [].
+            obj = obj.reshape(shape + descr[k].shape)
         testshape = obj.shape[:obj.ndim - nn]
         name = _names[k]
         if testshape != shape:
