@@ -202,3 +202,100 @@ class TestDerivedTypes(util.F2PyTest):
         text = crack2fortran(crackfortran([str(src)]))
         assert "type, private :: secret" in text
         assert "type, private :: shown" not in text
+
+
+@pytest.mark.slow
+class TestDerivedTypeNames(util.F2PyTest):
+    sources = [
+        util.getpath("tests", "src", "derived_types", "derived_names.f90"),
+    ]
+
+    def test_long_and_colliding_names(self):
+        mod = self.module.reaction_path_model
+        a = mod.saddle_search_options()
+        assert a.maximum_curvature_tolerance == 0.125
+        a.maximum_curvature_tolerance = 0.25
+        assert a.maximum_curvature_tolerance == 0.25
+        mod.bump_long(a)
+        assert a.maximum_curvature_tolerance == 0.5
+
+        a = self.module.alpha_beta.gamma()
+        b = self.module.alpha.beta_gamma()
+        assert type(a) is not type(b)
+        assert (a.x, b.x) == (11, 22)
+        a.x = 33
+        assert b.x == 22
+        b.x = 44
+        assert (a.x, b.x) == (33, 44)
+
+    def test_maximum_component_and_obj_type(self):
+        field = "component_" + "x" * 53
+        mod = self.module.f2py_dt_m0
+        obj = mod.obj()
+        assert getattr(obj, field) == 73
+        setattr(obj, field, 74)
+        assert getattr(obj, field) == 74
+        mod.touch_obj(obj)
+        assert getattr(obj, field) == 75
+
+
+def test_generated_name_registry():
+    from numpy.f2py.derived_type_rules import _allocate_symbols
+
+    def catalog():
+        return {
+            "alpha_beta": {
+                "gamma": {"components": [{"name": "z"}, {"name": "a"}]},
+            },
+            "alpha": {
+                "beta_gamma": {"components": [{"name": "x"}]},
+            },
+        }
+
+    a = catalog()
+    b = dict(reversed(list(catalog().items())))
+    _allocate_symbols(a, set(), "example")
+    _allocate_symbols(b, set(), "example")
+    assert a == b
+    a0 = a["alpha"]["beta_gamma"]
+    a1 = a["alpha_beta"]["gamma"]
+    assert a0["prefix"] != a1["prefix"]
+    assert a0["pytype"] != a1["pytype"]
+    assert len(a0["wrapper_module"]) <= 63
+    assert len(a0["prefix"] + "_get_" + a0["components"][0]["symbol"]) <= 63
+    assert [c["symbol"] for c in a1["components"]] == ["c0", "c1"]
+
+    c = catalog()
+    _allocate_symbols(c, {a0["wrapper_module"].upper()}, "example")
+    assert c["alpha"]["beta_gamma"]["wrapper_module"] != a0["wrapper_module"]
+
+    d = catalog()
+    _allocate_symbols(d, set(), "different_extension")
+    assert d["alpha"]["beta_gamma"]["prefix"] != a0["prefix"]
+    assert d["alpha"]["beta_gamma"]["wrapper_module"] != a0["wrapper_module"]
+
+
+def test_wrapper_prolog_long_arg_and_alias():
+    from numpy.f2py.derived_type_rules import wrapper_prolog
+
+    long_arg = "arg_" + "x" * 59
+    info = {
+        "module": "mod",
+        "name": "c_ptr",
+        "local_type": "f2py_dt_local0",
+    }
+    rout = {
+        "name": "step",
+        "args": [long_arg, "f2py_dt_h0"],
+        "vars": {
+            long_arg: {"typespec": "type", "f2py_dt": info},
+            "f2py_dt_h0": {"typespec": "integer"},
+        },
+    }
+    uses, locals_, prolog, actuals = wrapper_prolog(rout, rout["args"])
+    assert uses == ["use mod, only : f2py_dt_local0 => c_ptr"]
+    local = actuals[long_arg]
+    assert len(local) <= 63
+    assert local != "f2py_dt_h0"
+    assert locals_ == [f"type(f2py_dt_local0), pointer :: {local}"]
+    assert prolog == [f"call c_f_pointer({long_arg}, {local})"]

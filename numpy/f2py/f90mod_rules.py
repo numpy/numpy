@@ -44,7 +44,8 @@ def plan(pymod):
     usenames = getuseblocks(pymod)
     used = {name.lower() for name in usenames}
     catalog, skip, defined, saw = {}, set(), {}, False
-    for mod in findf90modules(pymod):
+    modules = findf90modules(pymod)
+    for mod in modules:
         if containsderivedtypes(mod):
             saw = True
         modname = mod['name'].lower()
@@ -60,6 +61,8 @@ def plan(pymod):
             continue
         if types:
             catalog[modname] = types
+    derived_type_rules._allocate_symbols(
+        catalog, used | {m['name'].lower() for m in modules}, pymod['name'])
     return saw, catalog, skip, defined
 
 

@@ -1,4 +1,6 @@
 """Wrappers for scalar derived types: one Python class per public type."""
+import hashlib
+
 from . import capi_maps
 from .auxfuncs import (
     isallocatable,
@@ -139,8 +141,6 @@ def _describe_type(module, block):
     return {
         'module': module['name'],
         'name': name,
-        'prefix': f'f2py_dt_{module["name"]}_{name}',
-        'pytype': f'f2py_Py{module["name"]}_{name}_Type',
         'capname': f'f2py.{module["name"]}.{name}',
         'components': components,
     }
@@ -169,6 +169,29 @@ def describe_module(module):
             continue
         types[name.lower()] = info
     return types, failed
+
+
+def _allocate_symbols(catalog, reserved_modules, extension_name):
+    """Assign compact internal names once per Python extension."""
+    reserved = {name.lower() for name in reserved_modules}
+    tag = hashlib.sha256(extension_name.encode('utf-8')).hexdigest()[:8]
+    mindex = 0
+    tindex = 0
+    for module in sorted(catalog):
+        while f'f2py_dt_{tag}_m{mindex}' in reserved:
+            mindex += 1
+        wrapper = f'f2py_dt_{tag}_m{mindex}'
+        reserved.add(wrapper)
+        mindex += 1
+        for name in sorted(catalog[module]):
+            info = catalog[module][name]
+            info['wrapper_module'] = wrapper
+            info['prefix'] = f'f2py_dt_{tag}_t{tindex}'
+            info['pytype'] = f'f2py_Pydt_{tag}_t{tindex}_Type'
+            info['local_type'] = f'f2py_dt_local{tindex}'
+            tindex += 1
+            for i, comp in enumerate(info['components']):
+                comp['symbol'] = f'c{i}'
 
 
 def types_for(rout, catalog, defined):
@@ -241,20 +264,45 @@ def prepare_routine(rout, types):
 def wrapper_prolog(rout, args):
     """Return (uses, locals, prolog, actuals) for the handles of rout."""
     uses, locals_, prolog, actuals = [], [], [], {}
-    seen = set()
+    aliases = {}
+    taken = {a.lower() for a in rout.get('args', [])}
+    taken.update(a.lower() for a in args)
+    name = rout.get('name')
+    if name:
+        taken.add(name.lower())
+        taken.add(f'{name}f2pywrap'.lower())
+    result = rout.get('result')
+    if result:
+        taken.add(result.lower())
+    index = 0
     for arg in args:
         var = rout['vars'].get(arg, {})
         if 'f2py_dt' not in var:
             continue
         info = var['f2py_dt']
-        tname = info['name']
-        if tname not in seen:
-            seen.add(tname)
-            uses.append(
-                f"use {info['module']}, only : {undo_rmbadname1(tname)}")
-        local = f'f2py_dt_{arg}'
-        locals_.append(
-            f'type({undo_rmbadname1(tname)}), pointer :: {local}')
+        tname = undo_rmbadname1(info['name'])
+        key = (info['module'].lower(), tname.lower())
+        if key not in aliases:
+            alias = info.get('local_type') or tname
+            if alias.lower() in taken:
+                n = 0
+                while f'f2py_dt_t{n}' in taken:
+                    n += 1
+                alias = f'f2py_dt_t{n}'
+            taken.add(alias.lower())
+            aliases[key] = alias
+            if alias != tname:
+                uses.append(
+                    f"use {info['module']}, only : {alias} => {tname}")
+            else:
+                uses.append(f"use {info['module']}, only : {tname}")
+        alias = aliases[key]
+        while f'f2py_dt_h{index}' in taken:
+            index += 1
+        local = f'f2py_dt_h{index}'
+        taken.add(local)
+        index += 1
+        locals_.append(f'type({alias}), pointer :: {local}')
         if isoptional(var):
             prolog.append(f'{local} => null()')
             prolog.append(
@@ -290,10 +338,13 @@ def fortran_accessors(module_name, types):
     """Fortran module of bind(c) accessors for the derived types."""
     if not types:
         return ''
-    tnames = ', '.join(undo_rmbadname1(info['name']) for info in types.values())
+    wrapper = next(iter(types.values()))['wrapper_module']
+    tnames = ', '.join(
+        f"{info['local_type']} => {undo_rmbadname1(info['name'])}"
+        for info in types.values())
     out = [
         '',
-        f'module f2py_dt_{module_name}',
+        f'module {wrapper}',
         f'  use {module_name}, only: {tnames}',
         f'  use iso_c_binding, only: {_binding_names(types)}',
         '  implicit none',
@@ -301,7 +352,7 @@ def fortran_accessors(module_name, types):
     ]
     for info in types.values():
         prefix = info['prefix']
-        tname = undo_rmbadname1(info['name'])
+        tname = info['local_type']
         out += [
             f'  function {prefix}_new() result(h) bind(c)',
             '    type(c_ptr) :: h',
@@ -317,8 +368,8 @@ def fortran_accessors(module_name, types):
             f'  end subroutine {prefix}_del',
         ]
         for comp in info['components']:
-            cname = comp['name']
-            fortran = undo_rmbadname1(cname)
+            cname = comp['symbol']
+            fortran = undo_rmbadname1(comp['name'])
             decl = _fortran_decl(comp)
             if comp['complex']:
                 kind = decl[decl.find('(') + 1:-1]
@@ -362,7 +413,7 @@ def fortran_accessors(module_name, types):
                 f'    {put}',
                 f'  end subroutine {prefix}_set_{cname}',
             ]
-    out.append(f'end module f2py_dt_{module_name}')
+    out.append(f'end module {wrapper}')
     return '\n'.join(out) + '\n'
 
 
@@ -413,14 +464,14 @@ def _c_type(info):
         f'extern void {prefix}_del(void *);',
     ]
     for comp in comps:
-        cname = comp['name']
+        symbol = comp['symbol']
         cd = _c_decl(comp)
         if comp['complex']:
-            out.append(f'extern void {prefix}_get_{cname}(void *, {cd} *, {cd} *);')
-            out.append(f'extern void {prefix}_set_{cname}(void *, {cd}, {cd});')
+            out.append(f'extern void {prefix}_get_{symbol}(void *, {cd} *, {cd} *);')
+            out.append(f'extern void {prefix}_set_{symbol}(void *, {cd}, {cd});')
         else:
-            out.append(f'extern {cd} {prefix}_get_{cname}(void *);')
-            out.append(f'extern void {prefix}_set_{cname}(void *, {cd});')
+            out.append(f'extern {cd} {prefix}_get_{symbol}(void *);')
+            out.append(f'extern void {prefix}_set_{symbol}(void *, {cd});')
     out.append(f'static PyTypeObject {pytype};')
     out.append(f'''
 static void
@@ -457,22 +508,23 @@ static void
 ''')
     for comp in comps:
         cname = comp['name']
+        symbol = comp['symbol']
         cd = _c_decl(comp)
         where = f'{tname}.{cname}'
         if comp['complex']:
             out.append(f'''
 static PyObject *
-{prefix}_pyget_{cname}(PyObject *self, void *closure)
+{prefix}_pyget_{symbol}(PyObject *self, void *closure)
 {{
     void *h;
     {cd} re, im;
     if (!f2py_dt_unwrap(self, &{pytype}, "{cap}", &h, "{where}")) return NULL;
-    {prefix}_get_{cname}(h, &re, &im);
+    {prefix}_get_{symbol}(h, &re, &im);
     return PyComplex_FromDoubles((double)re, (double)im);
 }}
 
 static int
-{prefix}_pyset_{cname}(PyObject *self, PyObject *value, void *closure)
+{prefix}_pyset_{symbol}(PyObject *self, PyObject *value, void *closure)
 {{
     void *h;
     Py_complex z;
@@ -483,22 +535,22 @@ static int
     if (!f2py_dt_unwrap(self, &{pytype}, "{cap}", &h, "{where}")) return -1;
     z = PyComplex_AsCComplex(value);
     if (z.real == -1.0 && PyErr_Occurred()) return -1;
-    {prefix}_set_{cname}(h, ({cd})z.real, ({cd})z.imag);
+    {prefix}_set_{symbol}(h, ({cd})z.real, ({cd})z.imag);
     return 0;
 }}
 ''')
         else:
             out.append(f'''
 static PyObject *
-{prefix}_pyget_{cname}(PyObject *self, void *closure)
+{prefix}_pyget_{symbol}(PyObject *self, void *closure)
 {{
     void *h;
     if (!f2py_dt_unwrap(self, &{pytype}, "{cap}", &h, "{where}")) return NULL;
-    return {_to_python(comp, f'{prefix}_get_{cname}(h)')};
+    return {_to_python(comp, f'{prefix}_get_{symbol}(h)')};
 }}
 
 static int
-{prefix}_pyset_{cname}(PyObject *self, PyObject *value, void *closure)
+{prefix}_pyset_{symbol}(PyObject *self, PyObject *value, void *closure)
 {{
     void *h;
     {cd} v;
@@ -508,7 +560,7 @@ static int
     }}
     if (!f2py_dt_unwrap(self, &{pytype}, "{cap}", &h, "{where}")) return -1;
 {_from_python(comp, 'value', 'v', where)}
-    {prefix}_set_{cname}(h, v);
+    {prefix}_set_{symbol}(h, v);
     return 0;
 }}
 ''')
@@ -518,7 +570,7 @@ static int
     decls = ''.join(
         f'    PyObject *v{i} = NULL;\n' for i in range(len(comps)))
     sets = ''.join(
-        f'    if (v{i} != NULL && {prefix}_pyset_{comp["name"]}(self, v{i}, NULL) < 0)'
+        f'    if (v{i} != NULL && {prefix}_pyset_{comp["symbol"]}(self, v{i}, NULL) < 0)'
         ' return -1;\n'
         for i, comp in enumerate(comps))
     out.append(f'''
@@ -532,8 +584,8 @@ static int
 }}
 ''')
     getset = ''.join(
-        f'    {{"{comp["name"]}", {prefix}_pyget_{comp["name"]}, '
-        f'{prefix}_pyset_{comp["name"]}, "{comp["name"]}", NULL}},\n'
+        f'    {{"{comp["name"]}", {prefix}_pyget_{comp["symbol"]}, '
+        f'{prefix}_pyset_{comp["symbol"]}, "{comp["name"]}", NULL}},\n'
         for comp in comps)
     out.append(f'''
 static PyGetSetDef {prefix}_getset[] = {{
@@ -549,7 +601,7 @@ static PyObject *
     for comp in comps:
         cname = comp['name']
         out.append(f'''    {{
-      PyObject *v = {prefix}_pyget_{comp["name"]}(self, NULL);
+      PyObject *v = {prefix}_pyget_{comp["symbol"]}(self, NULL);
       PyObject *s;
       if (v == NULL) {{
         Py_DECREF(parts);
