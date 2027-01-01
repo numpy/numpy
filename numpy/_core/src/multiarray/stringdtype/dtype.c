@@ -505,7 +505,7 @@ nonzero(void *data, void *arr)
 // Implementation of PyArray_CompareFunc.
 // Compares unicode strings by their code points.
 static int
-compare(void *a, void *b, void *arr)
+compare(const void *a, const void *b, void *arr)
 {
     PyArray_StringDTypeObject *descr = (PyArray_StringDTypeObject *)PyArray_DESCR(arr);
     // acquire the allocator here but let _compare get its own reference via
@@ -519,15 +519,15 @@ compare(void *a, void *b, void *arr)
 
 // We assume the allocator mutex is already held.
 static int
-_compare_impl(void *a, void *b, PyArray_StringDTypeObject *descr_a,
+_compare_impl(const void *a, const void *b, PyArray_StringDTypeObject *descr_a,
               PyArray_StringDTypeObject *descr_b, int descending, int *cmp)
 {
     npy_string_allocator *allocator_a = descr_a->allocator;
     npy_string_allocator *allocator_b = descr_b->allocator;
-    const npy_packed_static_string *ps_a = (npy_packed_static_string *)a;
+    const npy_packed_static_string *ps_a = (const npy_packed_static_string *)a;
     npy_static_string s_a = {0, NULL};
     int a_is_null = NpyString_load(allocator_a, ps_a, &s_a);
-    const npy_packed_static_string *ps_b = (npy_packed_static_string *)b;
+    const npy_packed_static_string *ps_b = (const npy_packed_static_string *)b;
     npy_static_string s_b = {0, NULL};
     int b_is_null = NpyString_load(allocator_b, ps_b, &s_b);
     if (NPY_UNLIKELY(a_is_null == -1 || b_is_null == -1)) {
@@ -582,7 +582,7 @@ _compare_impl(void *a, void *b, PyArray_StringDTypeObject *descr_a,
 
 // We assume the allocator mutex is already held.
 NPY_NO_EXPORT int
-_compare(void *a, void *b, PyArray_StringDTypeObject *descr_a,
+_compare(const void *a, const void *b, PyArray_StringDTypeObject *descr_a,
          PyArray_StringDTypeObject *descr_b, int *cmp)
 {
     return _compare_impl(a, b, descr_a, descr_b, 0, cmp);
@@ -593,7 +593,7 @@ stringdtype_binsearch_compare(const void *a, const void *b,
                               PyArrayObject *arr_a, PyArrayObject *arr_b)
 {
     int cmp = 0;
-    _compare((void *)a, (void *)b,
+    _compare(a, b,
              (PyArray_StringDTypeObject *)PyArray_DESCR(arr_a),
              (PyArray_StringDTypeObject *)PyArray_DESCR(arr_b), &cmp);
     return cmp;
@@ -607,7 +607,7 @@ _sort_compare(const void *a, const void *b, void *context)
         (PyArray_StringDTypeObject *)sort_context->descriptors[0];
 
     int cmp = 0;
-    _compare_impl((void *)a, (void *)b, sdescr, sdescr, 0, &cmp);
+    _compare_impl(a, b, sdescr, sdescr, 0, &cmp);
     return cmp;
 }
 
@@ -619,7 +619,7 @@ _sort_compare_descending(const void *a, const void *b, void *context)
         (PyArray_StringDTypeObject *)sort_context->descriptors[0];
 
     int cmp = 0;
-    _compare_impl((void *)a, (void *)b, sdescr, sdescr, 1, &cmp);
+    _compare_impl(a, b, sdescr, sdescr, 1, &cmp);
     return cmp;
 }
 
@@ -721,7 +721,7 @@ fail:
 
 static int
 stringdtype_get_clear_loop(void *NPY_UNUSED(traverse_context),
-                           PyArray_Descr *NPY_UNUSED(descr),
+                           const PyArray_Descr *NPY_UNUSED(descr),
                            int NPY_UNUSED(aligned),
                            npy_intp NPY_UNUSED(fixed_stride),
                            PyArrayMethod_TraverseLoop **out_loop,

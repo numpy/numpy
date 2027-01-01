@@ -341,8 +341,8 @@ cast_sfloat_to_sfloat_aligned(PyArrayMethod_Context *context,
 static NPY_CASTING
 sfloat_to_sfloat_resolve_descriptors(
             PyArrayMethodObject *NPY_UNUSED(self),
-            PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-            PyArray_Descr *given_descrs[2],
+            PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+            PyArray_Descr *const given_descrs[2],
             PyArray_Descr *loop_descrs[2],
             npy_intp *view_offset)
 {
@@ -402,8 +402,8 @@ cast_float_to_from_sfloat(PyArrayMethod_Context *NPY_UNUSED(context),
 static NPY_CASTING
 float_to_from_sfloat_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *dtypes[2],
-        PyArray_Descr *NPY_UNUSED(given_descrs[2]),
+        PyArray_DTypeMeta *const dtypes[2],
+        PyArray_Descr *const NPY_UNUSED(given_descrs[2]),
         PyArray_Descr *loop_descrs[2],
         npy_intp *view_offset)
 {
@@ -442,8 +442,8 @@ cast_sfloat_to_bool(PyArrayMethod_Context *NPY_UNUSED(context),
 static NPY_CASTING
 sfloat_to_bool_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-        PyArray_Descr *given_descrs[2],
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+        PyArray_Descr *const given_descrs[2],
         PyArray_Descr *loop_descrs[2],
         npy_intp *NPY_UNUSED(view_offset))
 {
@@ -560,8 +560,8 @@ multiply_sfloats(PyArrayMethod_Context *NPY_UNUSED(context),
 static NPY_CASTING
 multiply_sfloats_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *NPY_UNUSED(dtypes[3]),
-        PyArray_Descr *given_descrs[3],
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[3]),
+        PyArray_Descr *const given_descrs[3],
         PyArray_Descr *loop_descrs[3],
         npy_intp *NPY_UNUSED(view_offset))
 {
@@ -622,8 +622,8 @@ add_sfloats(PyArrayMethod_Context *context,
 static NPY_CASTING
 add_sfloats_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *NPY_UNUSED(dtypes[3]),
-        PyArray_Descr *given_descrs[3],
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[3]),
+        PyArray_Descr *const given_descrs[3],
         PyArray_Descr *loop_descrs[3],
         npy_intp *NPY_UNUSED(view_offset))
 {
@@ -890,8 +890,8 @@ sfloat_sort_get_loop(
 static NPY_CASTING
 sfloat_sort_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-        PyArray_Descr *given_descrs[2],
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+        PyArray_Descr *const given_descrs[2],
         PyArray_Descr *loop_descrs[2],
         npy_intp *view_offset)
 {
@@ -937,8 +937,8 @@ sfloat_argsort_get_loop(
 NPY_NO_EXPORT NPY_CASTING
 sfloat_argsort_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *dtypes[2],
-        PyArray_Descr *given_descrs[2],
+        PyArray_DTypeMeta *const dtypes[2],
+        PyArray_Descr *const given_descrs[2],
         PyArray_Descr *loop_descrs[2],
         npy_intp *view_offset)
 {
@@ -996,8 +996,8 @@ sfloat_partition_loop(
 NPY_NO_EXPORT NPY_CASTING
 sfloat_partition_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *dtypes[3],
-        PyArray_Descr *given_descrs[3],
+        PyArray_DTypeMeta *const dtypes[3],
+        PyArray_Descr *const given_descrs[3],
         PyArray_Descr *loop_descrs[3],
         npy_intp *view_offset)
 {
@@ -1059,8 +1059,8 @@ sfloat_argpartition_loop(
 NPY_NO_EXPORT NPY_CASTING
 sfloat_argpartition_resolve_descriptors(
         PyArrayMethodObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *dtypes[3],
-        PyArray_Descr *given_descrs[3],
+        PyArray_DTypeMeta *const dtypes[3],
+        PyArray_Descr *const given_descrs[3],
         PyArray_Descr *loop_descrs[3],
         npy_intp *view_offset)
 {
