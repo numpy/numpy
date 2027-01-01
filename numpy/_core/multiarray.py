@@ -777,7 +777,9 @@ def dot(a, b, out=None):
           result. Use ``tensordot(a, b, axes=[-1, -2])`` instead.
 
     If both arrays have Boolean dtype, `dot` uses logical AND for
-    multiplication and logical OR for addition.
+    multiplication and logical OR for addition, so the result is Boolean.
+    To count the positions where both arrays are ``True``, use
+    ``np.sum(a & b)`` instead.
 
     It uses an optimized BLAS library when possible (see `numpy.linalg`).
 
@@ -828,19 +830,6 @@ def dot(a, b, out=None):
 
     >>> np.dot([2j, 3j], [2j, 3j])
     (-13+0j)
-
-    For Boolean vectors, `dot` tests whether any position is ``True`` in
-    both vectors. By default, `sum` counts these positions. Specify a
-    Boolean dtype to get the same result as `dot`.
-
-    >>> a = np.array([True, True, False])
-    >>> b = np.array([True, True, True])
-    >>> np.dot(a, b).item()
-    True
-    >>> np.sum(a * b).item()
-    2
-    >>> np.sum(a * b, dtype=np.bool_).item()
-    True
 
     For 2-D arrays it is the matrix product:
 
