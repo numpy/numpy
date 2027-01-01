@@ -2982,7 +2982,7 @@ VOID_nonzero (char *ip, PyArrayObject *ap)
 /* boolean type */
 
 static int
-BOOL_compare(npy_bool *ip1, npy_bool *ip2, PyArrayObject *NPY_UNUSED(ap))
+BOOL_compare(const npy_bool *ip1, const npy_bool *ip2, PyArrayObject *NPY_UNUSED(ap))
 {
     return (*ip1 ? (*ip2 ? 0 : 1) : (*ip2 ? -1 : 0));
 }
@@ -2998,7 +2998,7 @@ BOOL_compare(npy_bool *ip1, npy_bool *ip2, PyArrayObject *NPY_UNUSED(ap))
  */
 
 static int
-@TYPE@_compare (@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+@TYPE@_compare (const @type@ *pa, const @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
 {
     const @type@ a = *pa;
     const @type@ b = *pb;
@@ -3036,7 +3036,7 @@ static int
 #define LT(a,b) ((a) < (b) || ((b) != (b) && (a) ==(a)))
 
 static int
-@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+@TYPE@_compare(const @type@ *pa, const @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
 {
     const @type@ a = *pa;
     const @type@ b = *pb;
@@ -3056,7 +3056,7 @@ static int
 
 
 static int
-C@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+C@TYPE@_compare(const @type@ *pa, const @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
 {
     const @type@ ar = pa[0];
     const @type@ ai = pa[1];
@@ -3111,7 +3111,7 @@ C@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
  */
 
 static int
-@TYPE@_compare(@type@ *pa, @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
+@TYPE@_compare(const @type@ *pa, const @type@ *pb, PyArrayObject *NPY_UNUSED(ap))
 {
     const @type@ a = *pa;
     const @type@ b = *pb;
@@ -3137,7 +3137,7 @@ static int
 /**end repeat**/
 
 static int
-HALF_compare (npy_half *pa, npy_half *pb, PyArrayObject *NPY_UNUSED(ap))
+HALF_compare (const npy_half *pa, const npy_half *pb, PyArrayObject *NPY_UNUSED(ap))
 {
     npy_half a = *pa, b = *pb;
     npy_bool a_isnan, b_isnan;
@@ -3169,7 +3169,7 @@ HALF_compare (npy_half *pa, npy_half *pb, PyArrayObject *NPY_UNUSED(ap))
 /* object type */
 
 static int
-OBJECT_compare(PyObject **ip1, PyObject **ip2, PyArrayObject *NPY_UNUSED(ap))
+OBJECT_compare(PyObject *const *ip1, PyObject *const *ip2, PyArrayObject *NPY_UNUSED(ap))
 {
     /*
      * ALIGNMENT NOTE: It seems that PyArray_Sort is already handling
@@ -3215,10 +3215,10 @@ OBJECT_compare(PyObject **ip1, PyObject **ip2, PyArrayObject *NPY_UNUSED(ap))
 /* string type */
 
 static int
-STRING_compare(char *ip1, char *ip2, PyArrayObject *ap)
+STRING_compare(const char *ip1, const char *ip2, PyArrayObject *ap)
 {
-    const unsigned char *c1 = (unsigned char *)ip1;
-    const unsigned char *c2 = (unsigned char *)ip2;
+    const unsigned char *c1 = (const unsigned char *)ip1;
+    const unsigned char *c2 = (const unsigned char *)ip2;
     const size_t len = PyArray_ITEMSIZE(ap);
     int i;
 
@@ -3236,7 +3236,7 @@ STRING_compare(char *ip1, char *ip2, PyArrayObject *ap)
 /* unicode type */
 
 static int
-UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
+UNICODE_compare(const npy_ucs4 *ip1, const npy_ucs4 *ip2,
                 PyArrayObject *ap)
 {
     int itemsize = PyArray_ITEMSIZE(ap);
@@ -3267,13 +3267,13 @@ UNICODE_compare(npy_ucs4 *ip1, npy_ucs4 *ip2,
  * Also must swap data based on to sub-comparisons.
  */
 static int
-VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
+VOID_compare(const char *ip1, const char *ip2, PyArrayObject *ap)
 {
     _PyArray_LegacyDescr *descr = (_PyArray_LegacyDescr *)PyArray_DESCR(ap);
     PyArray_Descr *sub_base = NULL;
     PyArrayObject_fields dummy_struct;
     PyArrayObject *dummy = (PyArrayObject *)&dummy_struct;
-    char *nip1, *nip2;
+    const char *nip1, *nip2;
     npy_intp i, nfields;
     int res = 0, swap = 0;
 
@@ -3336,54 +3336,55 @@ VOID_compare(char *ip1, char *ip2, PyArrayObject *ap)
         swap = PyArray_ISBYTESWAPPED(dummy);
         nip1 = ip1 + offset;
         nip2 = ip2 + offset;
+        char *buf1 = NULL, *buf2 = NULL;
         if (swap || new->alignment > 1) {
             if (swap || !npy_is_aligned(nip1, new->alignment)) {
                 /*
                  * create temporary buffer and copy,
                  * always use the current handler for internal allocations
                  */
-                nip1 = PyDataMem_UserNEW(new->elsize, mem_handler);
-                if (nip1 == NULL) {
+                buf1 = PyDataMem_UserNEW(new->elsize, mem_handler);
+                if (buf1 == NULL) {
                     npy_gil_error(PyExc_MemoryError,
                             "failed to allocate a temporary buffer for "
                             "structured dtype comparison");
                     goto finish;
                 }
-                memcpy(nip1, ip1 + offset, new->elsize);
+                memcpy(buf1, ip1 + offset, new->elsize);
                 if (swap)
-                    PyDataType_GetArrFuncs(new)->copyswap(nip1, NULL, swap, dummy);
+                    PyDataType_GetArrFuncs(new)->copyswap(buf1, NULL, swap, dummy);
+                nip1 = buf1;
             }
             if (swap || !npy_is_aligned(nip2, new->alignment)) {
                 /*
                  * create temporary buffer and copy,
                  * always use the current handler for internal allocations
                  */
-                nip2 = PyDataMem_UserNEW(new->elsize, mem_handler);
-                if (nip2 == NULL) {
-                    if (nip1 != ip1 + offset) {
+                buf2 = PyDataMem_UserNEW(new->elsize, mem_handler);
+                if (buf2 == NULL) {
+                    if (buf1 != NULL) {
                         /* destroy temporary buffer */
-                        PyDataMem_UserFREE(nip1, new->elsize, mem_handler);
+                        PyDataMem_UserFREE(buf1, new->elsize, mem_handler);
                     }
                     npy_gil_error(PyExc_MemoryError,
                             "failed to allocate a temporary buffer for "
                             "structured dtype comparison");
                     goto finish;
                 }
-                memcpy(nip2, ip2 + offset, new->elsize);
+                memcpy(buf2, ip2 + offset, new->elsize);
                 if (swap)
-                    PyDataType_GetArrFuncs(new)->copyswap(nip2, NULL, swap, dummy);
+                    PyDataType_GetArrFuncs(new)->copyswap(buf2, NULL, swap, dummy);
+                nip2 = buf2;
             }
         }
         res = PyDataType_GetArrFuncs(new)->compare(nip1, nip2, dummy);
-        if (swap || new->alignment > 1) {
-            if (nip1 != ip1 + offset) {
-                /* destroy temporary buffer */
-                PyDataMem_UserFREE(nip1, new->elsize, mem_handler);
-            }
-            if (nip2 != ip2 + offset) {
-                /* destroy temporary buffer */
-                PyDataMem_UserFREE(nip2, new->elsize, mem_handler);
-            }
+        if (buf1 != NULL) {
+            /* destroy temporary buffer */
+            PyDataMem_UserFREE(buf1, new->elsize, mem_handler);
+        }
+        if (buf2 != NULL) {
+            /* destroy temporary buffer */
+            PyDataMem_UserFREE(buf2, new->elsize, mem_handler);
         }
         if (res != 0) {
             break;

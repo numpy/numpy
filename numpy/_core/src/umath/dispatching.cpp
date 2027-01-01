@@ -1354,7 +1354,7 @@ object_only_ufunc_promoter(PyObject *ufunc,
  */
 static int
 logical_ufunc_promoter(PyObject *NPY_UNUSED(ufunc),
-        PyArray_DTypeMeta *op_dtypes[], PyArray_DTypeMeta *signature[],
+        PyArray_DTypeMeta *const op_dtypes[], PyArray_DTypeMeta *const signature[],
         PyArray_DTypeMeta *new_op_dtypes[])
 {
     /*

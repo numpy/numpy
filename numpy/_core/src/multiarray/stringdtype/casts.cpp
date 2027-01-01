@@ -116,8 +116,8 @@ template<NPY_CASTING safety>
 static NPY_CASTING
 any_to_string_resolve_descriptors(
         PyObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-        PyArray_Descr *given_descrs[2], PyArray_Descr *loop_descrs[2],
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+        PyArray_Descr *const given_descrs[2], PyArray_Descr *loop_descrs[2],
         npy_intp *NPY_UNUSED(view_offset))
 {
     if (given_descrs[1] == NULL) {
@@ -145,8 +145,8 @@ any_to_string_resolve_descriptors(
 
 static NPY_CASTING
 string_to_string_resolve_descriptors(PyObject *NPY_UNUSED(self),
-                                     PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-                                     PyArray_Descr *given_descrs[2],
+                                     PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+                                     PyArray_Descr *const given_descrs[2],
                                      PyArray_Descr *loop_descrs[2],
                                      npy_intp *view_offset)
 {
@@ -329,8 +329,8 @@ static PyType_Slot u2s_slots[] = {{NPY_METH_resolve_descriptors,
 static NPY_CASTING
 string_to_fixed_width_resolve_descriptors(
         PyObject *NPY_UNUSED(self),
-        PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-        PyArray_Descr *given_descrs[2],
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+        PyArray_Descr *const given_descrs[2],
         PyArray_Descr *loop_descrs[2],
         npy_intp *NPY_UNUSED(view_offset))
 {
@@ -561,8 +561,8 @@ static PyType_Slot s2u_slots[] = {
 
 static NPY_CASTING
 string_to_bool_resolve_descriptors(PyObject *NPY_UNUSED(self),
-                                   PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-                                   PyArray_Descr *given_descrs[2],
+                                   PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+                                   PyArray_Descr *const given_descrs[2],
                                    PyArray_Descr *loop_descrs[2],
                                    npy_intp *NPY_UNUSED(view_offset))
 {
@@ -846,8 +846,8 @@ template<NPY_TYPES typenum>
 static NPY_CASTING
 string_to_int_resolve_descriptors(
     PyObject *NPY_UNUSED(self),
-    PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-    PyArray_Descr *given_descrs[2],
+    PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+    PyArray_Descr *const given_descrs[2],
     PyArray_Descr *loop_descrs[2],
     npy_intp *NPY_UNUSED(view_offset)
 ) {
@@ -1273,8 +1273,8 @@ template<NPY_TYPES typenum>
 static NPY_CASTING
 string_to_float_resolve_descriptors(
     PyObject *NPY_UNUSED(self),
-    PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-    PyArray_Descr *given_descrs[2],
+    PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+    PyArray_Descr *const given_descrs[2],
     PyArray_Descr *loop_descrs[2],
     npy_intp *NPY_UNUSED(view_offset)
 ) {
@@ -1547,8 +1547,9 @@ getFloatToStringCastSpec() {
 
 static NPY_CASTING
 string_to_datetime_timedelta_resolve_descriptors(
-        PyObject *NPY_UNUSED(self), PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-        PyArray_Descr *given_descrs[2], PyArray_Descr *loop_descrs[2],
+        PyObject *NPY_UNUSED(self),
+        PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+        PyArray_Descr *const given_descrs[2], PyArray_Descr *loop_descrs[2],
         npy_intp *NPY_UNUSED(view_offset))
 {
     if (given_descrs[1] == NULL) {
@@ -1896,8 +1897,8 @@ static PyType_Slot td2s_slots[] = {
 
 static NPY_CASTING
 string_to_void_resolve_descriptors(PyObject *NPY_UNUSED(self),
-                                   PyArray_DTypeMeta *NPY_UNUSED(dtypes[2]),
-                                   PyArray_Descr *given_descrs[2],
+                                   PyArray_DTypeMeta *const NPY_UNUSED(dtypes[2]),
+                                   PyArray_Descr *const given_descrs[2],
                                    PyArray_Descr *loop_descrs[2],
                                    npy_intp *NPY_UNUSED(view_offset))
 {
@@ -1934,8 +1935,8 @@ string_to_void_resolve_descriptors(PyObject *NPY_UNUSED(self),
 
 static NPY_CASTING
 void_to_string_resolve_descriptors(PyObject *self,
-                                   PyArray_DTypeMeta *dtypes[2],
-                                   PyArray_Descr *given_descrs[2],
+                                   PyArray_DTypeMeta *const dtypes[2],
+                                   PyArray_Descr *const given_descrs[2],
                                    PyArray_Descr *loop_descrs[2],
                                    npy_intp *view_offset)
 {

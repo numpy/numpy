@@ -22,7 +22,7 @@ init_string_dtype(void);
 // Assumes that the caller has already acquired the allocator locks for both
 // descriptors
 NPY_NO_EXPORT int
-_compare(void *a, void *b, PyArray_StringDTypeObject *descr_a,
+_compare(const void *a, const void *b, PyArray_StringDTypeObject *descr_a,
          PyArray_StringDTypeObject *descr_b, int *cmp);
 
 NPY_NO_EXPORT int
