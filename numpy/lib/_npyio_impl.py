@@ -2468,7 +2468,7 @@ def genfromtxt(fname, dtype=float, comments='#', delimiter=None,
                 # unparseable markers and mask valid data equal to it.
                 try:
                     mval = conv.func(marker)
-                except ValueError:
+                except (ValueError, OverflowError):
                     continue
                 outputmask[name] |= (output[name] == mval)
     # Construct the final array

@@ -1979,6 +1979,20 @@ M   33  21.99
         assert_equal(result["f0"].mask, [False, False, True, False])
         assert_equal(result["f1"].mask, [False, False, False, True])
 
+    def test_valid_float_equal_to_fill_value(self):
+        data = TextIO("0.0 a\n? b\n1.5 c")
+        result = np.genfromtxt(data, dtype=None, missing_values="?",
+                               filling_values=0, usemask=True)
+        assert_equal(result["f0"].mask, [False, True, False])
+        assert_equal(result["f0"][0], 0.0)
+
+    def test_missing_value_out_of_range_for_unsigned_column(self):
+        data = TextIO("1,-9999\n2,3.5")
+        result = np.genfromtxt(data, delimiter=",", dtype="u8,f8",
+                               missing_values="-9999", usemask=True)
+        assert_equal(result["f0"].mask, [False, False])
+        assert_equal(result["f1"].mask, [True, False])
+
     def test_withmissing_float(self):
         data = TextIO('A,B\n0,1.5\n2,-999.00')
         test = np.genfromtxt(data, dtype=None, delimiter=',',
