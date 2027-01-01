@@ -201,7 +201,7 @@ sfloat_get_scaling(PyArray_SFloatDescr *self, PyObject *NPY_UNUSED(args))
 
 
 static PyObject *
-sfloat___reduce__(PyArray_SFloatDescr *self)
+sfloat___reduce__(PyArray_SFloatDescr *self, PyObject *NPY_UNUSED(ignored))
 {
     return Py_BuildValue("(O(d))", Py_TYPE(self), self->scaling);
 }

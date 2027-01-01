@@ -5139,8 +5139,8 @@ static struct PyMethodDef array_module_methods[] = {
         METH_FASTCALL | METH_KEYWORDS, NULL},
     {"_discover_array_parameters", (PyCFunction)_discover_array_parameters,
         METH_FASTCALL | METH_KEYWORDS, NULL},
-    {"_get_castingimpl",  (PyCFunction)_get_castingimpl,
-        METH_VARARGS | METH_KEYWORDS, NULL},
+    {"_get_castingimpl",  _get_castingimpl,
+        METH_VARARGS, NULL},
     {"_get_all_cast_information", _get_all_cast_information,
         METH_NOARGS,
         "Return a list with info on all available casts. Some of the info "

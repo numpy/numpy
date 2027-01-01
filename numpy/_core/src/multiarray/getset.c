@@ -387,7 +387,7 @@ array_descr_set_internal(PyArrayObject *self, PyObject *arg)
 }
 
 static int
-array_descr_set(PyArrayObject *self, PyObject *arg)
+array_descr_set(PyArrayObject *self, PyObject *arg, void *NPY_UNUSED(ignored))
 {
     if (arg == NULL) {
         PyErr_SetString(PyExc_AttributeError,
