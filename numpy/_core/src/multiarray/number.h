@@ -16,7 +16,7 @@ extern NPY_NO_EXPORT PyNumberMethods array_as_number;
 #endif
 
 NPY_NO_EXPORT PyObject *
-array_int(PyArrayObject *v);
+array_int(PyObject *v_obj);
 
 NPY_NO_EXPORT int
 _PyArray_SetNumericOps(PyObject *dict);

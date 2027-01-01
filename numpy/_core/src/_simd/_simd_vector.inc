@@ -8,13 +8,15 @@
  ** Private Definitions
  ************************************/
 static Py_ssize_t
-simd__vector_length(PySIMDVectorObject *self)
+simd__vector_length(PyObject *self_obj)
 {
+    PySIMDVectorObject *self = (PySIMDVectorObject *)self_obj;
     return simd_data_getinfo(self->dtype)->nlanes;
 }
 static PyObject *
-simd__vector_item(PySIMDVectorObject *self, Py_ssize_t i)
+simd__vector_item(PyObject *self_obj, Py_ssize_t i)
 {
+    PySIMDVectorObject *self = (PySIMDVectorObject *)self_obj;
     const simd_data_info *info = simd_data_getinfo(self->dtype);
     int nlanes = info->nlanes;
     if (i >= nlanes) {
@@ -38,9 +40,10 @@ static PyGetSetDef simd__vector_getset[] = {
 };
 
 static PyObject *
-simd__vector_repr(PySIMDVectorObject *self)
+simd__vector_repr(PyObject *self_obj)
 {
-    PyObject *obj = PySequence_List((PyObject*)self);
+    PySIMDVectorObject *self = (PySIMDVectorObject *)self_obj;
+    PyObject *obj = PySequence_List(self_obj);
     if (obj != NULL) {
         const char *type_name = simd_data_getinfo(self->dtype)->pyname;
         PyObject *repr = PyUnicode_FromFormat("<%s of %R>", type_name, obj);

@@ -14,9 +14,11 @@
  * All data is assumed aligned.
  */
 NPY_NO_EXPORT void
-CFLOAT_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
-            char *op, npy_intp n, void *NPY_UNUSED(ignore))
+CFLOAT_vdot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2,
+            void *op, npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
 #if defined(HAVE_CBLAS)
     CBLAS_INT is1b = blas_stride(is1, sizeof(npy_cfloat));
     CBLAS_INT is2b = blas_stride(is2, sizeof(npy_cfloat));
@@ -65,9 +67,11 @@ CFLOAT_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
  * All data is assumed aligned.
  */
 NPY_NO_EXPORT void
-CDOUBLE_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
-             char *op, npy_intp n, void *NPY_UNUSED(ignore))
+CDOUBLE_vdot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2,
+             void *op, npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
 #if defined(HAVE_CBLAS)
     CBLAS_INT is1b = blas_stride(is1, sizeof(npy_cdouble));
     CBLAS_INT is2b = blas_stride(is2, sizeof(npy_cdouble));
@@ -116,9 +120,11 @@ CDOUBLE_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
  * All data is assumed aligned.
  */
 NPY_NO_EXPORT void
-CLONGDOUBLE_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
-                 char *op, npy_intp n, void *NPY_UNUSED(ignore))
+CLONGDOUBLE_vdot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2,
+                 void *op, npy_intp n, void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     npy_longdouble tmpr = 0.0L;
     npy_longdouble tmpi = 0.0L;
     npy_intp i;
@@ -140,9 +146,11 @@ CLONGDOUBLE_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2,
  * All data is assumed aligned.
  */
 NPY_NO_EXPORT void
-OBJECT_vdot(char *ip1, npy_intp is1, char *ip2, npy_intp is2, char *op, npy_intp n,
+OBJECT_vdot(void *ip1_, npy_intp is1, void *ip2_, npy_intp is2, void *op, npy_intp n,
             void *NPY_UNUSED(ignore))
 {
+    char *ip1 = ip1_;
+    char *ip2 = ip2_;
     npy_intp i;
     PyObject *tmp0, *tmp1, *tmp2, *tmp = NULL;
     PyObject **tmp3;

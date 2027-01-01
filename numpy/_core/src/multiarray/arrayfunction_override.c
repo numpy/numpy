@@ -530,8 +530,10 @@ try_reduction(PyArray_ArrayFunctionDispatcherObject *self,
 
 static int
 dispatcher_traverse(
-        PyArray_ArrayFunctionDispatcherObject *self, visitproc visit, void *arg)
+        PyObject *self_obj, visitproc visit, void *arg)
 {
+    PyArray_ArrayFunctionDispatcherObject *self =
+            (PyArray_ArrayFunctionDispatcherObject *)self_obj;
     Py_VISIT(Py_TYPE(self));
     Py_VISIT(self->relevant_arg_func);
     Py_VISIT(self->default_impl);
@@ -543,8 +545,10 @@ dispatcher_traverse(
 }
 
 static int
-dispatcher_clear(PyArray_ArrayFunctionDispatcherObject *self)
+dispatcher_clear(PyObject *self_obj)
 {
+    PyArray_ArrayFunctionDispatcherObject *self =
+            (PyArray_ArrayFunctionDispatcherObject *)self_obj;
     Py_CLEAR(self->relevant_arg_func);
     Py_CLEAR(self->default_impl);
     Py_CLEAR(self->reduction);
@@ -555,13 +559,13 @@ dispatcher_clear(PyArray_ArrayFunctionDispatcherObject *self)
 }
 
 static void
-dispatcher_dealloc(PyArray_ArrayFunctionDispatcherObject *self)
+dispatcher_dealloc(PyObject *self_obj)
 {
-    PyObject_GC_UnTrack(self);
-    dispatcher_clear(self);
+    PyObject_GC_UnTrack(self_obj);
+    dispatcher_clear(self_obj);
 
-    PyTypeObject *type = Py_TYPE(self);
-    type->tp_free((PyObject *)self);
+    PyTypeObject *type = Py_TYPE(self_obj);
+    type->tp_free(self_obj);
     Py_DECREF(type);
 }
 
@@ -873,8 +877,10 @@ fail:
 
 
 static PyObject *
-dispatcher_str(PyArray_ArrayFunctionDispatcherObject *self)
+dispatcher_str(PyObject *self_obj)
 {
+    PyArray_ArrayFunctionDispatcherObject *self =
+            (PyArray_ArrayFunctionDispatcherObject *)self_obj;
     return PyObject_Str(self->default_impl);
 }
 

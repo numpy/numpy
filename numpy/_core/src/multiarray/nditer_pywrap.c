@@ -671,8 +671,9 @@ npyiter_convert_ops(int nop, PyObject **op_objs, PyObject *op_flags_in,
 }
 
 static int
-npyiter_init(NewNpyArrayIterObject *self, PyObject *args, PyObject *kwds)
+npyiter_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     static char *kwlist[] = {"op", "flags", "op_flags", "op_dtypes",
                              "order", "casting", "op_axes", "itershape",
                              "buffersize",
@@ -1189,8 +1190,9 @@ finish:
 
 
 static void
-npyiter_dealloc(NewNpyArrayIterObject *self)
+npyiter_dealloc(PyObject *self_obj)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     if (self->iter) {
         /* Store error, so that WriteUnraisable cannot clear an existing one */
         PyObject *exc, *val, *tb;
@@ -1450,7 +1452,7 @@ npyiter_debug_print(NewNpyArrayIterObject *self, PyObject *NPY_UNUSED(args))
 }
 
 NPY_NO_EXPORT PyObject *
-npyiter_seq_item(NewNpyArrayIterObject *self, Py_ssize_t i);
+npyiter_seq_item(PyObject *self_obj, Py_ssize_t i);
 
 static PyObject *
 npyiter_value_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
@@ -1469,7 +1471,7 @@ npyiter_value_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 
     /* Return an array  or tuple of arrays with the values */
     if (nop == 1) {
-        ret = npyiter_seq_item(self, 0);
+        ret = npyiter_seq_item((PyObject *)self, 0);
     }
     else {
         ret = PyTuple_New(nop);
@@ -1477,7 +1479,7 @@ npyiter_value_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
             return NULL;
         }
         for (iop = 0; iop < nop; ++iop) {
-            PyObject *a = npyiter_seq_item(self, iop);
+            PyObject *a = npyiter_seq_item((PyObject *)self, iop);
             if (a == NULL) {
                 Py_DECREF(ret);
                 return NULL;
@@ -1551,8 +1553,9 @@ npyiter_itviews_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 }
 
 static PyObject *
-npyiter_next(NewNpyArrayIterObject *self)
+npyiter_next(PyObject *self_obj)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     if (self->iter == NULL || self->iternext == NULL ||
                 self->finished) {
         return NULL;
@@ -2023,8 +2026,9 @@ npyiter_finished_get(NewNpyArrayIterObject *self, void *NPY_UNUSED(ignored))
 }
 
 NPY_NO_EXPORT Py_ssize_t
-npyiter_seq_length(NewNpyArrayIterObject *self)
+npyiter_seq_length(PyObject *self_obj)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     if (self->iter == NULL) {
         return 0;
     }
@@ -2034,8 +2038,9 @@ npyiter_seq_length(NewNpyArrayIterObject *self)
 }
 
 NPY_NO_EXPORT PyObject *
-npyiter_seq_item(NewNpyArrayIterObject *self, Py_ssize_t i)
+npyiter_seq_item(PyObject *self_obj, Py_ssize_t i)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     npy_intp ret_ndim;
     npy_intp nop, innerloopsize, innerstride;
     char *dataptr;
@@ -2131,7 +2136,7 @@ npyiter_seq_slice(NewNpyArrayIterObject *self,
         return NULL;
     }
     for (i = ilow; i < ihigh ; ++i) {
-        PyObject *item = npyiter_seq_item(self, i);
+        PyObject *item = npyiter_seq_item((PyObject *)self, i);
         if (item == NULL) {
             Py_DECREF(ret);
             return NULL;
@@ -2142,9 +2147,9 @@ npyiter_seq_slice(NewNpyArrayIterObject *self,
 }
 
 NPY_NO_EXPORT int
-npyiter_seq_ass_item(NewNpyArrayIterObject *self, Py_ssize_t i, PyObject *v)
+npyiter_seq_ass_item(PyObject *self_obj, Py_ssize_t i, PyObject *v)
 {
-
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     npy_intp nop, innerloopsize, innerstride;
     char *dataptr;
     PyArray_Descr *dtype;
@@ -2267,7 +2272,7 @@ npyiter_seq_ass_slice(NewNpyArrayIterObject *self, Py_ssize_t ilow,
         if (item == NULL) {
             return -1;
         }
-        if (npyiter_seq_ass_item(self, i, item) < 0) {
+        if (npyiter_seq_ass_item((PyObject *)self, i, item) < 0) {
             Py_DECREF(item);
             return -1;
         }
@@ -2278,8 +2283,9 @@ npyiter_seq_ass_slice(NewNpyArrayIterObject *self, Py_ssize_t ilow,
 }
 
 static PyObject *
-npyiter_subscript(NewNpyArrayIterObject *self, PyObject *op)
+npyiter_subscript(PyObject *self_obj, PyObject *op)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     if (self->iter == NULL || self->finished) {
         PyErr_SetString(PyExc_ValueError,
                 "Iterator is past the end");
@@ -2299,7 +2305,7 @@ npyiter_subscript(NewNpyArrayIterObject *self, PyObject *op)
         if (error_converting(i)) {
             return NULL;
         }
-        return npyiter_seq_item(self, i);
+        return npyiter_seq_item(self_obj, i);
     }
     else if (PySlice_Check(op)) {
         Py_ssize_t istart = 0, iend = 0, istep = 0, islicelength;
@@ -2321,9 +2327,10 @@ npyiter_subscript(NewNpyArrayIterObject *self, PyObject *op)
 }
 
 static int
-npyiter_ass_subscript(NewNpyArrayIterObject *self, PyObject *op,
+npyiter_ass_subscript(PyObject *self_obj, PyObject *op,
                         PyObject *value)
 {
+    NewNpyArrayIterObject *self = (NewNpyArrayIterObject *)self_obj;
     if (value == NULL) {
         PyErr_SetString(PyExc_TypeError,
                 "Cannot delete iterator elements");
@@ -2348,7 +2355,7 @@ npyiter_ass_subscript(NewNpyArrayIterObject *self, PyObject *op,
         if (error_converting(i)) {
             return -1;
         }
-        return npyiter_seq_ass_item(self, i, value);
+        return npyiter_seq_ass_item(self_obj, i, value);
     }
     else if (PySlice_Check(op)) {
         Py_ssize_t istart = 0, iend = 0, istep = 0, islicelength = 0;
@@ -2504,12 +2511,12 @@ static PyGetSetDef npyiter_getsets[] = {
 };
 
 NPY_NO_EXPORT PySequenceMethods npyiter_as_sequence = {
-    (lenfunc)npyiter_seq_length,            /*sq_length*/
+    npyiter_seq_length,                     /*sq_length*/
     (binaryfunc)NULL,                       /*sq_concat*/
     (ssizeargfunc)NULL,                     /*sq_repeat*/
-    (ssizeargfunc)npyiter_seq_item,         /*sq_item*/
+    npyiter_seq_item,                       /*sq_item*/
     (ssizessizeargfunc)NULL,                /*sq_slice*/
-    (ssizeobjargproc)npyiter_seq_ass_item,  /*sq_ass_item*/
+    npyiter_seq_ass_item,                   /*sq_ass_item*/
     (ssizessizeobjargproc)NULL,             /*sq_ass_slice*/
     (objobjproc)NULL,                       /*sq_contains */
     (binaryfunc)NULL,                       /*sq_inplace_concat */
@@ -2517,23 +2524,23 @@ NPY_NO_EXPORT PySequenceMethods npyiter_as_sequence = {
 };
 
 NPY_NO_EXPORT PyMappingMethods npyiter_as_mapping = {
-    (lenfunc)npyiter_seq_length,          /*mp_length*/
-    (binaryfunc)npyiter_subscript,        /*mp_subscript*/
-    (objobjargproc)npyiter_ass_subscript, /*mp_ass_subscript*/
+    npyiter_seq_length,                   /*mp_length*/
+    npyiter_subscript,                    /*mp_subscript*/
+    npyiter_ass_subscript,                /*mp_ass_subscript*/
 };
 
 NPY_NO_EXPORT PyTypeObject NpyIter_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy.nditer",
     .tp_basicsize = sizeof(NewNpyArrayIterObject),
-    .tp_dealloc = (destructor)npyiter_dealloc,
+    .tp_dealloc = npyiter_dealloc,
     .tp_as_sequence = &npyiter_as_sequence,
     .tp_as_mapping = &npyiter_as_mapping,
     .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_iternext = (iternextfunc)npyiter_next,
+    .tp_iternext = npyiter_next,
     .tp_methods = npyiter_methods,
     .tp_members = npyiter_members,
     .tp_getset = npyiter_getsets,
-    .tp_init = (initproc)npyiter_init,
+    .tp_init = npyiter_init,
     .tp_new = npyiter_new,
 };

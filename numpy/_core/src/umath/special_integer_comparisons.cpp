@@ -314,7 +314,7 @@ get_loop(PyArrayMethod_Context *context,
  * check for that.
  */
 static int
-pyint_comparison_promoter(PyUFuncObject *NPY_UNUSED(ufunc),
+pyint_comparison_promoter(PyObject *NPY_UNUSED(ufunc),
         PyArray_DTypeMeta *const op_dtypes[], PyArray_DTypeMeta *const signature[],
         PyArray_DTypeMeta *new_op_dtypes[])
 {

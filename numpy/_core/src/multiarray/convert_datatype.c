@@ -2531,7 +2531,7 @@ PyArray_InitializeNumericCasts(void)
 }
 
 
-static int
+static NPY_CASTING
 cast_to_string_resolve_descriptors(
         PyArrayMethodObject *self,
         PyArray_DTypeMeta *const dtypes[2],

@@ -86,8 +86,9 @@ buffer_info_from_unicode(PyObject *str, char **start, char **end, int *kind)
 
 
 static int
-fb_nextbuf(python_chunks_from_file *fb, char **start, char **end, int *kind)
+fb_nextbuf(void *sdata, char **start, char **end, int *kind)
 {
+    python_chunks_from_file *fb = (python_chunks_from_file *)sdata;
     Py_XDECREF(fb->chunk);
     fb->chunk = NULL;
 
@@ -134,7 +135,7 @@ stream_python_file(PyObject *obj, const char *encoding)
         return NULL;
     }
 
-    fb->stream.stream_nextbuf = (void *)&fb_nextbuf;
+    fb->stream.stream_nextbuf = &fb_nextbuf;
     fb->stream.stream_close = &fb_del;
 
     fb->encoding = encoding;
@@ -188,8 +189,9 @@ it_del(stream *strm)
 
 
 static int
-it_nextbuf(python_lines_from_iterator *it, char **start, char **end, int *kind)
+it_nextbuf(void *sdata, char **start, char **end, int *kind)
 {
+    python_lines_from_iterator *it = (python_lines_from_iterator *)sdata;
     Py_XDECREF(it->line);
     it->line = NULL;
 
@@ -229,7 +231,7 @@ stream_python_iterable(PyObject *obj, const char *encoding)
         return NULL;
     }
 
-    it->stream.stream_nextbuf = (void *)&it_nextbuf;
+    it->stream.stream_nextbuf = &it_nextbuf;
     it->stream.stream_close = &it_del;
 
     it->encoding = encoding;

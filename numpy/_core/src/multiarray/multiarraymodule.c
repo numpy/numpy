@@ -2773,16 +2773,16 @@ array_vdot(PyObject *NPY_UNUSED(dummy), PyObject *const *args, Py_ssize_t len_ar
 
     switch (type->type_num) {
         case NPY_CFLOAT:
-            vdot = (PyArray_DotFunc *)CFLOAT_vdot;
+            vdot = CFLOAT_vdot;
             break;
         case NPY_CDOUBLE:
-            vdot = (PyArray_DotFunc *)CDOUBLE_vdot;
+            vdot = CDOUBLE_vdot;
             break;
         case NPY_CLONGDOUBLE:
-            vdot = (PyArray_DotFunc *)CLONGDOUBLE_vdot;
+            vdot = CLONGDOUBLE_vdot;
             break;
         case NPY_OBJECT:
-            vdot = (PyArray_DotFunc *)OBJECT_vdot;
+            vdot = OBJECT_vdot;
             break;
         default:
             vdot = PyDataType_GetArrFuncs(type)->dotfunc;

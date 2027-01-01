@@ -136,7 +136,7 @@ prepare_index_noarray(int array_ndims, npy_intp *array_dims, PyObject *index,
                       int allow_boolean, int is_flatiter_object);
 
 NPY_NO_EXPORT Py_ssize_t
-array_length(PyArrayObject *self);
+array_length(PyObject *self_obj);
 
 NPY_NO_EXPORT PyObject *
 array_item_asarray(PyArrayObject *self, npy_intp i);
@@ -154,10 +154,10 @@ NPY_NO_EXPORT int
 _get_field_view(PyArrayObject *arr, PyObject *ind, PyArrayObject **view);
 
 NPY_NO_EXPORT PyObject *
-array_subscript(PyArrayObject *self, PyObject *op);
+array_subscript(PyObject *self_obj, PyObject *op);
 
 NPY_NO_EXPORT int
-array_assign_item(PyArrayObject *self, Py_ssize_t i, PyObject *v);
+array_assign_item(PyObject *self_obj, Py_ssize_t i, PyObject *v);
 
 /*
  * Prototypes for Mapping calls --- not part of the C-API
