@@ -2132,7 +2132,7 @@ gentype_@name@(PyObject *self, PyObject *const *args, Py_ssize_t len_args)
 /**end repeat**/
 
 static PyObject *
-gentype___copy__(PyObject *self)
+gentype___copy__(PyObject *self, PyObject *NPY_UNUSED(ignored))
 {
     // scalars are immutable, so we can return a new reference
     // the only exceptions are scalars with void dtype
@@ -2869,7 +2869,7 @@ static PyMethodDef gentype_methods[] = {
 
     /* for the copy module */
     {"__copy__",
-        (PyCFunction)gentype___copy__,
+        gentype___copy__,
         METH_NOARGS, NULL},
     {"__deepcopy__",
         (PyCFunction)gentype___deepcopy__,

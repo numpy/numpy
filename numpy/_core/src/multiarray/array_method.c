@@ -1158,7 +1158,8 @@ PyMethodDef boundarraymethod_methods[] = {
 
 
 static PyObject *
-boundarraymethod__supports_unaligned(PyBoundArrayMethodObject *self)
+boundarraymethod__supports_unaligned(
+        PyBoundArrayMethodObject *self, void *NPY_UNUSED(ignored))
 {
     return PyBool_FromLong(self->method->flags & NPY_METH_SUPPORTS_UNALIGNED);
 }

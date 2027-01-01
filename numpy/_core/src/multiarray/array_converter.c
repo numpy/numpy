@@ -129,7 +129,8 @@ array_converter_new(
 
 
 static PyObject *
-array_converter_get_scalar_input(PyArrayArrayConverterObject *self)
+array_converter_get_scalar_input(
+        PyArrayArrayConverterObject *self, void *NPY_UNUSED(ignored))
 {
     PyObject *ret = PyTuple_New(self->narrs);
     if (ret == NULL) {
@@ -152,7 +153,8 @@ array_converter_get_scalar_input(PyArrayArrayConverterObject *self)
 
 
 static PyObject *
-array_converter_get_has_pyscalars(PyArrayArrayConverterObject *self)
+array_converter_get_has_pyscalars(
+        PyArrayArrayConverterObject *self, void *NPY_UNUSED(ignored))
 {
     for (int i = 0; i < self->narrs; i++) {
         if (self->items[i].descr == NULL) {

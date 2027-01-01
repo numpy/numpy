@@ -2114,7 +2114,7 @@ PrintFloat_Printf_g(PyObject *obj, int precision)
  *  format_float_positional
  */
 static PyObject *
-printf_float_g(PyObject *NPY_UNUSED(dummy), PyObject *args, PyObject *kwds)
+printf_float_g(PyObject *NPY_UNUSED(dummy), PyObject *args)
 {
     PyObject *obj;
     int precision;
@@ -2481,7 +2481,7 @@ static PyMethodDef Multiarray_TestsMethods[] = {
 
 /**end repeat**/
     {"format_float_OSprintf_g",
-        (PyCFunction)printf_float_g,
+        printf_float_g,
         METH_VARARGS , NULL},
     {"get_struct_alignments",
         get_struct_alignments,

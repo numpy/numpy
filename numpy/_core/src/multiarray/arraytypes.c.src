@@ -4126,11 +4126,12 @@ OBJECT_fillwithscalar(void *data, npy_intp length, void *value,
  * #NAME = BOOL, BYTE, UBYTE#
  * #type = npy_bool, npy_byte, npy_ubyte#
  */
-static void
+static int
 @NAME@_fillwithscalar(@type@ *buffer, npy_intp length, @type@ *value,
         void *NPY_UNUSED(ignored))
 {
     memset(buffer, *value, length);
+    return 0;
 }
 /**end repeat**/
 
@@ -4147,7 +4148,7 @@ static void
  *         npy_cfloat, npy_cdouble, npy_clongdouble,
  *         npy_datetime, npy_timedelta#
  */
-static void
+static int
 @NAME@_fillwithscalar(@type@ *buffer, npy_intp length, @type@ *value,
         void *NPY_UNUSED(ignored))
 {
@@ -4157,6 +4158,7 @@ static void
     for (i = 0; i < length; ++i) {
         buffer[i] = val;
     }
+    return 0;
 }
 /**end repeat**/
 
