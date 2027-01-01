@@ -8,7 +8,6 @@
 #include "numpy/npy_math.h"
 
 #include "npy_config.h"
-#include "numpyos.h"
 
 
 
@@ -802,127 +801,6 @@ NumPyOS_ascii_ftoLf(FILE *fp, long double *value)
     }
     return r;
 }
-
-/* Append a digit to magnitude, or return -1 if the result does not fit. */
-static inline int
-append_digit(npy_ulonglong *magnitude, int c)
-{
-    unsigned int digit = c - '0';
-
-    /* the first comparison avoids the division for most digits */
-    if (*magnitude >= NPY_MAX_ULONGLONG / 10
-            && *magnitude > (NPY_MAX_ULONGLONG - digit) / 10) {
-        return -1;
-    }
-    *magnitude = *magnitude * 10 + digit;
-    return 0;
-}
-
-/*
- * Read a decimal integer from a string. Like strtol, this skips leading
- * whitespace and sets endptr to str if there is no number.
- *
- * Returns 0, or NPY_INTEGER_OUT_OF_BOUNDS if the magnitude does not fit.
- */
-NPY_NO_EXPORT int
-NumPyOS_ascii_strtoint(const char *str, char **endptr,
-                       npy_bool *negative, npy_ulonglong *magnitude)
-{
-    const char *p = str;
-    int ret = 0;
-
-    *negative = 0;
-    *magnitude = 0;
-    while (NumPyOS_ascii_isspace(*p)) {
-        p++;
-    }
-    if (*p == '+' || *p == '-') {
-        *negative = (*p == '-');
-        p++;
-        /* accepted for backwards compatibility */
-        while (NumPyOS_ascii_isspace(*p)) {
-            p++;
-        }
-    }
-    if (!NumPyOS_ascii_isdigit(*p)) {
-        *endptr = (char *)str;
-        return 0;
-    }
-    for (; NumPyOS_ascii_isdigit(*p); p++) {
-        if (ret == 0 && append_digit(magnitude, *p) < 0) {
-            ret = NPY_INTEGER_OUT_OF_BOUNDS;
-        }
-    }
-    *endptr = (char *)p;
-    return ret;
-}
-
-/*
- * Locking the file for every character is slow with the Microsoft C library,
- * so lock it only once per number there.
- */
-#ifdef _MSC_VER
-#define LOCK_FILE(fp) _lock_file(fp)
-#define UNLOCK_FILE(fp) _unlock_file(fp)
-#define GETC_LOCKED(fp) _getc_nolock(fp)
-#define UNGETC_LOCKED(c, fp) _ungetc_nolock(c, fp)
-#else
-#define LOCK_FILE(fp)
-#define UNLOCK_FILE(fp)
-#define GETC_LOCKED(fp) getc(fp)
-#define UNGETC_LOCKED(c, fp) ungetc(c, fp)
-#endif
-
-static int
-read_integer_locked(
-        FILE *fp, npy_bool *negative, npy_ulonglong *magnitude)
-{
-    int ret = 0;
-    int c = GETC_LOCKED(fp);
-
-    *negative = 0;
-    *magnitude = 0;
-    while (NumPyOS_ascii_isspace(c)) {
-        c = GETC_LOCKED(fp);
-    }
-    if (c == EOF) {
-        return EOF;
-    }
-    if (c == '+' || c == '-') {
-        *negative = (c == '-');
-        c = GETC_LOCKED(fp);
-    }
-    for (; NumPyOS_ascii_isdigit(c); c = GETC_LOCKED(fp)) {
-        if (ret == 0) {
-            ret = 1;
-        }
-        if (ret == 1 && append_digit(magnitude, c) < 0) {
-            ret = NPY_INTEGER_OUT_OF_BOUNDS;
-        }
-    }
-    UNGETC_LOCKED(c, fp);
-    return ret;
-}
-
-/*
- * Read a decimal integer from a file.
- *
- * Returns 1, 0 or EOF like fscanf, or NPY_INTEGER_OUT_OF_BOUNDS if the
- * magnitude does not fit. (fscanf itself does not report overflow.)
- */
-NPY_NO_EXPORT int
-NumPyOS_ascii_ftoint(FILE *fp, npy_bool *negative, npy_ulonglong *magnitude)
-{
-    LOCK_FILE(fp);
-    int ret = read_integer_locked(fp, negative, magnitude);
-    UNLOCK_FILE(fp);
-    return ret;
-}
-
-#undef LOCK_FILE
-#undef UNLOCK_FILE
-#undef GETC_LOCKED
-#undef UNGETC_LOCKED
 
 NPY_NO_EXPORT npy_longlong
 NumPyOS_strtoll(const char *str, char **endptr, int base)

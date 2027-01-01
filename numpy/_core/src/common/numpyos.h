@@ -61,17 +61,6 @@ NumPyOS_strtoll(const char *str, char **endptr, int base);
 NPY_NO_EXPORT npy_ulonglong
 NumPyOS_strtoull(const char *str, char **endptr, int base);
 
-/* Returned if text holds an integer that the requested type cannot represent */
-#define NPY_INTEGER_OUT_OF_BOUNDS (-3)
-
-/* Read a decimal integer as sign and magnitude from a string or a file */
-NPY_NO_EXPORT int
-NumPyOS_ascii_strtoint(const char *str, char **endptr,
-                       npy_bool *negative, npy_ulonglong *magnitude);
-
-NPY_NO_EXPORT int
-NumPyOS_ascii_ftoint(FILE *fp, npy_bool *negative, npy_ulonglong *magnitude);
-
 #ifdef __cplusplus
 }
 #endif

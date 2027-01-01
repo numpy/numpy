@@ -1792,49 +1792,48 @@ static void
  * Should be removed when the API version is bumped up.
  */
 
-/**begin repeat
- * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT,
- *          LONG, ULONG, LONGLONG, ULONGLONG,
- *          DATETIME, TIMEDELTA#
- * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
- *         npy_long, npy_ulong, npy_longlong, npy_ulonglong,
- *         npy_datetime, npy_timedelta#
- * #signed = (1, 0)*5, 1, 1#
- */
 static int
-@fname@_from_sign_magnitude(
-        @type@ *ip, npy_bool negative, npy_ulonglong magnitude)
+integer_out_of_bounds(PyArray_Descr *dtype)
 {
-    npy_ulonglong limit = NPY_MAX_@fname@;
-
-    if (negative) {
-        /* two's complement: the minimum is -max - 1 (or 0 if unsigned) */
-        limit = @signed@ ? limit + 1 : 0;
-    }
-    if (magnitude > limit) {
-        return NPY_INTEGER_OUT_OF_BOUNDS;
-    }
-    *ip = (@type@)(negative ? 0 - magnitude : magnitude);
-    return 0;
+    NPY_ALLOW_C_API_DEF
+    NPY_ALLOW_C_API;
+    PyErr_Format(PyExc_ValueError, "integer is out of bounds for %S", dtype);
+    NPY_DISABLE_C_API;
+    return -1;
 }
-/**end repeat**/
 
 /**begin repeat
- * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT,
- *          LONG, ULONG, LONGLONG, ULONGLONG#
+ * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT, LONG, LONGLONG,
+ *          ULONG, ULONGLONG#
  * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
- *         npy_long, npy_ulong, npy_longlong, npy_ulonglong#
+ *         npy_long, npy_longlong, npy_ulong, npy_ulonglong#
+ * #btype = npy_longlong*8, npy_ulonglong*2#
+ * #format = NPY_LONGLONG_FMT*8, NPY_ULONGLONG_FMT*2#
+ * #wraps = 0*8, 1*2#
  */
 static int
 @fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
-        PyArray_Descr *NPY_UNUSED(ignored))
+        PyArray_Descr *dtype)
 {
-    npy_bool negative;
-    npy_ulonglong magnitude;
+    @btype@ result;
+    int negative = 0;
 
-    int ret = NumPyOS_ascii_ftoint(fp, &negative, &magnitude);
-    if (ret == 1 && @fname@_from_sign_magnitude(ip, negative, magnitude) < 0) {
-        return NPY_INTEGER_OUT_OF_BOUNDS;
+#if @wraps@
+    /* fscanf silently wraps negative numbers, so look for the sign first */
+    int c;
+    do {
+        c = getc(fp);
+    } while (NumPyOS_ascii_isspace(c));
+    negative = (c == '-');
+    ungetc(c, fp);
+#endif
+    errno = 0;
+    int ret = fscanf(fp, "%"@format@, &result);
+    if (ret == 1) {
+        *ip = (@type@)result;
+        if (errno == ERANGE || *ip != result || (negative && result != 0)) {
+            return integer_out_of_bounds(dtype);
+        }
     }
     return ret;
 }
@@ -1970,19 +1969,27 @@ static int
  * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
  *         npy_long, npy_ulong, npy_longlong, npy_ulonglong,
  *         npy_datetime, npy_timedelta#
+ * #func = (PyOS_strtol, PyOS_strtoul)*4, NumPyOS_strtoll, NumPyOS_strtoull,
+ *         NumPyOS_strtoll*2#
+ * #btype = (npy_long, npy_ulong)*4, npy_longlong, npy_ulonglong,
+ *          npy_longlong*2#
+ * #wraps = 0*9, 1, 0*2#
  */
 static int
 @fname@_fromstr(char *str, void *ip, char **endptr,
-        PyArray_Descr *NPY_UNUSED(ignore))
+        PyArray_Descr *dtype)
 {
-    npy_bool negative;
-    npy_ulonglong magnitude;
+    @btype@ result;
 
-    int ret = NumPyOS_ascii_strtoint(str, endptr, &negative, &magnitude);
-    if (ret < 0) {
-        return ret;
+    errno = 0;
+    result = @func@(str, endptr, 10);
+    *(@type@ *)ip = result;
+    /* strtoull silently wraps negative numbers */
+    if (errno == ERANGE || *(@type@ *)ip != result
+            || (@wraps@ && result != 0 && memchr(str, '-', *endptr - str))) {
+        return integer_out_of_bounds(dtype);
     }
-    return @fname@_from_sign_magnitude(ip, negative, magnitude);
+    return 0;
 }
 /**end repeat**/
 
