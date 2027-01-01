@@ -452,12 +452,8 @@ class TestNanToNum:
         vals = nan_to_num(v)
         assert_all(np.isfinite(vals))
         assert_equal(type(vals), np.complex128)
-        # Fixme
-        #assert_all(vals.imag > 1e10)  and assert_all(np.isfinite(vals))
-        # !! This is actually (unexpectedly) positive
-        # !! inf.  Comment out for now, and see if it
-        # !! changes
-        #assert_all(vals.real < -1e10) and assert_all(np.isfinite(vals))
+        assert_all(vals.real < -1e10)
+        assert_all(vals.imag > 1e10)
 
     def test_do_not_rewrite_previous_keyword(self):
         # This is done to test that when, for instance, nan=np.inf then these

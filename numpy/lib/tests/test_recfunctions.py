@@ -553,15 +553,12 @@ class TestMergeArrays:
         # Test merge_arrays w/ a shorter flexndarray.
         z = self._create_arrays()[-1]
 
-        # Fixme, this test looks incomplete and broken
-        #test = merge_arrays((z, np.array([10, 20, 30]).view([('C', int)])))
-        #control = np.array([('A', 1., 10), ('B', 2., 20), ('-1', -1, 20)],
-        #                   dtype=[('A', '|S3'), ('B', float), ('C', int)])
-        #assert_equal(test, control)
-
-        merge_arrays((z, np.array([10, 20, 30]).view([('C', int)])))
-        np.array([('A', 1., 10), ('B', 2., 20), ('-1', -1, 20)],
-                 dtype=[('A', '|S3'), ('B', float), ('C', int)])
+        test = merge_arrays((z, np.array([10, 20, 30]).view([('C', int)])))
+        control = np.array([(('A', 1.), 10), (('B', 2.), 20),
+                            (('-1', -1.), 30)],
+                           dtype=[('f0', [('A', '|S3'), ('B', float)]),
+                                  ('C', int)])
+        assert_equal(test, control)
 
     def test_singlerecord(self):
         _, x, y, z = self._create_arrays()
@@ -821,20 +818,11 @@ class TestJoinBy:
 
     def test_join(self):
         a, b = self._create_arrays()
-        # Fixme, this test is broken
-        #test = join_by(('a', 'b'), a, b)
-        #control = np.array([(5, 55, 105, 100), (6, 56, 106, 101),
-        #                    (7, 57, 107, 102), (8, 58, 108, 103),
-        #                    (9, 59, 109, 104)],
-        #                   dtype=[('a', int), ('b', int),
-        #                          ('c', int), ('d', int)])
-        #assert_equal(test, control)
-        join_by(('a', 'b'), a, b)
-        np.array([(5, 55, 105, 100), (6, 56, 106, 101),
-                  (7, 57, 107, 102), (8, 58, 108, 103),
-                  (9, 59, 109, 104)],
-                  dtype=[('a', int), ('b', int),
-                         ('c', int), ('d', int)])
+        # 'a' overlaps on 5..9, but 'b' is 55..59 there in `a` and 65..69
+        # in `b`, so no entry shares both keys and the inner join is empty.
+        test = join_by(('a', 'b'), a, b)
+        assert_equal(test.size, 0)
+        assert_equal(test.dtype.names, ('a', 'b', 'c', 'd'))
 
     def test_join_subdtype(self):
         # tests the bug in https://stackoverflow.com/q/44769632/102441
