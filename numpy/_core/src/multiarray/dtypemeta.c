@@ -35,7 +35,8 @@
 
 
 static void
-dtypemeta_dealloc(PyArray_DTypeMeta *self) {
+dtypemeta_dealloc(PyObject *self_obj) {
+    PyArray_DTypeMeta *self = (PyArray_DTypeMeta *)self_obj;
     /* Do not accidentally delete a statically defined DType: */
     assert(((PyTypeObject *)self)->tp_flags & Py_TPFLAGS_HEAPTYPE);
     NPY_DType_Slots *dt_slots = self->dt_slots;
@@ -161,7 +162,7 @@ PyArray_ArrFuncs default_funcs = {
 
 /* Forward declarations for functions used in the legacy proto path */
 static PyObject *
-legacy_dtype_default_new(PyArray_DTypeMeta *self,
+legacy_dtype_default_new(PyTypeObject *subtype,
         PyObject *args, PyObject *kwargs);
 static PyArray_Descr *
 nonparametric_discover_descr_from_pyobject(
@@ -239,7 +240,7 @@ dtypemeta_initialize_struct_from_spec(
 
         DType->flags |= NPY_DT_LEGACY;
         ((PyTypeObject *)DType)->tp_basicsize = sizeof(_PyArray_LegacyDescr);
-        ((PyTypeObject *)DType)->tp_new = (newfunc)legacy_dtype_default_new;
+        ((PyTypeObject *)DType)->tp_new = legacy_dtype_default_new;
         /*
          * The type object is mutable during initialization, so update CPython's
          * internal caches after changing slots inherited from np.dtype.
@@ -515,8 +516,9 @@ dtypemeta_is_gc(PyObject *dtype_class)
 
 
 static int
-dtypemeta_traverse(PyArray_DTypeMeta *type, visitproc visit, void *arg)
+dtypemeta_traverse(PyObject *self_obj, visitproc visit, void *arg)
 {
+    PyArray_DTypeMeta *type = (PyArray_DTypeMeta *)self_obj;
     /*
      * ``dt_slots`` may still be NULL: a DType class created via
      * ``PyType_FromMetaclass`` is tracked by the GC before we get a chance
@@ -532,9 +534,10 @@ dtypemeta_traverse(PyArray_DTypeMeta *type, visitproc visit, void *arg)
 
 
 static PyObject *
-legacy_dtype_default_new(PyArray_DTypeMeta *self,
+legacy_dtype_default_new(PyTypeObject *subtype,
         PyObject *args, PyObject *kwargs)
 {
+    PyArray_DTypeMeta *self = (PyArray_DTypeMeta *)subtype;
     /* TODO: This should allow endianness and possibly metadata */
     if (NPY_DT_is_parametric(self)) {
         /* reject parametric ones since we would need to get unit, etc. info */
@@ -556,8 +559,9 @@ legacy_dtype_default_new(PyArray_DTypeMeta *self,
 }
 
 static PyObject *
-string_unicode_new(PyArray_DTypeMeta *self, PyObject *args, PyObject *kwargs)
+string_unicode_new(PyTypeObject *subtype, PyObject *args, PyObject *kwargs)
 {
+    PyArray_DTypeMeta *self = (PyArray_DTypeMeta *)subtype;
     npy_intp size;
 
     static char *kwlist[] = {"", NULL};
@@ -766,8 +770,9 @@ string_unicode_common_instance(PyArray_Descr *descr1, PyArray_Descr *descr2)
 
 
 static PyArray_Descr *
-void_ensure_canonical(_PyArray_LegacyDescr *self)
+void_ensure_canonical(PyArray_Descr *descr)
 {
+    _PyArray_LegacyDescr *self = (_PyArray_LegacyDescr *)descr;
     if (self->subarray != NULL) {
         PyArray_Descr *new_base = NPY_DT_CALL_ensure_canonical(
                 self->subarray->base);
@@ -881,8 +886,10 @@ void_ensure_canonical(_PyArray_LegacyDescr *self)
 
 
 static PyArray_Descr *
-void_common_instance(_PyArray_LegacyDescr *descr1, _PyArray_LegacyDescr *descr2)
+void_common_instance(PyArray_Descr *descr1_, PyArray_Descr *descr2_)
 {
+    _PyArray_LegacyDescr *descr1 = (_PyArray_LegacyDescr *)descr1_;
+    _PyArray_LegacyDescr *descr2 = (_PyArray_LegacyDescr *)descr2_;
     multiarray_umath_state *state = _npy_module_state;
     if (descr1->subarray == NULL && descr1->names == NULL &&
             descr2->subarray == NULL && descr2->names == NULL) {
@@ -1241,7 +1248,7 @@ dtypemeta_wrap_legacy_descriptor(
             PyVarObject_HEAD_INIT(&PyArrayDTypeMeta_Type, 0)
             .tp_basicsize = sizeof(_PyArray_LegacyDescr),
             .tp_flags = Py_TPFLAGS_DEFAULT,
-            .tp_new = (newfunc)legacy_dtype_default_new,
+            .tp_new = legacy_dtype_default_new,
         }},
         .flags = NPY_DT_LEGACY,
     };
@@ -1250,7 +1257,7 @@ dtypemeta_wrap_legacy_descriptor(
     type->tp_name = memcpy(dtype_class + 1, name, name_size);
     type->tp_base = dtype_super_class;
     if (PyTypeNum_ISSTRING(descr->type_num)) {
-        type->tp_new = (newfunc)string_unicode_new;
+        type->tp_new = string_unicode_new;
     }
     dtype_class->dt_slots = dt_slots;
     if (PyType_Ready(type) < 0) {
@@ -1321,12 +1328,12 @@ dtypemeta_wrap_legacy_descriptor(
             dt_slots->default_descr = void_default_descr;
             dt_slots->discover_descr_from_pyobject = (
                     void_discover_descr_from_pyobject);
-            dt_slots->common_instance = (PyArrayDTypeMeta_CommonInstance *)void_common_instance;
-            dt_slots->ensure_canonical = (PyArrayDTypeMeta_EnsureCanonical *)void_ensure_canonical;
+            dt_slots->common_instance = void_common_instance;
+            dt_slots->ensure_canonical = void_ensure_canonical;
             dt_slots->get_fill_zero_loop =
-                    (PyArrayMethod_GetTraverseLoop *)npy_get_zerofill_void_and_legacy_user_dtype_loop;
+                    npy_get_zerofill_void_and_legacy_user_dtype_loop;
             dt_slots->get_clear_loop =
-                    (PyArrayMethod_GetTraverseLoop *)npy_get_clear_void_and_legacy_user_dtype_loop;
+                    npy_get_clear_void_and_legacy_user_dtype_loop;
         }
         else {
             dt_slots->default_descr = string_and_unicode_default_descr;
@@ -1529,7 +1536,7 @@ NPY_NO_EXPORT PyTypeObject PyArrayDTypeMeta_Type = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "numpy._DTypeMeta",
     .tp_basicsize = sizeof(PyArray_DTypeMeta),
-    .tp_dealloc = (destructor)dtypemeta_dealloc,
+    .tp_dealloc = dtypemeta_dealloc,
     /*
      * Types are garbage collected (see dtypemeta_is_gc documentation).
      * ``Py_TPFLAGS_DISALLOW_INSTANTIATION`` blocks Python-level subclassing;
@@ -1539,7 +1546,7 @@ NPY_NO_EXPORT PyTypeObject PyArrayDTypeMeta_Type = {
     .tp_flags = (Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC
                  | Py_TPFLAGS_DISALLOW_INSTANTIATION),
     .tp_doc = "Preliminary NumPy API: The Type of NumPy DTypes (metaclass)",
-    .tp_traverse = (traverseproc)dtypemeta_traverse,
+    .tp_traverse = dtypemeta_traverse,
     .tp_members = dtypemeta_members,
     .tp_getset = dtypemeta_getset,
     .tp_methods = dtypemeta_methods,

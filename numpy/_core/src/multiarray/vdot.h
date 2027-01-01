@@ -4,15 +4,15 @@
 #include "common.h"
 
 NPY_NO_EXPORT void
-CFLOAT_vdot(char *, npy_intp, char *, npy_intp, char *, npy_intp, void *);
+CFLOAT_vdot(void *, npy_intp, void *, npy_intp, void *, npy_intp, void *);
 
 NPY_NO_EXPORT void
-CDOUBLE_vdot(char *, npy_intp, char *, npy_intp, char *, npy_intp, void *);
+CDOUBLE_vdot(void *, npy_intp, void *, npy_intp, void *, npy_intp, void *);
 
 NPY_NO_EXPORT void
-CLONGDOUBLE_vdot(char *, npy_intp, char *, npy_intp, char *, npy_intp, void *);
+CLONGDOUBLE_vdot(void *, npy_intp, void *, npy_intp, void *, npy_intp, void *);
 
 NPY_NO_EXPORT void
-OBJECT_vdot(char *, npy_intp, char *, npy_intp, char *, npy_intp, void *);
+OBJECT_vdot(void *, npy_intp, void *, npy_intp, void *, npy_intp, void *);
 
 #endif  /* NUMPY_CORE_SRC_MULTIARRAY_VDOT_H_ */

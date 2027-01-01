@@ -14,7 +14,7 @@ _strings_richcompare(PyArrayObject *self, PyArrayObject *other, int cmp_op,
                      int rstrip);
 
 NPY_NO_EXPORT PyObject *
-array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op);
+array_richcompare(PyObject *self_obj, PyObject *other, int cmp_op);
 
 NPY_NO_EXPORT int
 array_might_be_written(PyArrayObject *obj);

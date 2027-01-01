@@ -27,15 +27,14 @@
 */
 
 static int
-array_contains(PyArrayObject *self, PyObject *el)
+array_contains(PyObject *self, PyObject *el)
 {
     /* equivalent to (self == el).any() */
 
     int ret;
     PyObject *res, *any;
 
-    res = PyArray_EnsureAnyArray(PyObject_RichCompare((PyObject *)self,
-                                                      el, Py_EQ));
+    res = PyArray_EnsureAnyArray(PyObject_RichCompare(self, el, Py_EQ));
     if (res == NULL) {
         return -1;
     }
@@ -66,14 +65,14 @@ array_concat(PyObject *self, PyObject *other)
 
 
 NPY_NO_EXPORT PySequenceMethods array_as_sequence = {
-    (lenfunc)array_length,                  /*sq_length*/
+    array_length,                           /*sq_length*/
     (binaryfunc)array_concat,               /*sq_concat for operator.concat*/
     (ssizeargfunc)NULL,
     array_item,
     (ssizessizeargfunc)NULL,
-    (ssizeobjargproc)array_assign_item,     /*sq_ass_item*/
+    array_assign_item,                      /*sq_ass_item*/
     (ssizessizeobjargproc)NULL,             /*sq_ass_slice*/
-    (objobjproc) array_contains,            /*sq_contains */
+    array_contains,                         /*sq_contains */
     (binaryfunc) NULL,                      /*sg_inplace_concat */
     (ssizeargfunc)NULL,
 };

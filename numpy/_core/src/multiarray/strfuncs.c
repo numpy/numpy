@@ -33,7 +33,7 @@ PyArray_SetStringFunction(PyObject *op, int repr)
 
 
 NPY_NO_EXPORT PyObject *
-array_repr(PyArrayObject *self)
+array_repr(PyObject *self)
 {
     multiarray_umath_state *state = _npy_module_state;
     /*
@@ -53,7 +53,7 @@ array_repr(PyArrayObject *self)
 
 
 NPY_NO_EXPORT PyObject *
-array_str(PyArrayObject *self)
+array_str(PyObject *self)
 {
     multiarray_umath_state *state = _npy_module_state;
     /*

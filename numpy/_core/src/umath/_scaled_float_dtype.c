@@ -109,7 +109,7 @@ sfloat_common_instance(PyArray_Descr *descr1, PyArray_Descr *descr2)
 */
 
 static PyObject *
-sfloat_getitem(char *data, PyArrayObject *arr)
+sfloat_getitem(void *data, void *arr)
 {
     PyArray_SFloatDescr *descr = (PyArray_SFloatDescr *)PyArray_DESCR(arr);
     double value;
@@ -146,7 +146,7 @@ NPY_DType_Slots sfloat_slots = {
     .common_instance = &sfloat_common_instance,
     .setitem = &sfloat_setitem,
     .f = {
-        .getitem = (PyArray_GetItemFunc *)&sfloat_getitem,
+        .getitem = &sfloat_getitem,
         .setitem = NULL,
     }
 };
@@ -201,8 +201,9 @@ sfloat_get_scaling(PyArray_SFloatDescr *self, PyObject *NPY_UNUSED(args))
 
 
 static PyObject *
-sfloat___reduce__(PyArray_SFloatDescr *self, PyObject *NPY_UNUSED(ignored))
+sfloat___reduce__(PyObject *self_obj, PyObject *NPY_UNUSED(ignored))
 {
+    PyArray_SFloatDescr *self = (PyArray_SFloatDescr *)self_obj;
     return Py_BuildValue("(O(d))", Py_TYPE(self), self->scaling);
 }
 
@@ -214,7 +215,7 @@ PyMethodDef sfloat_methods[] = {
     {"get_scaling",
         (PyCFunction)sfloat_get_scaling, METH_NOARGS, NULL},
     {"__reduce__",
-       (PyCFunction)sfloat___reduce__, METH_NOARGS, NULL},
+       sfloat___reduce__, METH_NOARGS, NULL},
     {NULL, NULL, 0, NULL}
 };
 
@@ -238,8 +239,9 @@ sfloat_new(PyTypeObject *NPY_UNUSED(cls), PyObject *args, PyObject *kwds)
 
 
 static PyObject *
-sfloat_repr(PyArray_SFloatDescr *self)
+sfloat_repr(PyObject *self_obj)
 {
+    PyArray_SFloatDescr *self = (PyArray_SFloatDescr *)self_obj;
     PyObject *scaling = PyFloat_FromDouble(self->scaling);
     if (scaling == NULL) {
         return NULL;
@@ -255,8 +257,8 @@ static PyArray_DTypeMeta PyArray_SFloatDType = {{{
         PyVarObject_HEAD_INIT(NULL, 0)
         .tp_name = "numpy._ScaledFloatTestDType",
         .tp_basicsize = sizeof(PyArray_SFloatDescr),
-        .tp_repr = (reprfunc)sfloat_repr,
-        .tp_str = (reprfunc)sfloat_repr,
+        .tp_repr = sfloat_repr,
+        .tp_str = sfloat_repr,
         .tp_methods = sfloat_methods,
         .tp_new = sfloat_new,
     }},
@@ -785,7 +787,7 @@ sfloat_add_wrapping_loop(const char *ufunc_name, PyArray_DTypeMeta *dtypes[3])
  * We add some very basic promoters to allow multiplying normal and scaled
  */
 static int
-promote_to_sfloat(PyUFuncObject *NPY_UNUSED(ufunc),
+promote_to_sfloat(PyObject *NPY_UNUSED(ufunc),
         PyArray_DTypeMeta *const NPY_UNUSED(dtypes[3]),
         PyArray_DTypeMeta *const signature[3],
         PyArray_DTypeMeta *new_dtypes[3])

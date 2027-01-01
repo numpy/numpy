@@ -272,7 +272,7 @@ fields_traverse_data_clone(NpyAuxData *data)
 
 static int
 traverse_fields_function(
-        void *traverse_context, const _PyArray_LegacyDescr *NPY_UNUSED(descr),
+        void *traverse_context, const PyArray_Descr *NPY_UNUSED(descr),
         char *data, npy_intp N, npy_intp stride,
         NpyAuxData *auxdata)
 {
@@ -370,7 +370,7 @@ get_fields_traverse_function(
         field++;
     }
 
-    *out_func = (PyArrayMethod_TraverseLoop *)&traverse_fields_function;
+    *out_func = &traverse_fields_function;
     *out_auxdata = (NpyAuxData *)data;
 
     return 0;
@@ -491,10 +491,11 @@ clear_no_op(
 
 NPY_NO_EXPORT int
 npy_get_clear_void_and_legacy_user_dtype_loop(
-        void *traverse_context, const _PyArray_LegacyDescr *dtype, int aligned,
+        void *traverse_context, const PyArray_Descr *descr, int aligned,
         npy_intp stride, PyArrayMethod_TraverseLoop **out_func,
         NpyAuxData **out_auxdata, NPY_ARRAYMETHOD_FLAGS *flags)
 {
+    const _PyArray_LegacyDescr *dtype = (const _PyArray_LegacyDescr *)descr;
     /*
      * If there are no references, it's a nop.  This path should not be hit
      * but structured dtypes are tricky when a dtype which included references
@@ -558,7 +559,7 @@ npy_get_clear_void_and_legacy_user_dtype_loop(
 
 static int
 zerofill_fields_function(
-        void *traverse_context, const _PyArray_LegacyDescr *descr,
+        void *traverse_context, const PyArray_Descr *descr,
         char *data, npy_intp N, npy_intp stride,
         NpyAuxData *auxdata)
 {
@@ -587,10 +588,11 @@ zerofill_fields_function(
  */
 NPY_NO_EXPORT int
 npy_get_zerofill_void_and_legacy_user_dtype_loop(
-        void *traverse_context, const _PyArray_LegacyDescr *dtype, int aligned,
+        void *traverse_context, const PyArray_Descr *descr, int aligned,
         npy_intp stride, PyArrayMethod_TraverseLoop **out_func,
         NpyAuxData **out_auxdata, NPY_ARRAYMETHOD_FLAGS *flags)
 {
+    const _PyArray_LegacyDescr *dtype = (const _PyArray_LegacyDescr *)descr;
     if (dtype->subarray != NULL) {
         PyArray_Dims shape = {NULL, -1};
         npy_intp size;
@@ -629,7 +631,7 @@ npy_get_zerofill_void_and_legacy_user_dtype_loop(
          * Traversal skips fields that have no custom zeroing, so we need
          * to take care of it.
          */
-        *out_func = (PyArrayMethod_TraverseLoop *)&zerofill_fields_function;
+        *out_func = &zerofill_fields_function;
         return 0;
     }
 

@@ -63,9 +63,9 @@ jobs:
         echo CXX="$LLVM_PREFIX/bin/clang++" >> $GITHUB_ENV
         echo LDFLAGS="-L$LLVM_PREFIX/lib" >> $GITHUB_ENV
         echo CPPFLAGS="-I$LLVM_PREFIX/include" >> $GITHUB_ENV
-    - name: Build Python with address sanitizer
+    - name: Build Python with address and undefined behavior sanitizers
       run: |
-        CONFIGURE_OPTS="--with-address-sanitizer" pyenv install -v 3.14
+        CONFIGURE_OPTS="--with-address-sanitizer --with-undefined-behavior-sanitizer" pyenv install -v 3.14
         pyenv global 3.14
     - name: Install dependencies
       run: |

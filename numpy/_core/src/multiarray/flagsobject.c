@@ -161,23 +161,26 @@ _UpdateContiguousFlags(PyArrayObject *ap)
 }
 
 static int
-arrayflags_traverse(PyArrayFlagsObject *self, visitproc visit, void *arg)
+arrayflags_traverse(PyObject *self_obj, visitproc visit, void *arg)
 {
+    PyArrayFlagsObject *self = (PyArrayFlagsObject *)self_obj;
     Py_VISIT(Py_TYPE(self));
     Py_VISIT(self->arr);
     return 0;
 }
 
 static int
-arrayflags_clear(PyArrayFlagsObject *self)
+arrayflags_clear(PyObject *self_obj)
 {
+    PyArrayFlagsObject *self = (PyArrayFlagsObject *)self_obj;
     Py_CLEAR(self->arr);
     return 0;
 }
 
 static void
-arrayflags_dealloc(PyArrayFlagsObject *self)
+arrayflags_dealloc(PyObject *self_obj)
 {
+    PyArrayFlagsObject *self = (PyArrayFlagsObject *)self_obj;
     PyObject_GC_UnTrack(self);
     Py_XDECREF(self->arr);
     PyTypeObject *type = Py_TYPE(self);
@@ -477,8 +480,9 @@ static PyGetSetDef arrayflags_getsets[] = {
 };
 
 static PyObject *
-arrayflags_getitem(PyArrayFlagsObject *self, PyObject *ind)
+arrayflags_getitem(PyObject *self_obj, PyObject *ind)
 {
+    PyArrayFlagsObject *self = (PyArrayFlagsObject *)self_obj;
     char const *key = NULL;
     Py_ssize_t n;
     if (PyUnicode_Check(ind)) {
@@ -589,8 +593,9 @@ arrayflags_getitem(PyArrayFlagsObject *self, PyObject *ind)
 }
 
 static int
-arrayflags_setitem(PyArrayFlagsObject *self, PyObject *ind, PyObject *item)
+arrayflags_setitem(PyObject *self_obj, PyObject *ind, PyObject *item)
 {
+    PyArrayFlagsObject *self = (PyArrayFlagsObject *)self_obj;
     char const *key;
     Py_ssize_t n;
     if (PyUnicode_Check(ind)) {
@@ -639,8 +644,9 @@ _torf_(int flags, int val)
 }
 
 static PyObject *
-arrayflags_print(PyArrayFlagsObject *self)
+arrayflags_print(PyObject *self_obj)
 {
+    PyArrayFlagsObject *self = (PyArrayFlagsObject *)self_obj;
     int fl = self->flags;
     const char *_warn_on_write = "";
 
