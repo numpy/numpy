@@ -372,6 +372,10 @@ class TestIsSubDType:
             with pytest.raises(TypeError):
                 np.issubdtype(*args)
 
+    def test_writable_attributes(self, monkeypatch):
+        # Older TensorFlow releases set attributes at import time (gh-33883).
+        monkeypatch.setattr(np.issubdtype, "_test_attr", True, raising=False)
+
     def test_subclasscheck(self):
         class Meta(type):
             def __subclasscheck__(cls, other):
