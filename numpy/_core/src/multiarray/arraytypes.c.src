@@ -1793,18 +1793,50 @@ static void
  */
 
 /**begin repeat
- * #fname = SHORT, USHORT, INT, UINT,
+ * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT,
+ *          LONG, ULONG, LONGLONG, ULONGLONG,
+ *          DATETIME, TIMEDELTA#
+ * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
+ *         npy_long, npy_ulong, npy_longlong, npy_ulonglong,
+ *         npy_datetime, npy_timedelta#
+ * #signed = (1, 0)*5, 1, 1#
+ */
+static int
+@fname@_from_sign_magnitude(
+        @type@ *ip, npy_bool negative, npy_ulonglong magnitude)
+{
+    npy_ulonglong limit = NPY_MAX_@fname@;
+
+    if (negative) {
+        /* two's complement: the minimum is -max - 1 (or 0 if unsigned) */
+        limit = @signed@ ? limit + 1 : 0;
+    }
+    if (magnitude > limit) {
+        return NPY_INTEGER_OUT_OF_BOUNDS;
+    }
+    *ip = (@type@)(negative ? 0 - magnitude : magnitude);
+    return 0;
+}
+/**end repeat**/
+
+/**begin repeat
+ * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT,
  *          LONG, ULONG, LONGLONG, ULONGLONG#
- * #type = npy_short, npy_ushort, npy_int, npy_uint,
+ * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
  *         npy_long, npy_ulong, npy_longlong, npy_ulonglong#
- * #format = "hd", "hu", "d", "u",
- *           "ld", "lu", NPY_LONGLONG_FMT, NPY_ULONGLONG_FMT#
  */
 static int
 @fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
         PyArray_Descr *NPY_UNUSED(ignored))
 {
-    return fscanf(fp, "%"@format@, ip);
+    npy_bool negative;
+    npy_ulonglong magnitude;
+
+    int ret = NumPyOS_ascii_ftoint(fp, &negative, &magnitude);
+    if (ret == 1 && @fname@_from_sign_magnitude(ip, negative, magnitude) < 0) {
+        return NPY_INTEGER_OUT_OF_BOUNDS;
+    }
+    return ret;
 }
 /**end repeat**/
 
@@ -1848,25 +1880,6 @@ HALF_scan(FILE *fp, npy_half *ip, void *NPY_UNUSED(ignore),
     *ip = npy_double_to_half(result);
     return ret;
 }
-
-/**begin repeat
- * #fname = BYTE, UBYTE#
- * #type = npy_byte, npy_ubyte#
- * #btype = npy_int, npy_uint#
- * #format = "d", "u"#
- */
-static int
-@fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
-        PyArray_Descr *NPY_UNUSED(ignore2))
-{
-    @btype@ temp;
-    int num;
-
-    num = fscanf(fp, "%"@format@, &temp);
-    *ip = (@type@) temp;
-    return num;
-}
-/**end repeat**/
 
 static int
 BOOL_scan(FILE *fp, npy_bool *ip, void *NPY_UNUSED(ignore),
@@ -1957,20 +1970,19 @@ static int
  * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
  *         npy_long, npy_ulong, npy_longlong, npy_ulonglong,
  *         npy_datetime, npy_timedelta#
- * #func = (PyOS_strtol, PyOS_strtoul)*4, NumPyOS_strtoll, NumPyOS_strtoull,
- *         NumPyOS_strtoll*2#
- * #btype = (npy_long, npy_ulong)*4, npy_longlong, npy_ulonglong,
- *          npy_longlong*2#
  */
 static int
 @fname@_fromstr(char *str, void *ip, char **endptr,
         PyArray_Descr *NPY_UNUSED(ignore))
 {
-    @btype@ result;
+    npy_bool negative;
+    npy_ulonglong magnitude;
 
-    result = @func@(str, endptr, 10);
-    *(@type@ *)ip = result;
-    return 0;
+    int ret = NumPyOS_ascii_strtoint(str, endptr, &negative, &magnitude);
+    if (ret < 0) {
+        return ret;
+    }
+    return @fname@_from_sign_magnitude(ip, negative, magnitude);
 }
 /**end repeat**/
 

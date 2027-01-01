@@ -1,0 +1,10 @@
+Text input with out of bounds integers now raises an error
+----------------------------------------------------------
+`numpy.fromfile` and `numpy.fromstring` now raise a ``ValueError`` if text
+(``sep != ""``) contains an integer that the requested integer dtype cannot
+represent. Previously, such values were silently replaced with a different
+number. The error message contains the index of the value.
+
+Code that relies on wraparound can request it explicitly by reading a larger
+type first, for example
+``np.fromstring(text, dtype=np.int64, sep=",").astype(np.uint8)``.

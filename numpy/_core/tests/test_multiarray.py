@@ -6988,6 +6988,48 @@ class TestIO:
         e = np.array([-25041670086757, 104783749223640], dtype=np.int64)
         assert_array_equal(d, e)
 
+    @staticmethod
+    def _read_text(how, text, filename, **kwargs):
+        if how == "fromstring":
+            return np.fromstring(text, **kwargs)
+        with open(filename, "w") as f:
+            f.write(text)
+        return np.fromfile(filename, **kwargs)
+
+    @pytest.mark.parametrize("how", ["fromstring", "fromfile"])
+    @pytest.mark.parametrize("sep", [" ", ","])
+    @pytest.mark.parametrize("dtype", np.typecodes["AllInteger"])
+    def test_integer_text_bounds(self, tmp_path, how, sep, dtype):
+        # gh-8458: out of bounds integers were silently replaced
+        filename = tmp_path / "numbers.txt"
+        info = np.iinfo(dtype)
+        good = [info.min, 0, info.max]
+        text = sep.join(map(str, good))
+        res = self._read_text(how, text, filename, dtype=dtype, sep=sep)
+        assert res.dtype == dtype
+        assert res.tolist() == good
+
+        for bad in [info.min - 1, info.max + 1, -10**30, 10**30]:
+            text = sep.join(map(str, [*good, bad, 1]))
+            with pytest.raises(ValueError, match="integer at index 3 is out of"):
+                self._read_text(how, text, filename, dtype=dtype, sep=sep)
+            # values that are not requested do not matter
+            res = self._read_text(
+                how, text, filename, dtype=dtype, sep=sep, count=3)
+            assert res.tolist() == good
+
+    @pytest.mark.parametrize("how", ["fromstring", "fromfile"])
+    def test_integer_text_invalid(self, tmp_path, how):
+        # Text that is not an integer is reported differently
+        filename = tmp_path / "numbers.txt"
+        for text in ["1 x 3", "1 -x 3", "1 2.5"]:
+            with pytest.raises(ValueError, match="unmatched data"):
+                self._read_text(how, text, filename, dtype=np.uint8, sep=" ")
+
+    def test_integer_text_space_after_sign(self):
+        res = np.fromstring("- 1,+ 2", dtype=np.int8, sep=",")
+        assert_array_equal(res, [-1, 2])
+
     def test_fromstring_count0(self):
         d = np.fromstring("1,2", sep=",", dtype=np.int64, count=0)
         assert d.shape == (0,)

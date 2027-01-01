@@ -23,6 +23,7 @@
 
 #include "common.h"
 #include "ctors.h"
+#include "numpyos.h"
 #include "convert_datatype.h"
 #include "descriptor.h"
 #include "dtypemeta.h"
@@ -64,12 +65,23 @@ NPY_NO_EXPORT const char *npy_no_copy_err_msg = (
  *   - 0 to indicate more data to read
  *   - -1 when reading stopped at the end of the string/file
  *   - -2 when reading stopped before the end was reached.
+ *   - NPY_INTEGER_OUT_OF_BOUNDS when the dtype cannot represent an integer.
  *
  * The dtype specific parsing functions may set the python error state
  * (they have to get the GIL first) additionally.
  */
 typedef int (*next_element)(void **, void *, PyArray_Descr *, void *);
 typedef int (*skip_separator)(void **, const char *, void *);
+
+
+/* Other dtypes may use the same return value with a different meaning. */
+static npy_bool
+integer_is_out_of_bounds(int ret, PyArray_Descr *dtype)
+{
+    return ret == NPY_INTEGER_OUT_OF_BOUNDS
+           && (PyTypeNum_ISINTEGER(dtype->type_num)
+               || PyTypeNum_ISDATETIME(dtype->type_num));
+}
 
 
 static npy_bool
@@ -89,8 +101,11 @@ fromstr_next_element(char **s, void *dptr, PyArray_Descr *dtype,
 {
     char *e = *s;
     int r = PyDataType_GetArrFuncs(dtype)->fromstr(*s, dptr, &e, dtype);
+    if (integer_is_out_of_bounds(r, dtype)) {
+        return r;
+    }
     /*
-     * fromstr always returns 0 for basic dtypes; s points to the end of the
+     * fromstr otherwise returns 0 for basic dtypes; s points to the end of the
      * parsed string. If s is not changed an error occurred or the end was
      * reached.
      */
@@ -121,6 +136,9 @@ fromfile_next_element(FILE **fp, void *dptr, PyArray_Descr *dtype,
     }
     else if (r == EOF) {
         return -1;
+    }
+    else if (integer_is_out_of_bounds(r, dtype)) {
+        return r;
     }
     else {
         /* unable to read more, but EOF not reached indicating an error. */
@@ -3573,7 +3591,7 @@ array_from_text(PyArray_Descr *dtype, npy_intp num, char const *sep, size_t *nre
     npy_intp i;
     char *dptr, *clean_sep, *tmp;
     int err = 0;
-    int stop_reading_flag = 0;  /* -1 means end reached; -2 a parsing error */
+    int stop_reading_flag = 0;  /* see next_element for the meaning */
     npy_intp thisbuf = 0;
     npy_intp size;
     npy_intp bytes, totalbytes;
@@ -3656,6 +3674,11 @@ array_from_text(PyArray_Descr *dtype, npy_intp num, char const *sep, size_t *nre
 
     PyMem_RawFree(clean_sep);
 
+    if (stop_reading_flag == NPY_INTEGER_OUT_OF_BOUNDS) {
+        PyErr_Format(PyExc_ValueError,
+            "integer at index %zu is out of bounds for %S", *nread, dtype);
+        goto fail;
+    }
     if (stop_reading_flag == -2) {
         if (PyErr_Occurred()) {
             /* If an error is already set (unlikely), do not create new one */
