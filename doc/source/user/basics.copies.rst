@@ -261,8 +261,9 @@ Converting and changing dtype
        one is needed, ``copy=None`` copies and ``copy=False`` raises.
    * - :func:`numpy.asarray`, :func:`numpy.asanyarray`
      - View or copy
-     - Returns the input itself unless a conversion is needed, such as a
-       different dtype, in which case it copies. ``copy=True`` always copies.
+     - By default (``copy=None``), copies only when needed to satisfy
+       the requested dtype or memory layout. ``copy=True`` always copies.
+       ``copy=False`` raises ``ValueError`` if a copy is needed.
    * - :func:`numpy.asarray_chkfinite`
      - View or copy
      - Behaves as :func:`numpy.asarray`, after raising on NaN or infinity.
