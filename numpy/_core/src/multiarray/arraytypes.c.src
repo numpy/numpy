@@ -1803,38 +1803,43 @@ integer_out_of_bounds(PyArray_Descr *dtype)
 }
 
 /**begin repeat
- * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT, LONG, LONGLONG,
- *          ULONG, ULONGLONG#
+ * #fname = BYTE, UBYTE, SHORT, USHORT, INT, UINT,
+ *          LONG, ULONG, LONGLONG, ULONGLONG#
  * #type = npy_byte, npy_ubyte, npy_short, npy_ushort, npy_int, npy_uint,
- *         npy_long, npy_longlong, npy_ulong, npy_ulonglong#
- * #btype = npy_longlong*8, npy_ulonglong*2#
- * #format = NPY_LONGLONG_FMT*8, NPY_ULONGLONG_FMT*2#
- * #wraps = 0*8, 1*2#
+ *         npy_long, npy_ulong, npy_longlong, npy_ulonglong#
+ * #signed = (1, 0)*5#
  */
 static int
 @fname@_scan(FILE *fp, @type@ *ip, void *NPY_UNUSED(ignore),
         PyArray_Descr *dtype)
 {
-    @btype@ result;
-    int negative = 0;
+    /* not fscanf, which does not reliably report overflow */
+    npy_ulonglong value = 0, limit = NPY_MAX_@fname@;
+    int c, ret = 0;
 
-#if @wraps@
-    /* fscanf silently wraps negative numbers, so look for the sign first */
-    int c;
     do {
         c = getc(fp);
     } while (NumPyOS_ascii_isspace(c));
-    negative = (c == '-');
-    ungetc(c, fp);
-#endif
-    errno = 0;
-    int ret = fscanf(fp, "%"@format@, &result);
-    if (ret == 1) {
-        *ip = (@type@)result;
-        if (errno == ERANGE || *ip != result || (negative && result != 0)) {
+    if (c == EOF) {
+        return EOF;
+    }
+    int negative = (c == '-');
+    if (negative) {
+        limit = @signed@ ? limit + 1 : 0;
+    }
+    if (c == '+' || c == '-') {
+        c = getc(fp);
+    }
+    for (; NumPyOS_ascii_isdigit(c); c = getc(fp)) {
+        npy_ulonglong digit = c - '0';
+        if (value > limit / 10 || digit > limit - value * 10) {
             return integer_out_of_bounds(dtype);
         }
+        value = value * 10 + digit;
+        ret = 1;
     }
+    ungetc(c, fp);
+    *ip = (@type@)(negative ? 0 - value : value);
     return ret;
 }
 /**end repeat**/
