@@ -846,6 +846,11 @@ def dot(a, b, out=None):
           because the leading dimensions of `b` end up in the middle of the
           result. Use ``tensordot(a, b, axes=[-1, -2])`` instead.
 
+    If both arrays have Boolean dtype, `dot` uses logical AND for
+    multiplication and logical OR for addition, so the result is Boolean.
+    To count the positions where both arrays are ``True``, use
+    ``np.sum(a & b)`` instead.
+
     It uses an optimized BLAS library when possible (see `numpy.linalg`).
 
     Parameters
