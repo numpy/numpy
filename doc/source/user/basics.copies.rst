@@ -157,7 +157,8 @@ To check whether the input and result share memory, use
     >>> np.shares_memory(a, b)
     True
 
-.. Every entry checked with np.shares_memory against numpy 2.6.0.dev0.
+.. Every entry was verified with np.shares_memory when added. Re-check an entry
+   whenever the function's copy/view behavior changes.
 
 Which operations return views
 =============================
