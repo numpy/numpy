@@ -2099,6 +2099,7 @@ def binary_repr(num, width=None):
     num = operator.index(num)
 
     if num == 0:
+        err_if_insufficient(width, 1)
         return '0' * (width or 1)
 
     elif num > 0:
