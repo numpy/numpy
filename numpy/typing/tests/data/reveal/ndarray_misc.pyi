@@ -10,9 +10,8 @@ import ctypes as ct
 import datetime as dt
 import operator
 from collections.abc import Iterator
-from types import ModuleType
+from types import CapsuleType, ModuleType
 from typing import Any, Literal, TypeVar, assert_type
-from typing_extensions import CapsuleType
 
 import numpy as np
 import numpy.typing as npt

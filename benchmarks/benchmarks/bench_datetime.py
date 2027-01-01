@@ -1,3 +1,5 @@
+import datetime
+
 import numpy as np
 
 from .common import Benchmark
@@ -89,6 +91,29 @@ class TimedeltaDivide(Benchmark):
         np.floor_divide(self.arr, self.td_div)
 
 
+class PyTimedeltaToTimedelta64(Benchmark):
+    """Convert a list of datetime.timedelta objects to timedelta64.
+    Exact timedelta is read from the C struct, subclasses use attribute lookups.
+    """
+    params = [
+        [100_000],
+        ['exact', 'subclass'],
+        ['timedelta64[us]', 'timedelta64[s]'],
+    ]
+    param_names = ['size', 'kind', 'dtype']
+
+    def setup(self, size, kind, dtype):
+        class Subclass(datetime.timedelta):
+            pass
+
+        cls = Subclass if kind == 'subclass' else datetime.timedelta
+        self.objs = [cls(days=i % 50, seconds=i % 86400, microseconds=i)
+                     for i in range(size)]
+
+    def time_array_from_timedelta(self, size, kind, dtype):
+        np.array(self.objs, dtype=dtype)
+
+
 class DatetimeWideRange(Benchmark):
     """Same as DatetimeAsString but spanning a wider date range
     (~+-2700 years from epoch) to stress the leap-cycle code paths.
@@ -104,3 +129,29 @@ class DatetimeWideRange(Benchmark):
 
     def time_datetime_as_string(self, size, dtype):
         np.datetime_as_string(self.arr)
+
+
+class DatetimeArgsort(Benchmark):
+    """Default (quicksort) argsort of datetime64/timedelta64, with and
+    without NaT, which must sort to the end.
+    """
+    params = [
+        [10_000, 1_000_000],
+        ['datetime64[ms]', 'datetime64[ns]', 'timedelta64[s]'],
+        ['random', 'mostly_sorted_nat'],
+    ]
+    param_names = ['size', 'dtype', 'order']
+
+    def setup(self, size, dtype, order):
+        rng = np.random.default_rng(0xD47E)
+        if order == 'random':
+            vals = rng.integers(-(1 << 50), 1 << 50, size=size)
+        else:
+            vals = (np.sort(rng.integers(0, 1 << 40, size=size))
+                    + rng.integers(-(1 << 20), 1 << 20, size=size))
+        self.arr = vals.astype(dtype)
+        if order == 'mostly_sorted_nat':
+            self.arr[::997] = np.array('NaT', dtype=dtype)
+
+    def time_argsort(self, size, dtype, order):
+        np.argsort(self.arr)

@@ -458,15 +458,51 @@ class TestFFT1D:
         assert_array_equal(result2, expected2)
 
     @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn, np.fft.rfftn])
-    def test_fftn_out_and_s_interaction(self, fft):
-        # With s, shape varies, so generally one cannot pass in out.
+    @pytest.mark.parametrize("axes", [(0, 1, 2), (2, 0, 1), (-1, 0, 1),
+                                      (1, -1), (0, 0)])
+    @pytest.mark.parametrize("s", [(12, 7, 8), (3, 2, 3), (12, 3, 6),
+                                   (4, 5, 6), (10, 7, 6)])
+    def test_fftn_out_and_s_interaction(self, fft, s, axes):
+        # With s, the shape varies between the 1-D transforms, but out
+        # should still be used for the final result.
+        if fft is np.fft.rfftn:
+            x = random((10, 5, 6))
+        else:
+            x = random((10, 5, 6)) + 1j * random((10, 5, 6))
+        # Intermediate results are reused, but the input should never be.
+        x.flags.writeable = False
+        s = s[:len(axes)]
+        expected = fft(x, s=s, axes=axes)
+        out = np.zeros_like(expected)
+        result = fft(x, s=s, axes=axes, out=out)
+        assert result is out
+        assert_array_equal(result, expected)
+
+    @pytest.mark.parametrize("fft", [np.fft.fft2, np.fft.ifft2, np.fft.rfft2])
+    @pytest.mark.parametrize("axes", [(-2, -1), (0, 1), (-1, 0)])
+    @pytest.mark.parametrize("s", [(12, 8), (3, 3), (12, 3), (4, 6)])
+    def test_fft2_out_and_s_interaction(self, fft, s, axes):
+        if fft is np.fft.rfft2:
+            x = random((10, 5, 6))
+        else:
+            x = random((10, 5, 6)) + 1j * random((10, 5, 6))
+        x.flags.writeable = False
+        expected = fft(x, s=s, axes=axes)
+        out = np.zeros_like(expected)
+        result = fft(x, s=s, axes=axes, out=out)
+        assert result is out
+        assert_array_equal(result, expected)
+
+    @pytest.mark.parametrize("fft", [np.fft.fftn, np.fft.ifftn, np.fft.rfftn])
+    def test_fftn_out_and_s_shape(self, fft):
+        # out should have the shape of the result, not that of the input.
         if fft is np.fft.rfftn:
             x = random((10, 5, 6))
         else:
             x = random((10, 5, 6)) + 1j * random((10, 5, 6))
         with pytest.raises(ValueError, match="has wrong shape"):
             fft(x, out=np.zeros_like(x), s=(3, 3, 3), axes=(0, 1, 2))
-        # Except on the first axis done (which is the last of axes).
+        # Only the first axis done (which is the last of axes) changes.
         s = (10, 5, 5)
         expected = fft(x, s=s, axes=(0, 1, 2))
         out = np.zeros_like(expected)
@@ -484,6 +520,29 @@ class TestFFT1D:
         result = np.fft.irfftn(x, s=s, axes=(0, 1, 2), out=out)
         assert result is out
         assert_array_equal(result, expected)
+
+    @pytest.mark.parametrize("fft", [np.fft.irfftn, np.fft.irfft2])
+    def test_irfftn_empty_axes(self, fft):
+        x = random((2, 3))
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=())
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, s=(), axes=())
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=(), out=np.zeros(x.shape))
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(x, axes=np.array([], dtype=int))
+        # Non-empty axes given as an array still work.
+        assert_array_equal(fft(x, axes=np.array([0, 1])), fft(x, axes=(0, 1)))
+
+    @pytest.mark.parametrize("fft", [np.fft.irfftn, np.fft.irfft2])
+    def test_irfftn_no_axes_from_s_or_0d(self, fft):
+        # With axes=None, an empty s or a 0-d input also give no axes.
+        with pytest.warns(DeprecationWarning, match="`axes` should not be"):
+            with pytest.raises(ValueError, match="at least one axis"):
+                fft(random((2, 3)), s=(), axes=None)
+        with pytest.raises(ValueError, match="at least one axis"):
+            fft(np.array(3.), axes=None)
 
 
 @pytest.mark.parametrize(

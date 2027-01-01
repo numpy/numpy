@@ -7,10 +7,11 @@ from typing import (
     Generic,
     Literal as L,
     NamedTuple,
+    TypeIs,
+    TypeVar,
     final,
     type_check_only,
 )
-from typing_extensions import TypeIs, TypeVar
 
 __all__ = ["VERSION_PATTERN", "InvalidVersion", "LegacyVersion", "Version", "parse"]
 

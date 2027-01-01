@@ -41,7 +41,7 @@ __all__ = [
     'empty', 'empty_like', 'error', 'flagsobj', 'flatiter', 'format_longfloat',
     'frombuffer', 'fromfile', 'fromiter', 'fromstring',
     'get_handler_name', 'get_handler_version', 'inner', 'interp',
-    'interp_complex', 'is_busday', 'lexsort', 'matmul', 'vecdot',
+    'interp_complex', 'is_busday', 'issubdtype', 'lexsort', 'matmul', 'vecdot',
     'may_share_memory', 'min_scalar_type', 'ndarray', 'nditer', 'nested_iters',
     'normalize_axis_index', 'packbits', 'promote_types', 'putmask',
     'ravel_multi_index', 'result_type', 'scalar', 'set_datetimeparse_function',
@@ -102,6 +102,77 @@ def _override___module__():
 
 
 _override___module__()
+
+
+# Keep a Python wrapper for compatibility with older TensorFlow releases
+# that set attributes on np.issubdtype at import time (gh-33883).
+# Remove this workaround once compatibility with TensorFlow 2.22 and
+# earlier is no longer needed.
+@overrides.set_module('numpy')
+def issubdtype(arg1, arg2):
+    """
+    Returns True if first argument is a typecode lower/equal in type hierarchy.
+
+    .. note::
+        This function relies on the scalar type hierarchy.  That works in
+        practice for NumPy dtypes and some user defined ones, but does not
+        generalize.  `isdtype` has slightly clearer semantics, although
+        NumPy 2.6 or later is required for it to work with user defined
+        dtypes in general.
+
+    Parameters
+    ----------
+    arg1, arg2 : dtype_like
+        `dtype` or object coercible to one
+
+    Returns
+    -------
+    out : bool
+
+    See Also
+    --------
+    isdtype : Similar function with clearer defined semantics.
+    :ref:`arrays.scalars` : Overview of the numpy type hierarchy.
+
+    Examples
+    --------
+    `issubdtype` can be used to check the type of arrays:
+
+    >>> ints = np.array([1, 2, 3], dtype=np.int32)
+    >>> np.issubdtype(ints.dtype, np.integer)
+    True
+    >>> np.issubdtype(ints.dtype, np.floating)
+    False
+
+    >>> floats = np.array([1, 2, 3], dtype=np.float32)
+    >>> np.issubdtype(floats.dtype, np.integer)
+    False
+    >>> np.issubdtype(floats.dtype, np.floating)
+    True
+
+    Similar types of different sizes are not subdtypes of each other:
+
+    >>> np.issubdtype(np.float64, np.float32)
+    False
+    >>> np.issubdtype(np.float32, np.float64)
+    False
+
+    but both are subtypes of `floating`:
+
+    >>> np.issubdtype(np.float64, np.floating)
+    True
+    >>> np.issubdtype(np.float32, np.floating)
+    True
+
+    For convenience, dtype-like objects are allowed too:
+
+    >>> np.issubdtype('S1', np.bytes_)
+    True
+    >>> np.issubdtype('i4', np.signedinteger)
+    True
+
+    """
+    return _multiarray_umath.issubdtype(arg1, arg2)
 
 
 # We can't verify dispatcher signatures because NumPy's C functions don't
@@ -769,6 +840,12 @@ def dot(a, b, out=None):
 
         dot(a, b)[i,j,k,m] = sum(a[i,j,:] * b[k,:,m])
 
+      .. deprecated:: 2.6
+          Calling `dot` when `a` has 2 or more dimensions and `b` has more
+          than 2 dimensions is deprecated and will eventually raise an error,
+          because the leading dimensions of `b` end up in the middle of the
+          result. Use ``tensordot(a, b, axes=[-1, -2])`` instead.
+
     It uses an optimized BLAS library when possible (see `numpy.linalg`).
 
     Parameters
@@ -826,13 +903,6 @@ def dot(a, b, out=None):
     >>> np.dot(a, b)
     array([[4, 1],
            [2, 2]])
-
-    >>> a = np.arange(3*4*5*6).reshape((3,4,5,6))
-    >>> b = np.arange(3*4*5*6)[::-1].reshape((5,4,6,3))
-    >>> np.dot(a, b)[2,3,2,1,2,2]
-    499128
-    >>> sum(a[2,3,2,:] * b[1,2,:,2])
-    499128
 
     """
     return (a, b, out)
@@ -922,23 +992,28 @@ def bincount(x, /, weights=None, minlength=0):
     x : array_like, 1 dimension, nonnegative ints
         Input array.
     weights : array_like, optional
-        Weights, array of the same shape as `x`.
+        Weights must have the same shape as `x` and be convertible to
+        ``float64``.
     minlength : int, optional
         A minimum number of bins for the output array.
 
     Returns
     -------
-    out : ndarray of ints
-        The result of binning the input array.
-        The length of `out` is equal to ``np.amax(x)+1``.
+    out : ndarray
+        Bin counts with dtype ``intp``, or weighted sums with dtype
+        ``float64`` if `weights` is given. The length is one more than the
+        largest value in `x`, or `minlength` if that is larger. If `x` is
+        empty, the length is `minlength`.
 
     Raises
     ------
     ValueError
         If the input is not 1-dimensional, or contains elements with negative
-        values, or if `minlength` is negative.
+        values, or if `minlength` is negative. Also raised if `weights`
+        and `x` have different shapes.
     TypeError
-        If the type of the input is float or complex.
+        If the type of the input is float or complex, or if `weights` is
+        an array whose dtype cannot be safely cast to ``float64``.
 
     See Also
     --------

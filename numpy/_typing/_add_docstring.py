@@ -67,8 +67,6 @@ add_newdoc('ArrayLike', 'typing.Union[...]',
     * (Nested) sequences.
     * Objects implementing the `~class.__array__` protocol.
 
-    .. versionadded:: 1.20
-
     See Also
     --------
     :term:`array_like`:
@@ -97,8 +95,6 @@ add_newdoc('DTypeLike', 'typing.Union[...]',
     * Character codes or the names of :class:`type` objects.
     * Objects with the ``.dtype`` attribute.
 
-    .. versionadded:: 1.20
-
     See Also
     --------
     :ref:`Specifying and constructing data types <arrays.dtypes.constructing>`
@@ -126,8 +122,6 @@ add_newdoc('NDArray[ST: generic]', None,
 
         type NDArray[ST: generic] = ndarray[tuple[Any, ...], dtype[ST]]
 
-    .. versionadded:: 1.21
-
     Examples
     --------
     .. code-block:: python
@@ -138,7 +132,7 @@ add_newdoc('NDArray[ST: generic]', None,
         >>> print(npt.NDArray)
         NDArray
 
-        >>> print(npt.NDArray[np.float64])
+        >>> print(npt.NDArray[np.float64])  # Fails on Python 3.14+  # doctest: +SKIP
         NDArray[numpy.float64]
 
         >>> NDArrayInt = npt.NDArray[np.int_]

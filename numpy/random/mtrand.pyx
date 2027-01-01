@@ -714,7 +714,9 @@ cdef class RandomState:
         high : int or array-like of ints, optional
             If provided, one above the largest (signed) integer to be drawn
             from the distribution (see above for behavior if ``high=None``).
-            If array-like, must contain integer values
+            If array-like, must contain integer values. The drawn values must
+            fit in `dtype`, which by default is ``int32`` on Windows and
+            ``int64`` on most other platforms.
         size : int or tuple of ints, optional
             Output shape.  If the given shape is, e.g., ``(m, n, k)``, then
             ``m * n * k`` samples are drawn.  Default is None, in which case a
@@ -4302,7 +4304,8 @@ cdef class RandomState:
         Parameters
         ----------
         n : int
-            Number of experiments.
+            Number of experiments. Floats are also accepted, but they will be
+            truncated to integers before validation.
         pvals : sequence of floats, length p
             Probabilities of each of the ``p`` different outcomes.  These
             must sum to 1 (however, the last element is always assumed to

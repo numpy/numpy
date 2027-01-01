@@ -939,6 +939,11 @@ class TestCasting:
         with pytest.raises(ValueError):
             s1_66.astype(to_dtype, casting='same_value')
 
+        # The first integer beyond the upper bound is an exact power of two.
+        upper = np.array(np.iinfo(to_dtype).max + 1, dtype=from_dtype)
+        with np.errstate(all="raise"), pytest.raises(ValueError, match="same_value"):
+            upper.astype(to_dtype, casting="same_value")
+
     @pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
     @pytest.mark.filterwarnings("ignore::numpy.exceptions.ComplexWarning")
     @pytest.mark.filterwarnings("ignore::RuntimeWarning")
@@ -957,6 +962,8 @@ class TestCasting:
             np.array([value], dtype=np.complex64).astype(np.int64, casting='same_value')
         with pytest.raises(ValueError):
             np.array([value], dtype=np.float32).astype(np.int64, casting='same_value')
+        with pytest.raises(ValueError):
+            np.array([value], dtype=np.float32).astype(np.bool_, casting='same_value')
 
     @pytest.mark.filterwarnings("ignore::numpy.exceptions.ComplexWarning")
     def test_same_value_complex(self):
@@ -966,12 +973,47 @@ class TestCasting:
         # Casting with a non-zero imag part fails
         with pytest.raises(ValueError):
             arr.astype(np.float32, casting='same_value')
+        # Complex to bool: only 0 and 1 with a zero imag part round trip
+        assert_array_equal(
+            np.array([0 + 0j, 1 + 0j]).astype(np.bool_, casting='same_value'),
+            np.array([False, True]))
+        with pytest.raises(ValueError):
+            np.array([1 + 1j]).astype(np.bool_, casting='same_value')
+        with pytest.raises(ValueError):
+            np.array([2 + 0j]).astype(np.bool_, casting='same_value')
 
     def test_same_value_scalar(self):
         i = np.array(123, dtype=np.int64)
         f = np.array(123, dtype=np.float64)
         assert i.astype(np.float64, casting='same_value') == f
         assert f.astype(np.int64, casting='same_value') == f
+
+        # Rounding int64.max to float64 puts the reverse cast out of range.
+        with np.errstate(all="raise"), pytest.raises(ValueError, match="same_value"):
+            np.array(np.iinfo(np.int64).max).astype(np.float64, casting="same_value")
+
+        inside = np.floor(np.nextafter(np.longdouble(2**63), np.longdouble(0)))
+        assert int(inside.astype(np.int64, casting="same_value")) == int(inside)
+
+        # Only 0 and 1 can round trip through bool (gh-33608)
+        for dtype in [np.int64, np.float64]:
+            assert_array_equal(
+                np.array([0, 1], dtype=dtype).astype(
+                    np.bool_, casting="same_value"),
+                np.array([False, True]))
+            for bad in [2, -1]:
+                with pytest.raises(ValueError, match="same_value"):
+                    np.array([bad], dtype=dtype).astype(
+                        np.bool_, casting="same_value")
+        for bad in [0.5, 2.3]:
+            with pytest.raises(ValueError, match="same_value"):
+                np.array([bad]).astype(np.bool_, casting="same_value")
+        # Unaligned source as well
+        aligned = np.empty(9, 'uint8')
+        unaligned = aligned[1:].view(np.float64)
+        unaligned[:] = [2.3]
+        with pytest.raises(ValueError, match="same_value"):
+            unaligned.astype(np.bool_, casting="same_value")
 
 
 def test_print_new_cast_table(capsys):

@@ -85,7 +85,7 @@ inline bool quicksort_dispatch(T *start, npy_intp num)
             NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSort, <TF>);
         #else
             #include "highway_qsort_16bit.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
+            NPY_CPU_DISPATCH_CALL(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
         #endif
         }
         else if constexpr (sizeof(T) == sizeof(uint32_t) || sizeof(T) == sizeof(uint64_t)) {
@@ -94,7 +94,7 @@ inline bool quicksort_dispatch(T *start, npy_intp num)
             NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template QSort, <TF>);
         #else
             #include "highway_qsort.dispatch.h"
-            NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
+            NPY_CPU_DISPATCH_CALL(dispfunc = np::highway::qsort_simd::template QSort, <TF>);
         #endif
         }
         if (dispfunc) {
@@ -125,6 +125,42 @@ inline bool aquicksort_dispatch(T *start, npy_intp* arg, npy_intp num)
         if (dispfunc) {
             (*dispfunc)(reinterpret_cast<TF*>(start), arg, num, reverse);
             return true;
+        }
+    }
+    else if constexpr (
+        (std::is_same_v<Tag, npy::datetime_tag> ||
+         std::is_same_v<Tag, npy::timedelta_tag>)
+        && sizeof(T) == sizeof(int64_t)
+        && sizeof(npy_intp) == sizeof(int64_t)
+    ) {
+        /*
+         * datetime64/timedelta64 are int64 with NaT (INT64_MIN) sorting last
+         * in both directions.  Sort a copy of the values as keys with a SIMD
+         * key-value sort of (key, arg), which is much faster than an indirect
+         * argsort since it works on contiguous memory.  Ascending remaps the
+         * keys as key = (uint64)v - 1: NaT becomes INT64_MAX while all other
+         * values keep their relative order and stay distinct.  Descending
+         * needs no remap since NaT is already the smallest int64.
+         */
+        void (*dispfunc)(int64_t*, npy_intp*, npy_intp, bool) = nullptr;
+        #include "x86_simd_argsort.dispatch.h"
+        NPY_CPU_DISPATCH_CALL_XB(dispfunc = np::qsort_simd::template KVQSort, <int64_t>);
+        if (dispfunc && num > 1) {
+            const int64_t *v = reinterpret_cast<const int64_t *>(start);
+            int64_t *key = (int64_t *)PyMem_RawMalloc(num * sizeof(int64_t));
+            if (key != NULL) {
+                if constexpr (reverse) {
+                    memcpy(key, v, num * sizeof(int64_t));
+                }
+                else {
+                    for (npy_intp i = 0; i < num; i++) {
+                        key[i] = (int64_t)((uint64_t)v[i] - 1u);
+                    }
+                }
+                (*dispfunc)(key, arg, num, reverse);
+                PyMem_RawFree(key);
+                return true;
+            }
         }
     }
 #endif // __CYGWIN__

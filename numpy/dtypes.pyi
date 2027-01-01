@@ -8,11 +8,11 @@ from typing import (
     Never,
     NoReturn,
     Self,
+    TypeVar,
     final,
     overload,
     type_check_only,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 
@@ -75,7 +75,7 @@ class _SimpleDType[ScalarT: np.generic](np.dtype[ScalarT]):  # type: ignore[misc
     def __new__(cls, /) -> Self: ...
     def __getitem__(self, key: Any, /) -> NoReturn: ...
     @property  # type: ignore[misc]
-    def names(self) -> None: ...  # pyrefly: ignore[bad-override]  # pyright: ignore[reportIncompatibleMethodOverride]
+    def names(self) -> None: ...  # pyrefly: ignore[bad-override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-property-override]
     @property
     def base(self) -> np.dtype[ScalarT]: ...
     @property
@@ -643,7 +643,7 @@ class StringDType(  # type: ignore[misc]
     _NBit[L[8], L[16]],
     # TODO(jorenham): change once we have a string scalar type:
     # https://github.com/numpy/numpy/issues/28165
-    np.dtype[str],  # type: ignore[type-var]  # pyright: ignore[reportGeneralTypeIssues, reportInvalidTypeArguments]
+    np.dtype[str],  # type: ignore[type-var]  # pyright: ignore[reportGeneralTypeIssues, reportInvalidTypeArguments]  # ty: ignore[invalid-type-arguments]
     Generic[_NaObjectT_co],
 ):
     @property

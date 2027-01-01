@@ -124,6 +124,12 @@ abs_ptrdiff(char *a, char *b)
         && (steps[0] == steps[2])\
         && (steps[0] == 0))
 
+/* first input is the previous output (for binary accumulates only) */
+#define IS_BINARY_ACCUMULATE \
+        ((steps[0] == steps[2]) \
+        && (steps[0] != 0) \
+        && (args[0] + steps[0] == args[2]))
+
 /* input contiguous (for binary reduces only) */
 #define IS_BINARY_REDUCE_INPUT_CONT(tin) (assert(dimensions[0] != 0), \
          steps[1] == sizeof(tin))
@@ -302,6 +308,24 @@ abs_ptrdiff(char *a, char *b)
         TYPE io1 = *(TYPE *)iop1; \
         BINARY_REDUCE_LOOP_FAST_INNER(TYPE, op); \
         *((TYPE *)iop1) = io1; \
+    } \
+    while (0)
+
+/*
+ * op should be the code working on `TYPE in2` and
+ * reading/storing the result in `TYPE *io1`
+ */
+#define BINARY_ACCUMULATE_LOOP(TYPE, op) \
+    do { \
+        char *ip2 = args[1], *op1 = args[2]; \
+        npy_intp is2 = steps[1], os1 = steps[2]; \
+        npy_intp n = dimensions[0]; \
+        TYPE io1 = *(TYPE *)args[0]; \
+        for (npy_intp i = 0; i < n; i++, ip2 += is2, op1 += os1) { \
+            const TYPE in2 = *(TYPE *)ip2; \
+            op; \
+            *(TYPE *)op1 = io1; \
+        } \
     } \
     while (0)
 

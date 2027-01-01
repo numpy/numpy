@@ -1694,6 +1694,14 @@ PyArray_ResultType(
         npy_intp ndtypes, PyArray_Descr *descrs[])
 {
     PyArray_Descr *result = NULL;
+    /*
+     * `common_dtype` is borrowed: from `all_DTypes`, from `promoted`, or
+     * from `tmp_descr` (a descriptor keeps its DType alive).  Only the
+     * latter two are owned and released at the end.
+     */
+    PyArray_DTypeMeta *common_dtype = NULL;
+    PyArray_DTypeMeta *promoted = NULL;
+    PyArray_Descr *tmp_descr = NULL;
 
     if (narrs + ndtypes <= 1) {
         /* If the input is a single value, skip promotion. */
@@ -1748,21 +1756,38 @@ PyArray_ResultType(
         }
     }
 
-    PyArray_DTypeMeta *common_dtype = PyArray_PromoteDTypeSequence(
-            narrs+ndtypes, all_DTypes);
-    if (common_dtype == NULL) {
-        goto error;
+    /* If all DTypes are identical, skip promotion and borrow the DType. */
+    common_dtype = all_DTypes[0];
+    for (npy_intp i = 1; i < narrs + ndtypes; i++) {
+        if (all_DTypes[i] != common_dtype) {
+            common_dtype = NULL;
+            break;
+        }
     }
+    if (common_dtype == NULL) {
+        promoted = PyArray_PromoteDTypeSequence(narrs+ndtypes, all_DTypes);
+        if (promoted == NULL) {
+            goto error;
+        }
+        common_dtype = promoted;
+    }
+#ifndef NDEBUG
+    else {
+        /* Promoting identical DTypes (abstract or not) is the identity. */
+        PyArray_DTypeMeta *check = PyArray_PromoteDTypeSequence(
+                narrs+ndtypes, all_DTypes);
+        assert(check == common_dtype);
+        Py_XDECREF(check);
+    }
+#endif
 
     if (NPY_DT_is_abstract(common_dtype)) {
         /* (ab)use default descriptor to define a default */
-        PyArray_Descr *tmp_descr = NPY_DT_CALL_default_descr(common_dtype);
+        tmp_descr = NPY_DT_CALL_default_descr(common_dtype);
         if (tmp_descr == NULL) {
             goto error;
         }
-        Py_INCREF(NPY_DTYPE(tmp_descr));
-        Py_SETREF(common_dtype, NPY_DTYPE(tmp_descr));
-        Py_DECREF(tmp_descr);
+        common_dtype = NPY_DTYPE(tmp_descr);
     }
 
     /*
@@ -1801,13 +1826,15 @@ PyArray_ResultType(
         }
     }
 
-    Py_DECREF(common_dtype);
+    Py_XDECREF(promoted);
+    Py_XDECREF(tmp_descr);
     npy_free_workspace(workspace);
     return result;
 
   error:
     Py_XDECREF(result);
-    Py_XDECREF(common_dtype);
+    Py_XDECREF(promoted);
+    Py_XDECREF(tmp_descr);
     npy_free_workspace(workspace);
     return NULL;
 }
@@ -2728,13 +2755,10 @@ string_to_string_get_loop(
         }
     }
 
-    if (PyArray_GetStridedZeroPadCopyFn(
+    return PyArray_GetStridedZeroPadCopyFn(
             aligned, unicode_swap, strides[0], strides[1],
             descrs[0]->elsize, descrs[1]->elsize,
-            out_loop, out_transferdata) == NPY_FAIL) {
-        return -1;
-    }
-    return 0;
+            out_loop, out_transferdata);
 }
 
 
@@ -2969,22 +2993,18 @@ nonstructured_to_structured_get_loop(
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
     if (PyDataType_NAMES(context->descriptors[1]) != NULL) {
-        if (get_fields_transfer_function(
+        return get_fields_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else if (PyDataType_SUBARRAY(context->descriptors[1]) != NULL) {
-        if (get_subarray_transfer_function(
+        return get_subarray_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else {
         /*
@@ -3104,22 +3124,18 @@ structured_to_nonstructured_get_loop(
         NPY_ARRAYMETHOD_FLAGS *flags)
 {
     if (PyDataType_NAMES(context->descriptors[0]) != NULL) {
-        if (get_fields_transfer_function(
+        return get_fields_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else if (PyDataType_SUBARRAY(context->descriptors[0]) != NULL) {
-        if (get_subarray_transfer_function(
+        return get_subarray_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else {
         /*
@@ -3401,7 +3417,7 @@ void_to_void_get_loop(
             if (PyArray_GetStridedZeroPadCopyFn(
                     0, 0, strides[0], strides[1],
                     context->descriptors[0]->elsize, context->descriptors[1]->elsize,
-                    out_loop, out_transferdata) == NPY_FAIL) {
+                    out_loop, out_transferdata) < 0) {
                 return -1;
             }
             *flags = PyArrayMethod_MINIMAL_FLAGS;
@@ -3410,19 +3426,17 @@ void_to_void_get_loop(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
+                flags) < 0) {
             return -1;
         }
     }
     else if (PyDataType_SUBARRAY(context->descriptors[0]) != NULL ||
              PyDataType_SUBARRAY(context->descriptors[1]) != NULL) {
-        if (get_subarray_transfer_function(
+        return get_subarray_transfer_function(
                 aligned, strides[0], strides[1],
                 context->descriptors[0], context->descriptors[1],
                 move_references, out_loop, out_transferdata,
-                flags) == NPY_FAIL) {
-            return -1;
-        }
+                flags);
     }
     else {
         /*
@@ -3432,7 +3446,7 @@ void_to_void_get_loop(
         if (PyArray_GetStridedZeroPadCopyFn(
                 0, 0, strides[0], strides[1],
                 context->descriptors[0]->elsize, context->descriptors[1]->elsize,
-                out_loop, out_transferdata) == NPY_FAIL) {
+                out_loop, out_transferdata) < 0) {
             return -1;
         }
         *flags = PyArrayMethod_MINIMAL_FLAGS;

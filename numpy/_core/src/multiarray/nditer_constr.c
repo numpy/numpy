@@ -22,6 +22,7 @@
 #include "templ_common.h"
 #include "array_assign.h"
 #include "dtype_traversal.h"
+#include "npy_pycompat.h"
 
 
 /* Internal helper functions private to this file */
@@ -196,6 +197,7 @@ NpyIter_AdvancedNew(int nop, PyArrayObject **op_in, npy_uint32 flags,
     iter = (NpyIter*)
                 PyMem_Malloc(NIT_SIZEOF_ITERATOR(itflags, ndim, nop));
     if (iter == NULL) {
+        PyErr_NoMemory();
         return NULL;
     }
 
@@ -2004,6 +2006,11 @@ operand_different_than_broadcast: {
  *
  * In theory, the reduction could also span multiple axes if other operands
  * are buffered.  We do not try to discover this.
+ *
+ * TODO: A buffer holds a 1-D run of the iteration.  Gufuncs, accumulate,
+ *       reduceat and the outputs of reductions need more than that at once,
+ *       so they copy a whole operand when it needs a cast (NPY_ITER_COPY,
+ *       NPY_ITER_UPDATEIFCOPY).  Buffering N-D tiles would avoid the copies.
  */
 static int
 npyiter_find_buffering_setup(NpyIter *iter, npy_intp buffersize)
@@ -3282,10 +3289,17 @@ npyiter_allocate_arrays(NpyIter *iter,
          * Make a temporary copy if,
          * 1. If casting is required and permitted, or,
          * 2. If force-copy is requested
+         *
+         * A buffered accumulator is only copied if the cast back to the
+         * operand is not safe.
          */
         else if (((op_itflags[iop] & NPY_OP_ITFLAG_CAST) &&
                         (op_flags[iop] &
-                        (NPY_ITER_COPY|NPY_ITER_UPDATEIFCOPY))) ||
+                        (NPY_ITER_COPY|NPY_ITER_UPDATEIFCOPY)) &&
+                        !((op_flags[iop] & NPY_ITER_ACCUMULATOR) &&
+                          (itflags & NPY_ITFLAG_BUFFER) &&
+                          PyArray_CanCastTypeTo(op_dtype[iop], PyArray_DESCR(op[iop]),
+                                                NPY_SAFE_CASTING))) ||
                  (op_itflags[iop] & NPY_OP_ITFLAG_FORCECOPY)) {
             PyArrayObject *temp;
             int ondim = PyArray_NDIM(op[iop]);
@@ -3306,7 +3320,8 @@ npyiter_allocate_arrays(NpyIter *iter,
              * TODO: It might be possible to do a view into
              *       op[iop]'s mask instead here.
              */
-            if (op_itflags[iop] & NPY_OP_ITFLAG_READ) {
+            if ((op_itflags[iop] & NPY_OP_ITFLAG_READ) &&
+                    !(op_flags[iop] & NPY_ITER_ACCUMULATOR)) {
                 if (PyArray_CopyInto(temp, op[iop]) != 0) {
                     Py_DECREF(temp);
                     return 0;
@@ -3493,7 +3508,7 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                                         op_dtype[iop],
                                         move_references,
                                         &transferinfo[iop].read,
-                                        &nc_flags) != NPY_SUCCEED) {
+                                        &nc_flags) < 0) {
                     iop -= 1;  /* This one cannot be cleaned up yet. */
                     goto fail;
                 }
@@ -3526,7 +3541,7 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                             mask_dtype,
                             move_references,
                             &transferinfo[iop].write,
-                            &nc_flags) != NPY_SUCCEED) {
+                            &nc_flags) < 0) {
                         goto fail;
                     }
                     cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);
@@ -3540,7 +3555,7 @@ npyiter_allocate_transfer_functions(NpyIter *iter)
                             PyArray_DESCR(op[iop]),
                             move_references,
                             &transferinfo[iop].write,
-                            &nc_flags) != NPY_SUCCEED) {
+                            &nc_flags) < 0) {
                         goto fail;
                     }
                     cflags = PyArrayMethod_COMBINED_FLAGS(cflags, nc_flags);

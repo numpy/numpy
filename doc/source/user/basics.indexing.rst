@@ -622,7 +622,7 @@ a slice. For example::
 In effect, the slice and index array operation are independent. The slice
 operation extracts columns with index 1 and 2, (i.e. the 2nd and 3rd columns),
 followed by the index array operation which extracts rows with index 0, 2 and 4
-(i.e the first, third and fifth rows). This is equivalent to::
+(i.e. the first, third and fifth rows). This is equivalent to::
 
     >>> y[:, 1:3][np.array([0, 2, 4]), :]
     array([[ 1,  2],

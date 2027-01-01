@@ -52,23 +52,17 @@ def _prod(a, axis=None, dtype=None, out=None, keepdims=False,
           initial=_NoValue, where=True):
     return umr_prod(a, axis, dtype, out, keepdims, initial, where)
 
-def _any(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
-    # By default, return a boolean for any and all
-    if dtype is None:
-        dtype = bool_dt
+def _any(a, axis=None, out=None, keepdims=False, *, where=True):
     # Parsing keyword arguments is currently fairly slow, so avoid it for now
     if where is True:
-        return umr_any(a, axis, dtype, out, keepdims)
-    return umr_any(a, axis, dtype, out, keepdims, where=where)
+        return umr_any(a, axis, bool_dt, out, keepdims)
+    return umr_any(a, axis, bool_dt, out, keepdims, where=where)
 
-def _all(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
-    # By default, return a boolean for any and all
-    if dtype is None:
-        dtype = bool_dt
+def _all(a, axis=None, out=None, keepdims=False, *, where=True):
     # Parsing keyword arguments is currently fairly slow, so avoid it for now
     if where is True:
-        return umr_all(a, axis, dtype, out, keepdims)
-    return umr_all(a, axis, dtype, out, keepdims, where=where)
+        return umr_all(a, axis, bool_dt, out, keepdims)
+    return umr_all(a, axis, bool_dt, out, keepdims, where=where)
 
 def _count_reduce_items(arr, axis, keepdims=False, where=True):
     # fast-path for the default case
@@ -229,11 +223,11 @@ def _std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *,
     return ret
 
 def _ptp(a, axis=None, out=None, keepdims=False):
-    return um.subtract(
-        umr_maximum(a, axis, None, out, keepdims),
-        umr_minimum(a, axis, None, None, keepdims),
-        out
-    )
+    # TODO: use minimummaximum once downstream libraries that override
+    # __array_ufunc__, e.g. pandas, support it
+    min_value = umr_minimum(a, axis, None, None, keepdims)
+    max_value = umr_maximum(a, axis, None, out, keepdims)
+    return um.subtract(max_value, min_value, out)
 
 def _dump(self, file, protocol=2):
     if hasattr(file, 'write'):

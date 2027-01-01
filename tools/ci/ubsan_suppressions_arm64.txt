@@ -7,10 +7,6 @@
 # https://github.com/numpy/numpy/issues/24209#issuecomment-2160154181
 signed-integer-overflow:*
 
-# all alignment runtime errors ignored in favor of this being tracked via TypeSanitizer
-# otherwise ubsan may detect system file alignment errors outside numpy
-alignment:*
-
 # suggested fix for runtime error: check for overflow if signed
 shift-base:_core/src/npymath/npy_math_internal.h
 
@@ -23,7 +19,6 @@ pointer-overflow:_core/src/umath/loops_arithm_fp.dispatch.c.src
 pointer-overflow:_core/src/umath/loops_unary.dispatch.c.src
 pointer-overflow:_core/src/umath/loops_unary_complex.dispatch.c.src
 pointer-overflow:_core/src/umath/loops_unary_fp_le.dispatch.c.src
-pointer-overflow:linalg/umath_linalg.cpp
 pointer-overflow:numpy/random/bit_generator.pyx.c
 
 float-cast-overflow:_core/src/multiarray/lowlevel_strided_loops.c.src

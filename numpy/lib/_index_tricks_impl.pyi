@@ -9,11 +9,11 @@ from typing import (
     Never,
     Self,
     SupportsIndex,
+    TypeVar,
     final,
     overload,
     override,
 )
-from typing_extensions import TypeVar
 
 import numpy as np
 from numpy import _CastingKind
@@ -209,10 +209,10 @@ class AxisConcatenator(Generic[_AxisT_co, _MatrixT_co, _NDMinT_co, _Trans1DT_co]
     def __init__(
         self,
         /,
-        axis: _AxisT_co = 0,  # type: ignore[assignment]
-        matrix: _MatrixT_co = False,  # type: ignore[assignment]
-        ndmin: _NDMinT_co = 1,  # type: ignore[assignment]
-        trans1d: _Trans1DT_co = -1,  # type: ignore[assignment]
+        axis: _AxisT_co = 0,  # type: ignore[assignment]  # ty: ignore[invalid-parameter-default]
+        matrix: _MatrixT_co = False,  # type: ignore[assignment]  # ty: ignore[invalid-parameter-default]
+        ndmin: _NDMinT_co = 1,  # type: ignore[assignment]  # ty: ignore[invalid-parameter-default]
+        trans1d: _Trans1DT_co = -1,  # type: ignore[assignment]  # ty: ignore[invalid-parameter-default]
     ) -> None: ...
 
     def __getitem__(self, key: Incomplete, /) -> Incomplete: ...

@@ -67,6 +67,17 @@ sfloat_discover_from_pyobject(PyArray_DTypeMeta *cls, PyObject *NPY_UNUSED(obj))
 static PyArray_DTypeMeta *
 sfloat_common_dtype(PyArray_DTypeMeta *cls, PyArray_DTypeMeta *other)
 {
+    /*
+     * Deliberately act like a small integer for test_sfloat_promotion_order:
+     * uint8 requires int16, but float16 can absorb both original inputs.
+     * Promoting uint8 first must not force the final result to float32.
+     */
+    if (other == &PyArray_UInt8DType) {
+        return NPY_DT_NewRef(&PyArray_Int16DType);
+    }
+    if (other == &PyArray_HalfDType) {
+        return NPY_DT_NewRef(other);
+    }
     if (NPY_DT_is_legacy(other) && other->type_num == NPY_DOUBLE) {
         Py_INCREF(cls);
         return cls;
@@ -651,6 +662,16 @@ add_sfloats_resolve_descriptors(
 }
 
 
+static int
+add_sfloats_get_reduction_initial(
+        PyArrayMethod_Context *NPY_UNUSED(context),
+        npy_bool NPY_UNUSED(reduction_is_empty), void *initial)
+{
+    *(double *)initial = 0;
+    return 1;
+}
+
+
 /*
  * We define the hypot loop using the "PyUFunc_AddWrappingLoop" API.
  * We use this very narrowly for mapping to the double hypot loop currently.
@@ -697,16 +718,19 @@ translate_loop_descrs(
 static PyObject *
 sfloat_get_ufunc(const char *ufunc_name)
 {
-    PyObject *mod = PyImport_ImportModule("numpy");
+    PyObject *mod = PyImport_ImportModule("numpy._core.umath");
     if (mod == NULL) {
         return NULL;
     }
     PyObject *ufunc = PyObject_GetAttrString(mod, ufunc_name);
     Py_DECREF(mod);
+    if (ufunc == NULL) {
+        return NULL;
+    }
     if (!PyObject_TypeCheck(ufunc, &PyUFunc_Type)) {
         Py_DECREF(ufunc);
         PyErr_Format(PyExc_TypeError,
-                "numpy.%s was not a ufunc!", ufunc_name);
+                "numpy._core.umath.%s was not a ufunc!", ufunc_name);
         return NULL;
     }
     return ufunc;
@@ -714,14 +738,14 @@ sfloat_get_ufunc(const char *ufunc_name)
 
 
 static int
-sfloat_add_loop(const char *ufunc_name,
-        PyArray_DTypeMeta *dtypes[3], PyObject *meth_or_promoter)
+sfloat_add_loop(const char *ufunc_name, int nargs,
+        PyArray_DTypeMeta *dtypes[], PyObject *meth_or_promoter)
 {
     PyObject *ufunc = sfloat_get_ufunc(ufunc_name);
     if (ufunc == NULL) {
         return -1;
     }
-    PyObject *dtype_tup = PyArray_TupleFromItems(3, (PyObject **)dtypes, 1);
+    PyObject *dtype_tup = PyArray_TupleFromItems(nargs, (PyObject **)dtypes, 1);
     if (dtype_tup == NULL) {
         Py_DECREF(ufunc);
         return -1;
@@ -773,6 +797,24 @@ promote_to_sfloat(PyUFuncObject *NPY_UNUSED(ufunc),
         }
         Py_INCREF(new);
         new_dtypes[i] = new;
+    }
+    return 0;
+}
+
+
+static int
+promote_minimummaximum_to_double(PyObject *NPY_UNUSED(ufunc),
+        PyArray_DTypeMeta *const NPY_UNUSED(op_dtypes[]),
+        PyArray_DTypeMeta *const signature[],
+        PyArray_DTypeMeta *new_op_dtypes[])
+{
+    for (int i = 0; i < 4; i++) {
+        PyArray_DTypeMeta *new = &PyArray_DoubleDType;
+        if (signature[i] != NULL) {
+            new = signature[i];
+        }
+        Py_INCREF(new);
+        new_op_dtypes[i] = new;
     }
     return 0;
 }
@@ -1059,9 +1101,10 @@ sfloat_init_ufuncs(void) {
         .casting = NPY_NO_CASTING,
     };
 
-    PyType_Slot add_slots[3] = {
+    PyType_Slot add_slots[4] = {
         {NPY_METH_resolve_descriptors, &add_sfloats_resolve_descriptors},
         {NPY_METH_strided_loop, &add_sfloats},
+        {NPY_METH_get_reduction_initial, &add_sfloats_get_reduction_initial},
         {0, NULL}
     };
     PyArrayMethod_Spec add_spec = {
@@ -1173,15 +1216,29 @@ sfloat_init_ufuncs(void) {
     if (promoter == NULL) {
         return -1;
     }
-    res = sfloat_add_loop("multiply", promoter_dtypes, promoter);
+    res = sfloat_add_loop("multiply", 3, promoter_dtypes, promoter);
     if (res < 0) {
         Py_DECREF(promoter);
         return -1;
     }
     promoter_dtypes[0] = double_DType;
     promoter_dtypes[1] = &PyArray_SFloatDType;
-    res = sfloat_add_loop("multiply", promoter_dtypes, promoter);
+    res = sfloat_add_loop("multiply", 3, promoter_dtypes, promoter);
     Py_DECREF(promoter);
+    if (res < 0) {
+        return -1;
+    }
+
+    PyArray_DTypeMeta *minmax_dtypes[4] = {
+            &PyArray_SFloatDType, &PyArray_SFloatDType, NULL, NULL};
+    PyObject *minmax_promoter = PyCapsule_New(
+            &promote_minimummaximum_to_double, "numpy._ufunc_promoter", NULL);
+    if (minmax_promoter == NULL) {
+        return -1;
+    }
+    res = sfloat_add_loop(
+            "minimummaximum", 4, minmax_dtypes, minmax_promoter);
+    Py_DECREF(minmax_promoter);
     if (res < 0) {
         return -1;
     }

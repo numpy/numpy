@@ -1013,7 +1013,7 @@ array_boolean_subscript(PyArrayObject *self,
                         dtype, ret_dtype,
                         0,
                         &cast_info,
-                        &cast_flags) != NPY_SUCCEED) {
+                        &cast_flags) < 0) {
             Py_DECREF(ret);
             NpyIter_Deallocate(iter);
             return NULL;
@@ -1223,7 +1223,7 @@ array_assign_boolean_subscript(PyArrayObject *self,
                         PyArray_DESCR(v), PyArray_DESCR(self),
                         0,
                         &cast_info,
-                        &cast_flags) != NPY_SUCCEED) {
+                        &cast_flags) < 0) {
             NpyIter_Deallocate(iter);
             return -1;
         }
@@ -1331,8 +1331,9 @@ array_item_asarray(PyArrayObject *self, npy_intp i)
  * them to positive indices before calling this.
  */
 NPY_NO_EXPORT PyObject *
-array_item(PyArrayObject *self, Py_ssize_t i)
+array_item(PyObject *self_obj, Py_ssize_t i)
 {
+    PyArrayObject *self = (PyArrayObject *)self_obj;
     if (PyArray_NDIM(self) == 1) {
         char *item;
         npy_index_info index;
@@ -1618,7 +1619,8 @@ array_subscript(PyArrayObject *self, PyObject *op)
             if (PyArray_GetDTypeTransferFunction(is_aligned,
                     itemsize, itemsize,
                     PyArray_DESCR(self), PyArray_DESCR((PyArrayObject *)result),
-                    0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                    0, &cast_info, &transfer_flags) < 0) {
+                Py_CLEAR(result);
                 goto finish;
             }
 
@@ -1658,7 +1660,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
     }
 
     /* Reset the outer iterator */
-    if (NpyIter_Reset(mit->outer, NULL) < 0) {
+    if (NpyIter_Reset(mit->outer, NULL) != NPY_SUCCEED) {
         goto finish;
     }
 
@@ -1692,7 +1694,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(is_aligned,
                 fixed_strides[0], fixed_strides[1],
                 PyArray_DESCR(self), PyArray_DESCR(mit->extra_op),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto finish;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -1705,7 +1707,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(1,
                 itemsize, itemsize,
                 PyArray_DESCR(self), PyArray_DESCR(mit->extra_op),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto finish;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -1817,6 +1819,39 @@ array_assign_item(PyArrayObject *self, Py_ssize_t i, PyObject *op)
 
 
 /*
+ * Indexed assignment reads the values and the index arrays while it writes
+ * to self, so copy any of them that may share memory with self first.
+ *
+ * `*tmp_arr` may be NULL. Returns 0 on success and -1 with an error set on
+ * failure, in which case the reference that failed to copy is set to NULL.
+ */
+static int
+copy_if_overlap(PyArrayObject *self, PyArrayObject **tmp_arr,
+                npy_index_info *indices, int index_num)
+{
+    if (*tmp_arr != NULL && solve_may_share_memory(self, *tmp_arr, 1) != 0) {
+        Py_SETREF(*tmp_arr,
+                  (PyArrayObject *)PyArray_NewCopy(*tmp_arr, NPY_ANYORDER));
+        if (*tmp_arr == NULL) {
+            return -1;
+        }
+    }
+    for (int i = 0; i < index_num; i++) {
+        if (indices[i].object != NULL && PyArray_Check(indices[i].object) &&
+                solve_may_share_memory(
+                    self, (PyArrayObject *)indices[i].object, 1) != 0) {
+            Py_SETREF(indices[i].object,
+                      PyArray_Copy((PyArrayObject *)indices[i].object));
+            if (indices[i].object == NULL) {
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
+
+/*
  * General assignment with python indexing objects.
  */
 static int
@@ -1896,6 +1931,10 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
         else {
             Py_INCREF(op);
             tmp_arr = (PyArrayObject *)op;
+        }
+
+        if (copy_if_overlap(self, &tmp_arr, indices, index_num) < 0) {
+            goto fail;
         }
 
         if (array_assign_boolean_subscript(self,
@@ -1997,17 +2036,8 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
         tmp_arr = (PyArrayObject *)op;
     }
 
-    if (tmp_arr && solve_may_share_memory(self, tmp_arr, 1) != 0) {
-        Py_SETREF(tmp_arr, (PyArrayObject *)PyArray_NewCopy(tmp_arr, NPY_ANYORDER));
-    }
-    for (i = 0; i < index_num; ++i) {
-        if (indices[i].object != NULL && PyArray_Check(indices[i].object) &&
-            solve_may_share_memory(self, (PyArrayObject *)indices[i].object, 1) != 0) {
-                Py_SETREF(indices[i].object, PyArray_Copy((PyArrayObject*)indices[i].object));
-                if (indices[i].object == NULL) {
-                    goto fail;
-                }
-        }
+    if (copy_if_overlap(self, &tmp_arr, indices, index_num) < 0) {
+        goto fail;
     }
 
     /*
@@ -2045,7 +2075,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
             if (PyArray_GetDTypeTransferFunction(
                         is_aligned, itemsize, itemsize,
                         PyArray_DESCR(tmp_arr), PyArray_DESCR(self),
-                    0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                    0, &cast_info, &transfer_flags) < 0) {
                 goto fail;
             }
 
@@ -2127,7 +2157,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(is_aligned,
                 fixed_strides[1], fixed_strides[0],
                 PyArray_DESCR(mit->extra_op), PyArray_DESCR(self),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto fail;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -2145,7 +2175,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
                 1, itemsize, itemsize,
                 NpyIter_GetDescrArray(mit->outer)[mit->num_fancy],
                 PyArray_DESCR(self),
-                0, &cast_info, &transfer_flags) != NPY_SUCCEED) {
+                0, &cast_info, &transfer_flags) < 0) {
             goto fail;
         }
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
@@ -2156,7 +2186,7 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
     }
 
     /* Can now reset the outer iterator (delayed bufalloc) */
-    if (NpyIter_Reset(mit->outer, NULL) < 0) {
+    if (NpyIter_Reset(mit->outer, NULL) != NPY_SUCCEED) {
         goto fail;
     }
 
@@ -2804,14 +2834,18 @@ PyArray_MapIterNew(npy_index_info *indices , int index_num, int index_type,
     }
 
     /* create new MapIter object */
-    mit = (PyArrayMapIterObject *)PyObject_Malloc(
-            sizeof(PyArrayMapIterObject) + sizeof(NPY_cast_info));
+    size_t mit_size = sizeof(PyArrayMapIterObject) + sizeof(NPY_cast_info);
+    mit = (PyArrayMapIterObject *)PyObject_Malloc(mit_size);
     if (mit == NULL) {
         Py_DECREF(intp_descr);
+        PyErr_NoMemory();
         return NULL;
     }
-    /* set all attributes of mapiter to zero */
-    memset(mit, 0, sizeof(PyArrayMapIterObject) + sizeof(NPY_cast_info));
+    /*
+     * Zero everything past the object header. Clearing the header would be
+     * wrong on PyPy, since PyObject_Malloc sets ob_refcnt.
+     */
+    memset((char *)mit + sizeof(PyObject), 0, mit_size - sizeof(PyObject));
     PyObject_Init((PyObject *)mit, &PyArrayMapIter_Type);
 
     Py_INCREF(arr);

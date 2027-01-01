@@ -887,7 +887,7 @@ linearize_matrix(typ *dst,
         typ* rv = dst;
         fortran_int columns = (fortran_int)data->columns;
         fortran_int column_strides =
-            (fortran_int)(data->column_strides/sizeof(typ));
+            (fortran_int)(data->column_strides/(npy_intp)sizeof(typ));
         fortran_int one = 1;
         for (i = 0; i < data->rows; i++) {
             if (column_strides > 0) {
@@ -911,7 +911,7 @@ linearize_matrix(typ *dst,
                     memcpy(dst + j, src, sizeof(typ));
                 }
             }
-            src += data->row_strides/sizeof(typ);
+            src += data->row_strides/(npy_intp)sizeof(typ);
             dst += data->output_lead_dim;
         }
         return rv;
@@ -933,7 +933,7 @@ using ftyp = fortran_type_t<typ>;
         typ *rv = src;
         fortran_int columns = (fortran_int)data->columns;
         fortran_int column_strides =
-            (fortran_int)(data->column_strides/sizeof(typ));
+            (fortran_int)(data->column_strides/(npy_intp)sizeof(typ));
         fortran_int one = 1;
         for (i = 0; i < data->rows; i++) {
             if (column_strides > 0) {
@@ -960,7 +960,7 @@ using ftyp = fortran_type_t<typ>;
                 }
             }
             src += data->output_lead_dim;
-            dst += data->row_strides/sizeof(typ);
+            dst += data->row_strides/(npy_intp)sizeof(typ);
         }
 
         return rv;
@@ -976,12 +976,12 @@ nan_matrix(typ *dst, const linearize_data* data)
     int i, j;
     for (i = 0; i < data->rows; i++) {
         typ *cp = dst;
-        ptrdiff_t cs = data->column_strides/sizeof(typ);
+        ptrdiff_t cs = data->column_strides/(npy_intp)sizeof(typ);
         for (j = 0; j < data->columns; ++j) {
             *cp = numeric_limits<typ>::nan;
             cp += cs;
         }
-        dst += data->row_strides/sizeof(typ);
+        dst += data->row_strides/(npy_intp)sizeof(typ);
     }
 }
 
@@ -992,12 +992,12 @@ zero_matrix(typ *dst, const linearize_data* data)
     int i, j;
     for (i = 0; i < data->rows; i++) {
         typ *cp = dst;
-        ptrdiff_t cs = data->column_strides/sizeof(typ);
+        ptrdiff_t cs = data->column_strides/(npy_intp)sizeof(typ);
         for (j = 0; j < data->columns; ++j) {
             *cp = numeric_limits<typ>::zero;
             cp += cs;
         }
-        dst += data->row_strides/sizeof(typ);
+        dst += data->row_strides/(npy_intp)sizeof(typ);
     }
 }
 
