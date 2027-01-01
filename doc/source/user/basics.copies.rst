@@ -256,9 +256,9 @@ Converting and changing dtype
      - Notes
    * - :func:`numpy.array`
      - View or copy
-     - By default it has ``copy=True``. ``copy=None`` and ``copy=False``
-       both return the input itself when no conversion is needed; when
-       one is needed, ``copy=None`` copies and ``copy=False`` raises.
+     - Copies by default (``copy=True``). ``copy=None`` and ``copy=False``
+       both reuse the input's data when possible. If a copy is needed,
+       ``copy=None`` copies and ``copy=False`` raises ``ValueError``.
    * - :func:`numpy.asarray`, :func:`numpy.asanyarray`
      - View or copy
      - By default (``copy=None``), copies only when needed to satisfy
