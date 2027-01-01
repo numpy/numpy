@@ -2123,6 +2123,11 @@ class TestBinaryRepr:
         assert_equal(np.binary_repr(10, width=7), '0001010')
         assert_equal(np.binary_repr(-5, width=7), '1111011')
 
+    @pytest.mark.parametrize('width', [0, -1, -5])
+    def test_zero_insufficient_width(self, width):
+        with pytest.raises(ValueError, match='Insufficient bit'):
+            np.binary_repr(0, width=width)
+
     def test_neg_width_boundaries(self):
         # see gh-8670
 
