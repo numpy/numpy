@@ -2548,6 +2548,7 @@ def test_gh_31308_materialized(val, kind, exp):
         np.argmax(rec_arr)
 
 
+@pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
 @requires_memory(free_bytes=2e10)
 def test_gh_31308_deepcopy_and_scalar_object_large_offsets():
     dt = np.dtype([("x", np.int8, 2 ** 31), ("y", object)])
@@ -2565,6 +2566,7 @@ def test_gh_31308_deepcopy_and_scalar_object_large_offsets():
     arr.flat = arr
 
 
+@pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
 @pytest.mark.slow
 @requires_memory(free_bytes=2e10)
 def test_gh_31308_huge_void_scalars():

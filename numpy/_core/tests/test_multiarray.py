@@ -8703,6 +8703,7 @@ class TestDot:
 
     @pytest.mark.slow
     @pytest.mark.parametrize("dtype", [np.float64, np.complex128])
+    @pytest.mark.skipif(not IS_64BIT, reason="test requires 64-bit system")
     @requires_memory(free_bytes=18e9)  # complex case needs 18GiB+
     @pytest.mark.thread_unsafe(reason="crashes with low memory")
     def test_huge_vectordot(self, dtype):
