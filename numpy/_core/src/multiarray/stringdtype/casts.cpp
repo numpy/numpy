@@ -203,40 +203,25 @@ string_to_string(PyArrayMethod_Context *context, char *const data[],
     npy_string_allocator *iallocator = allocators[0];
     npy_string_allocator *oallocator = allocators[1];
 
-
-    while (N--) {
-        const npy_packed_static_string *s = (npy_packed_static_string *)in;
-        npy_packed_static_string *os = (npy_packed_static_string *)out;
-        if (!NpyString_share_memory(s, iallocator, os, oallocator)) {
-            if (in_has_null && !out_has_null && NpyString_isnull(s)) {
-                // lossy but this is an unsafe cast so this is OK
-                if (NpyString_pack(oallocator, os, in_na_name->buf,
-                                   in_na_name->size) < 0) {
-                    npy_gil_error(PyExc_MemoryError,
-                              "Failed to pack string in string to string "
-                              "cast.");
-                    goto fail;
-                }
-            }
-            else if (copy_string(iallocator, oallocator, s, os,
-                                 "string to string cast") < 0) {
-                goto fail;
-            }
+    int status = 0;
+    for (; N > 0; N--, in += in_stride, out += out_stride) {
+        auto *s = (const npy_packed_static_string *)in;
+        auto *os = (npy_packed_static_string *)out;
+        if (in_has_null && !out_has_null && NpyString_isnull(s)) {
+            status = NpyString_pack(oallocator, os, in_na_name->buf, in_na_name->size);
         }
-
-        in += in_stride;
-        out += out_stride;
+        else {
+            status = NpyString_dup(s, os, iallocator, oallocator);
+        }
+        if (status < 0) {
+            break;
+        }
     }
-
     NpyString_release_allocators(2, allocators);
-
-    return 0;
-
-fail:
-
-    NpyString_release_allocators(2, allocators);
-
-    return -1;
+    if (status < 0) {
+        npy_gil_error(PyExc_MemoryError, "Failed to allocate string in string to string cast");
+    }
+    return status;
 }
 
 static PyType_Slot s2s_slots[] = {

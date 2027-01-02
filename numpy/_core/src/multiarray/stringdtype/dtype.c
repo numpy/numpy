@@ -14,6 +14,7 @@
 
 #include "static_string.h"
 #include "dtypemeta.h"
+#include "dtype_traversal.h"
 #include "dtype.h"
 #include "casts.h"
 #include "gil_utils.h"
@@ -696,12 +697,18 @@ stringdtype_ensure_canonical(PyArray_StringDTypeObject *self)
 }
 
 static int
-stringdtype_clear_loop(void *NPY_UNUSED(traverse_context),
+stringdtype_clear_loop(void *traverse_context,
                        const PyArray_Descr *descr, char *data, npy_intp size,
                        npy_intp stride, NpyAuxData *NPY_UNUSED(auxdata))
 {
     PyArray_StringDTypeObject *sdescr = (PyArray_StringDTypeObject *)descr;
     npy_string_allocator *allocator = NpyString_acquire_allocator(sdescr);
+    NPY_traverse_context *context = traverse_context;
+    if (context != NULL && (context->flags & NPY_TRAVERSE_DISCARD) &&
+            stride == descr->elsize) {
+        NpyString_free_heap_strings(allocator, data, size);
+        size = 0;
+    }
     while (size--) {
         npy_packed_static_string *sdata = (npy_packed_static_string *)data;
         if (data != NULL && NpyString_free(sdata, allocator) < 0) {

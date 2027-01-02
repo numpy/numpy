@@ -3,6 +3,19 @@
 
 #include "array_method.h"
 
+/*
+ * Private for now. A clear loop receives this as its traverse_context when
+ * the memory and the last reference to the array's descriptor are released
+ * right after the call, so it may leave elements unusable. Only contiguous
+ * data gets it, since strides can make elements overlap. Structured arrays
+ * never get it, since a field's descriptor may have other references.
+ */
+typedef struct {
+    npy_uint64 flags;
+} NPY_traverse_context;
+
+#define NPY_TRAVERSE_DISCARD 1
+
 /* NumPy DType clear (object DECREF + NULLing) implementations */
 
 NPY_NO_EXPORT int

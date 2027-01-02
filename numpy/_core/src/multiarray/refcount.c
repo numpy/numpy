@@ -108,6 +108,8 @@ PyArray_ZeroContiguousBuffer(
  * be able to get away with assuming the array is contiguous.
  *
  * Must only be called on arrays which own their data (and asserts this).
+ * The caller must free the data and release the array's descriptor right
+ * after, since the clear loop may leave the elements unusable.
  */
  NPY_NO_EXPORT int
  PyArray_ClearArray(PyArrayObject *arr)
@@ -125,9 +127,31 @@ PyArray_ZeroContiguousBuffer(
      */
     int aligned = PyArray_ISALIGNED(arr);
     if (PyArray_ISCONTIGUOUS(arr) || PyArray_IS_F_CONTIGUOUS(arr)) {
-        return PyArray_ClearBuffer(
-                descr, PyArray_BYTES(arr), descr->elsize,
-                PyArray_SIZE(arr), aligned);
+        NPY_traverse_context discard = {NPY_TRAVERSE_DISCARD};
+        void *context = NULL;
+        /*
+         * The Py_REFCNT(..) == 1 check is intentional, as in arraydescr_dealloc:
+         * descriptors don't support weakrefs and aren't GC types, so only the
+         * array being cleared can hold the reference that is counted here.
+         * PyUnstable_Object_IsUniquelyReferenced excludes objects owned by
+         * another thread, see python/cpython#144969.
+         *
+         * The HASFIELDS check is defensive and has no effect at the time of
+         * writing: a field's descriptor may have other references, but
+         * StringDType, the only dtype that uses the flag, can't be a field.
+         */
+        if (Py_REFCNT(descr) == 1 && !PyDataType_HASFIELDS(descr)) {
+            context = &discard;
+        }
+        NPY_traverse_info info;
+        NPY_ARRAYMETHOD_FLAGS flags;
+        if (PyArray_GetClearFunction(aligned, descr->elsize, descr, &info, &flags) < 0) {
+            return -1;
+        }
+        int res = info.func(context, info.descr, PyArray_BYTES(arr), PyArray_SIZE(arr),
+                            descr->elsize, info.auxdata);
+        NPY_traverse_info_xfree(&info);
+        return res;
     }
     int idim, ndim;
     npy_intp shape_it[NPY_MAXDIMS], strides_it[NPY_MAXDIMS];

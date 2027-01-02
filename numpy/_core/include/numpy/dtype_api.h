@@ -363,8 +363,7 @@ typedef int (PyArrayMethod_TranslateLoopDescriptors)(int nin, int nout,
  * a full context (with pointers to dtypes, method, caller which all make
  * no sense for a traverse function).
  *
- * We assume for now that this context can be just passed through in the
- * the future (for structured dtypes).
+ * It may be NULL or point to data that is private to NumPy.
  *
  */
 typedef int (PyArrayMethod_TraverseLoop)(

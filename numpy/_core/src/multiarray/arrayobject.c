@@ -419,6 +419,13 @@ _clear_array_attributes(PyArrayObject *self, npy_bool unraisable)
          * If fa->base is non-NULL, it is something
          * to DECREF -- either a view or a buffer object
          */
+        if (!(fa->flags & NPY_ARRAY_OWNDATA)) {
+            /*
+             * A view releases the descriptor first, so that a base which
+             * shares it can tell that it holds the last reference.
+             */
+            Py_CLEAR(fa->descr);
+        }
         Py_CLEAR(fa->base);
     }
 
