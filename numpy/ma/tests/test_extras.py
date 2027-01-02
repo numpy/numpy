@@ -35,8 +35,10 @@ from numpy.ma.extras import (
     average,
     clump_masked,
     clump_unmasked,
+    compress_cols,
     compress_nd,
     compress_rowcols,
+    compress_rows,
     corrcoef,
     cov,
     diagflat,
@@ -61,6 +63,7 @@ from numpy.ma.extras import (
     union1d,
     unique,
     unwrap,
+    vander,
     vstack,
 )
 from numpy.ma.testutils import (
@@ -705,6 +708,44 @@ class TestCompressFunctions:
         assert_equal(compress_rowcols(x).size, 0)
         assert_equal(compress_rowcols(x, 0).size, 0)
         assert_equal(compress_rowcols(x, 1).size, 0)
+
+    def test_compress_rows(self):
+        data = np.arange(9).reshape(3, 3)
+        x = array(data, mask=[[1, 0, 0], [0, 0, 0], [0, 0, 0]])
+        res = compress_rows(x)
+        assert type(res) is np.ndarray
+        assert_equal(res, [[3, 4, 5], [6, 7, 8]])
+
+        x_all = array(data, mask=[[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        res_all = compress_rows(x_all)
+        assert_equal(res_all.shape, (0, 3))
+
+        # Unmasked and plain 2-D inputs pass through unchanged.
+        assert_equal(compress_rows(array(data, mask=nomask)), data)
+        assert_equal(compress_rows(data), data)
+
+        for bad in (array([1, 2, 3]), array(np.arange(8).reshape(2, 2, 2))):
+            with pytest.raises(NotImplementedError, match="2D arrays only"):
+                compress_rows(bad)
+
+    def test_compress_cols(self):
+        data = np.arange(9).reshape(3, 3)
+        x = array(data, mask=[[1, 0, 0], [0, 0, 0], [0, 0, 0]])
+        res = compress_cols(x)
+        assert type(res) is np.ndarray
+        assert_equal(res, [[1, 2], [4, 5], [7, 8]])
+
+        x_all = array(data, mask=[[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        res_all = compress_cols(x_all)
+        assert_equal(res_all.shape, (3, 0))
+
+        # Unmasked and plain 2-D inputs pass through unchanged.
+        assert_equal(compress_cols(array(data, mask=nomask)), data)
+        assert_equal(compress_cols(data), data)
+
+        for bad in (array([1, 2, 3]), array(np.arange(8).reshape(2, 2, 2))):
+            with pytest.raises(NotImplementedError, match="2D arrays only"):
+                compress_cols(bad)
 
     def test_mask_rowcols(self):
         # Tests mask_rowcols.
@@ -1508,6 +1549,28 @@ class TestPolynomial:
         (c, r, k, s, d) = np.polyfit(x[1:-1], y[1:-1, :], 3, full=True)
         for (a, a_) in zip((C, R, K, S, D), (c, r, k, s, d)):
             assert_almost_equal(a, a_)
+
+    def test_vander(self):
+        # Plain and unmasked inputs match np.vander.
+        plain = np.array([1, 2, 3])
+        assert_equal(vander(plain), np.vander(plain))
+        assert_equal(vander(array(plain, mask=nomask), n=2), np.vander(plain, 2))
+
+        # Masked entries produce zero rows for default and explicit n.
+        x = array([1, 2, 3], mask=[False, True, False])
+        res = vander(x)
+        assert type(res) is np.ndarray
+        assert_equal(res, [[1, 1, 1], [0, 0, 0], [9, 3, 1]])
+        assert_equal(vander(x, n=2), [[1, 1], [0, 0], [3, 1]])
+        assert_equal(vander(x, n=4), [[1, 1, 1, 1], [0, 0, 0, 0], [27, 9, 3, 1]])
+
+        # All-masked and masked-NaN inputs yield zero rows.
+        assert_equal(vander(array([1, 2, 3], mask=True)), np.zeros((3, 3), dtype=int))
+        x_nan = array([1.0, np.nan, 3.0], mask=[False, True, False])
+        assert_equal(vander(x_nan), [[1.0, 1.0, 1.0], [0.0, 0.0, 0.0], [9.0, 3.0, 1.0]])
+
+        with pytest.raises(ValueError, match="one-dimensional"):
+            vander(array([[1, 2], [3, 4]]))
 
 
 class TestArraySetOps:
