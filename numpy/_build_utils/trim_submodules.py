@@ -21,7 +21,10 @@ UNUSED = {
         'benchmarks', 'examples', 'misc', 'tests',
     ],
     'numpy/_core/src/umath/svml': [],
-    'numpy/fft/pocketfft': [],
+    'numpy/fft/admiral': [],
+    'numpy/fft/poet': [],
+    'numpy/fft/snmalloc': [],
+    'numpy/fft/xsimd': [],
     'vendored-meson/meson': [
         'docs', 'graphics', 'manual tests', 'test cases', 'unittests',
     ],
