@@ -287,15 +287,12 @@ def dtype_to_descr(dtype):
         # fiddled with. This needs to be fixed in the C implementation of
         # dtype().
         return dtype.descr
-    elif not type(dtype)._legacy:
-        # this must be a user-defined dtype since numpy does not yet expose any
-        # non-legacy dtypes in the public API
-        #
-        # non-legacy dtypes don't yet have __array_interface__
-        # support. Instead, as a hack, we use pickle to save the array, and lie
-        # that the dtype is object. When the array is loaded, the descriptor is
-        # unpickled with the array and the object dtype in the header is
-        # discarded.
+    elif not type(dtype)._legacy and dtype.type is not numpy.bfloat16:
+        # Other non-legacy dtypes (StringDType, user-defined dtypes) lack
+        # built-in .npy/__array_interface__ serialization. Instead, as a hack,
+        # we use pickle to save the array, and lie that the dtype is object.
+        # When the array is loaded, the descriptor is unpickled with the array
+        # and the object dtype in the header is discarded.
         #
         # a future NEP should define a way to serialize user-defined
         # descriptors and ideally work out the possible security implications
@@ -754,7 +751,8 @@ def write_array(fp, array, version=None, allow_pickle=True, pickle_kwargs=None):
 
     dtype_class = type(array.dtype)
 
-    if array.dtype.hasobject or not dtype_class._legacy:
+    if array.dtype.hasobject or (
+            not dtype_class._legacy and array.dtype.type is not numpy.bfloat16):
         # We contain Python objects so we cannot write out the data
         # directly.  Instead, we will pickle it out
         if not allow_pickle:

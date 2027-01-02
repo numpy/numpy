@@ -31,6 +31,7 @@
 #include "dispatching.h"
 #include "string_ufuncs.h"
 #include "stringdtype_ufuncs.h"
+#include "bfloat16_ufuncs.h"
 #include "special_integer_comparisons.h"
 #include "minmax.h"
 #include "real_imag_ufuncs.h"
@@ -306,6 +307,10 @@ int initumath(PyObject *m)
     }
 
     if (init_stringdtype_ufuncs(m) < 0) {
+        return -1;
+    }
+
+    if (init_bfloat16_ufuncs(m) < 0) {
         return -1;
     }
 

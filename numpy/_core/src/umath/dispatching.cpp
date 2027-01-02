@@ -1022,7 +1022,43 @@ promote_and_get_info_and_ufuncimpl(PyUFuncObject *ufunc,
     }
 
     /*
-     * Even using promotion no loop was found.
+     * When an output signature requests BFloat16DType on non-bfloat16 inputs
+     * (e.g. `np.add(f4, f4, dtype=np.bfloat16)`, `np.ldexp(f4, i4, dtype=np.bfloat16)`),
+     * promote op 0 to BFloat16DType so the ufunc's own bfloat16 promoter/loop handles
+     * remaining operands (preserving non-float args like ldexp's integer exponent).
+     */
+    if (!legacy_promotion_is_possible && op_dtypes[0] != &PyArray_BFloat16DType) {
+        npy_bool has_bf16_sig = NPY_FALSE;
+        for (int i = ufunc->nin; i < ufunc->nargs; i++) {
+            if (signature[i] == &PyArray_BFloat16DType) {
+                has_bf16_sig = NPY_TRUE;
+                break;
+            }
+        }
+        if (has_bf16_sig && signature[0] == NULL) {
+            PyArray_DTypeMeta *bf_dtypes[NPY_MAXARGS] = {NULL};
+            bf_dtypes[0] = &PyArray_BFloat16DType;
+            for (int i = 1; i < ufunc->nargs; i++) {
+                bf_dtypes[i] = signature[i] != NULL ? signature[i] : op_dtypes[i];
+            }
+            info = promote_and_get_info_and_ufuncimpl(
+                    ufunc, ops, signature, bf_dtypes, NPY_FALSE);
+            if (info != NULL) {
+                PyObject *result = NULL;
+                if (PyArrayIdentityHash_SetItemDefault(
+                            (PyArrayIdentityHash *)ufunc->_dispatch_cache,
+                            (PyObject **)op_dtypes, info, &result) < 0) {
+                    return NULL;
+                }
+                return result;
+            }
+            if (PyErr_Occurred()) {
+                return NULL;
+            }
+        }
+    }
+
+    /*
      * Using promotion failed, this should normally be an error.
      * However, we need to give the legacy implementation a chance here.
      * (it will modify `op_dtypes`).

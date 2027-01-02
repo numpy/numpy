@@ -700,6 +700,8 @@ def common_type(*arrays):
 
     """
     is_complex = False
+    has_bfloat16 = False
+    has_float16 = False
     precision = 0
     for a in arrays:
         try:
@@ -714,12 +716,18 @@ def common_type(*arrays):
             is_complex = True
         if issubclass(t, _nx.integer):
             p = 2  # array_precision[_nx.double]
+        elif t is _nx.bfloat16:
+            has_bfloat16 = True
+            p = 0
         else:
+            if t is _nx.float16:
+                has_float16 = True
             p = array_precision.get(t)
             if p is None:
                 raise TypeError("can't get common type for non-numeric array")
         precision = max(precision, p)
     if is_complex:
         return array_type[1][precision]
-    else:
-        return array_type[0][precision]
+    if precision == 0 and has_bfloat16:
+        return _nx.float32 if has_float16 else _nx.bfloat16
+    return array_type[0][precision]

@@ -31,6 +31,8 @@
  */
 
 #include "dragon4.h"
+#include "bfloat16/dtype.h"
+#include "dtypemeta.h"
 #include <numpy/npy_common.h>
 #include <math.h>
 #include <stdio.h>
@@ -2275,6 +2277,67 @@ Dragon4_PrintFloat_IEEE_binary16(
 }
 
 /*
+ * BFloat16 floating-point format
+ *
+ * sign:     1 bit
+ * exponent: 8 bits
+ * mantissa: 7 bits
+ */
+static npy_int32
+Dragon4_PrintFloat_bfloat16(
+        npy_bfloat16 *value, Dragon4_Options *opt)
+{
+    char *buffer = _bigint_static.repr;
+    const npy_uint32 bufferSize = sizeof(_bigint_static.repr);
+    BigInt *bigints = _bigint_static.bigints;
+
+    npy_uint16 val = *value;
+    npy_uint32 floatExponent, floatMantissa, floatSign;
+
+    npy_uint32 mantissa;
+    npy_int32 exponent;
+    npy_uint32 mantissaBit;
+    npy_bool hasUnequalMargins;
+    char signbit = '\0';
+
+    /* deconstruct the floating point value */
+    floatMantissa = val & bitmask_u32(7);
+    floatExponent = (val >> 7) & bitmask_u32(8);
+    floatSign = val >> 15;
+
+    /* output the sign */
+    if (floatSign != 0) {
+        signbit = '-';
+    }
+    else if (opt->sign) {
+        signbit = '+';
+    }
+
+    /* if this is a special value */
+    if (floatExponent == bitmask_u32(8)) {
+        return PrintInfNan(buffer, bufferSize, floatMantissa, 2, signbit);
+    }
+
+    /* factor the value into its parts */
+    if (floatExponent != 0) {
+        mantissa            = (1UL << 7) | floatMantissa;
+        exponent            = floatExponent - 127 - 7;
+        mantissaBit         = 7;
+        hasUnequalMargins   = (floatExponent != 1) && (floatMantissa == 0);
+    }
+    else {
+        mantissa            = floatMantissa;
+        exponent            = 1 - 127 - 7;
+        mantissaBit         = LogBase2_32(mantissa);
+        hasUnequalMargins   = NPY_FALSE;
+    }
+
+    BigInt_Set_uint32(&bigints[0], mantissa);
+    return Format_floatbits(buffer, bufferSize, bigints, exponent,
+                            signbit, mantissaBit, hasUnequalMargins, opt);
+}
+
+/*
  * IEEE binary32 floating-point format
  *
  * sign:      1 bit
@@ -3118,6 +3181,7 @@ Dragon4_Scientific_##Type(npy_type *val, DigitMode digit_mode, int precision,\
         make_dragon4_typefuncs_inner(Type, npy_type, format)
 
 make_dragon4_typefuncs(Half, npy_half, NPY_HALF_BINFMT_NAME)
+make_dragon4_typefuncs(BFloat16, npy_bfloat16, NPY_BFLOAT16_BINFMT_NAME)
 make_dragon4_typefuncs(Float, npy_float, NPY_FLOAT_BINFMT_NAME)
 make_dragon4_typefuncs(Double, npy_double, NPY_DOUBLE_BINFMT_NAME)
 make_dragon4_typefuncs(LongDouble, npy_longdouble, NPY_LONGDOUBLE_BINFMT_NAME)
@@ -3147,6 +3211,10 @@ Dragon4_Positional(PyObject *obj, DigitMode digit_mode, CutoffMode cutoff_mode,
     if (PyArray_IsScalar(obj, Half)) {
         npy_half x = PyArrayScalar_VAL(obj, Half);
         return Dragon4_Positional_Half_opt(&x, &opt);
+    }
+    else if (PyArray_IsScalar(obj, BFloat16)) {
+        npy_bfloat16 x = PyArrayScalar_VAL(obj, BFloat16);
+        return Dragon4_Positional_BFloat16_opt(&x, &opt);
     }
     else if (PyArray_IsScalar(obj, Float)) {
         npy_float x = PyArrayScalar_VAL(obj, Float);
@@ -3190,6 +3258,10 @@ Dragon4_Scientific(PyObject *obj, DigitMode digit_mode, int precision,
     if (PyArray_IsScalar(obj, Half)) {
         npy_half x = PyArrayScalar_VAL(obj, Half);
         return Dragon4_Scientific_Half_opt(&x, &opt);
+    }
+    else if (PyArray_IsScalar(obj, BFloat16)) {
+        npy_bfloat16 x = PyArrayScalar_VAL(obj, BFloat16);
+        return Dragon4_Scientific_BFloat16_opt(&x, &opt);
     }
     else if (PyArray_IsScalar(obj, Float)) {
         npy_float x = PyArrayScalar_VAL(obj, Float);

@@ -35,8 +35,10 @@ import warnings
 
 from numpy._core import (
     asarray,
+    bfloat16,
     conjugate,
     empty_like,
+    float32,
     overrides,
     reciprocal,
     result_type,
@@ -58,6 +60,10 @@ array_function_dispatch = functools.partial(
 def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     if n < 1:
         raise ValueError(f"Invalid number of FFT data points ({n}) specified.")
+
+    # pocketfft supports float32/float64; promote bfloat16 -> float32
+    if a.dtype.type is bfloat16:
+        a = a.astype(float32)
 
     # Calculate the normalization factor, passing in the array dtype to
     # avoid precision loss in the possible sqrt or reciprocal.

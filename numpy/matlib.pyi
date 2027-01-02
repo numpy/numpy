@@ -61,6 +61,7 @@ from numpy import (  # type: ignore[deprecated] # noqa: F401
     average,
     bartlett,
     base_repr,
+    bfloat16,
     binary_repr,
     bincount,
     bitwise_and,
