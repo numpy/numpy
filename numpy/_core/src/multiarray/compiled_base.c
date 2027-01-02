@@ -315,7 +315,6 @@ arr_place(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
     copyswap = PyDataType_GetArrFuncs(PyArray_DESCR(array))->copyswap;
     if (copyswap == NULL || PyDataType_REFCHK(PyArray_DESCR(array))) {
         NPY_cast_info cast_info;
-        NPY_ARRAYMETHOD_FLAGS flags;
         const npy_intp one = 1;
         const npy_intp elsize = chunk;
         const npy_intp strides[2] = {elsize, elsize};
@@ -325,10 +324,10 @@ arr_place(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
                 PyArray_ISALIGNED(values) && PyArray_ISALIGNED(array),
                 strides[0], strides[1],
                 PyArray_DESCR(values), PyArray_DESCR(array), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info) < 0) {
             goto fail;
         }
-        if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
+        if (!(cast_info.method_flags & NPY_METH_REQUIRES_PYAPI)) {
             NPY_BEGIN_THREADS;
         }
         for (i = 0; i < ni; i++) {

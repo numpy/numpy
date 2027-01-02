@@ -183,10 +183,6 @@ PyArray_GetDTypeCopySwapFn(int aligned,
  *      A pointer to an (uninitialized) `NPY_cast_info` struct, the caller
  *      must call `NPY_cast_info_xfree` on it (except on error) and handle
  *      its memory livespan.
- * out_needs_api:
- *      If this is non-NULL, and the transfer function produced needs
- *      to call into the (Python) API, this gets set to 1.  This
- *      remains untouched if no API access is required.
  *
  * WARNING: If you set move_references to 1, it is best that src_stride is
  *          never zero when calling the transfer function.  Otherwise, the
@@ -200,8 +196,7 @@ PyArray_GetDTypeTransferFunction(int aligned,
                             npy_intp src_stride, npy_intp dst_stride,
                             PyArray_Descr *src_dtype, PyArray_Descr *dst_dtype,
                             int move_references,
-                            NPY_cast_info *cast_info,
-                            NPY_ARRAYMETHOD_FLAGS *out_flags);
+                            NPY_cast_info *cast_info);
 
 NPY_NO_EXPORT int
 get_fields_transfer_function(int aligned,
@@ -245,8 +240,7 @@ PyArray_GetMaskedDTypeTransferFunction(int aligned,
                             PyArray_Descr *dst_dtype,
                             PyArray_Descr *mask_dtype,
                             int move_references,
-                            NPY_cast_info *cast_info,
-                            NPY_ARRAYMETHOD_FLAGS *out_flags);
+                            NPY_cast_info *cast_info);
 
 /*
  * Casts the specified number of elements from 'src' with data type

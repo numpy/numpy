@@ -41,6 +41,7 @@ typedef struct {
     PyArrayMethod_TraverseLoop *func;
     NpyAuxData *auxdata;
     const PyArray_Descr *descr;
+    NPY_ARRAYMETHOD_FLAGS method_flags;
 } NPY_traverse_info;
 
 
@@ -50,6 +51,7 @@ NPY_traverse_info_init(NPY_traverse_info *cast_info)
     cast_info->func = NULL;  /* mark as uninitialized. */
     cast_info->auxdata = NULL;  /* allow leaving auxdata untouched */
     cast_info->descr = NULL;  /* mark as uninitialized. */
+    cast_info->method_flags = PyArrayMethod_MINIMAL_FLAGS;
 }
 
 
@@ -88,6 +90,7 @@ NPY_traverse_info_copy(
     Py_INCREF(original->descr);
     traverse_info->descr = original->descr;
     traverse_info->func = original->func;
+    traverse_info->method_flags = original->method_flags;
 
     return 0;
 }
@@ -96,7 +99,7 @@ NPY_traverse_info_copy(
 NPY_NO_EXPORT int
 PyArray_GetClearFunction(
         int aligned, npy_intp stride, PyArray_Descr *dtype,
-        NPY_traverse_info *clear_info, NPY_ARRAYMETHOD_FLAGS *flags);
+        NPY_traverse_info *clear_info);
 
 
 #endif  /* NUMPY_CORE_SRC_MULTIARRAY_DTYPE_TRAVERSAL_H_ */

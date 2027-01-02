@@ -1006,20 +1006,18 @@ array_boolean_subscript(PyArrayObject *self,
         NpyIter_GetInnerFixedStrideArray(iter, fixed_strides);
         NPY_cast_info cast_info;
 
-        NPY_ARRAYMETHOD_FLAGS cast_flags;
         if (PyArray_GetDTypeTransferFunction(
                         IsUintAligned(self) && IsAligned(self),
                         fixed_strides[0], itemsize,
                         dtype, ret_dtype,
                         0,
-                        &cast_info,
-                        &cast_flags) < 0) {
+                        &cast_info) < 0) {
             Py_DECREF(ret);
             NpyIter_Deallocate(iter);
             return NULL;
         }
-        cast_flags = PyArrayMethod_COMBINED_FLAGS(
-                cast_flags, NpyIter_GetTransferFlags(iter));
+        NPY_ARRAYMETHOD_FLAGS cast_flags = PyArrayMethod_COMBINED_FLAGS(
+                cast_info.method_flags, NpyIter_GetTransferFlags(iter));
 
         /* Get the values needed for the inner loop */
         iternext = NpyIter_GetIterNext(iter, NULL);
@@ -1215,21 +1213,19 @@ array_assign_boolean_subscript(PyArrayObject *self,
         /* Get a dtype transfer function */
         NpyIter_GetInnerFixedStrideArray(iter, fixed_strides);
         NPY_cast_info cast_info;
-        NPY_ARRAYMETHOD_FLAGS cast_flags;
         if (PyArray_GetDTypeTransferFunction(
                  IsUintAligned(self) && IsAligned(self) &&
                         IsUintAligned(v) && IsAligned(v),
                         v_stride, fixed_strides[0],
                         PyArray_DESCR(v), PyArray_DESCR(self),
                         0,
-                        &cast_info,
-                        &cast_flags) < 0) {
+                        &cast_info) < 0) {
             NpyIter_Deallocate(iter);
             return -1;
         }
 
-        cast_flags = PyArrayMethod_COMBINED_FLAGS(
-                cast_flags, NpyIter_GetTransferFlags(iter));
+        NPY_ARRAYMETHOD_FLAGS cast_flags = PyArrayMethod_COMBINED_FLAGS(
+                cast_info.method_flags, NpyIter_GetTransferFlags(iter));
 
         if (!(cast_flags & NPY_METH_REQUIRES_PYAPI)) {
             NPY_BEGIN_THREADS_THRESHOLDED(NpyIter_GetIterSize(iter));
@@ -1611,7 +1607,6 @@ array_subscript(PyArrayObject *self, PyObject *op)
                 goto finish;
             }
 
-            NPY_ARRAYMETHOD_FLAGS transfer_flags;
             npy_intp itemsize = PyArray_ITEMSIZE(self);
             /* We can assume the newly allocated result is aligned */
             int is_aligned = IsUintAligned(self);
@@ -1619,7 +1614,7 @@ array_subscript(PyArrayObject *self, PyObject *op)
             if (PyArray_GetDTypeTransferFunction(is_aligned,
                     itemsize, itemsize,
                     PyArray_DESCR(self), PyArray_DESCR((PyArrayObject *)result),
-                    0, &cast_info, &transfer_flags) < 0) {
+                    0, &cast_info) < 0) {
                 Py_CLEAR(result);
                 goto finish;
             }
@@ -1683,7 +1678,6 @@ array_subscript(PyArrayObject *self, PyObject *op)
         int extra_op_flags = NpyIter_GetTransferFlags(mit->subspace_iter);
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, extra_op_flags);
 
-        NPY_ARRAYMETHOD_FLAGS transfer_flags;
         npy_intp fixed_strides[2];
         /*
          * Get a dtype transfer function, since there are no
@@ -1694,23 +1688,22 @@ array_subscript(PyArrayObject *self, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(is_aligned,
                 fixed_strides[0], fixed_strides[1],
                 PyArray_DESCR(self), PyArray_DESCR(mit->extra_op),
-                0, &cast_info, &transfer_flags) < 0) {
+                0, &cast_info) < 0) {
             goto finish;
         }
-        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
+        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, cast_info.method_flags);
     }
     else {
         /* May need a generic copy function (only for refs and odd sizes) */
-        NPY_ARRAYMETHOD_FLAGS transfer_flags;
         npy_intp itemsize = PyArray_ITEMSIZE(self);
 
         if (PyArray_GetDTypeTransferFunction(1,
                 itemsize, itemsize,
                 PyArray_DESCR(self), PyArray_DESCR(mit->extra_op),
-                0, &cast_info, &transfer_flags) < 0) {
+                0, &cast_info) < 0) {
             goto finish;
         }
-        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
+        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, cast_info.method_flags);
     }
 
     if (mapiter_get(mit, &cast_info, meth_flags, is_aligned) < 0) {
@@ -2068,14 +2061,13 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
                 IsUintAligned(ind) &&
                 PyDataType_ISNOTSWAPPED(PyArray_DESCR(ind))) {
 
-            NPY_ARRAYMETHOD_FLAGS transfer_flags;
             npy_intp itemsize = PyArray_ITEMSIZE(self);
             int is_aligned = IsUintAligned(self) && IsUintAligned(tmp_arr);
 
             if (PyArray_GetDTypeTransferFunction(
                         is_aligned, itemsize, itemsize,
                         PyArray_DESCR(tmp_arr), PyArray_DESCR(self),
-                    0, &cast_info, &transfer_flags) < 0) {
+                    0, &cast_info) < 0) {
                 goto fail;
             }
 
@@ -2145,7 +2137,6 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
         int extra_op_flags = NpyIter_GetTransferFlags(mit->subspace_iter);
         meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, extra_op_flags);
 
-        NPY_ARRAYMETHOD_FLAGS transfer_flags;
         npy_intp fixed_strides[2];
 
         /*
@@ -2157,14 +2148,13 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
         if (PyArray_GetDTypeTransferFunction(is_aligned,
                 fixed_strides[1], fixed_strides[0],
                 PyArray_DESCR(mit->extra_op), PyArray_DESCR(self),
-                0, &cast_info, &transfer_flags) < 0) {
+                0, &cast_info) < 0) {
             goto fail;
         }
-        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
+        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, cast_info.method_flags);
     }
     else {
         /* May need a generic copy function (only for refs and odd sizes) */
-        NPY_ARRAYMETHOD_FLAGS transfer_flags;
         npy_intp itemsize = PyArray_ITEMSIZE(self);
         /*
          * The value's descriptor may differ from `descr`: mit->outer can
@@ -2175,10 +2165,10 @@ array_assign_subscript(PyArrayObject *self, PyObject *ind, PyObject *op)
                 1, itemsize, itemsize,
                 NpyIter_GetDescrArray(mit->outer)[mit->num_fancy],
                 PyArray_DESCR(self),
-                0, &cast_info, &transfer_flags) < 0) {
+                0, &cast_info) < 0) {
             goto fail;
         }
-        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, transfer_flags);
+        meth_flags = PyArrayMethod_COMBINED_FLAGS(meth_flags, cast_info.method_flags);
     }
 
     if (!(meth_flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {

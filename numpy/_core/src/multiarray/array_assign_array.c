@@ -120,14 +120,14 @@ raw_array_assign_array(int ndim, npy_intp const *shape,
 
     /* Get the function to do the casting */
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS method_flags;
     if (PyArray_GetDTypeTransferFunction(aligned,
                         src_strides_it[0], dst_strides_it[0],
                         src_dtype, dst_dtype,
                         0,
-                        &cast_info, &method_flags) < 0) {
+                        &cast_info) < 0) {
         return -1;
     }
+    NPY_ARRAYMETHOD_FLAGS method_flags = cast_info.method_flags;
 
     if (!(method_flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
         npy_clear_floatstatus_barrier((char*)&src_data);
@@ -233,16 +233,16 @@ raw_array_wheremasked_assign_array(int ndim, npy_intp const *shape,
 
     /* Get the function to do the casting */
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS method_flags;
     if (PyArray_GetMaskedDTypeTransferFunction(aligned,
                         src_strides_it[0],
                         dst_strides_it[0],
                         wheremask_strides_it[0],
                         src_dtype, dst_dtype, wheremask_dtype,
                         0,
-                        &cast_info, &method_flags) < 0) {
+                        &cast_info) < 0) {
         return -1;
     }
+    NPY_ARRAYMETHOD_FLAGS method_flags = cast_info.method_flags;
     if (same_value_cast) {
         cast_info.context.flags |= NPY_SAME_VALUE_CONTEXT_FLAG;
     }

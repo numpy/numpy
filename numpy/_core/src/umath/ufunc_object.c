@@ -3108,14 +3108,13 @@ get_reduction_and_copy_loops(PyArrayMethod_Context *context,
     for (int i = 0; i < nout; i++) {
         PyArray_Descr *dst = loop_descrs[nout + 1 + i];
         if (PyDataType_REFCHK(dst) || !PyArray_EquivTypes(stream, dst)) {
-            NPY_ARRAYMETHOD_FLAGS copy_flags;
             /* Setup guarantees aligned here. */
             if (PyArray_GetDTypeTransferFunction(
                     1, fixed_strides[nout], fixed_strides[i], stream, dst, 0,
-                    &copy_info[i], &copy_flags) < 0) {
+                    &copy_info[i]) < 0) {
                 return -1;
             }
-            *flags = PyArrayMethod_COMBINED_FLAGS(*flags, copy_flags);
+            *flags = PyArrayMethod_COMBINED_FLAGS(*flags, copy_info[i].method_flags);
         }
     }
     return 0;

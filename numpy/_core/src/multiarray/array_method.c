@@ -182,10 +182,9 @@ wrap_loop_to_move_references(
         PyErr_NoMemory();
         return -1;
     }
-    NPY_ARRAYMETHOD_FLAGS clear_flags;
     if (PyArray_GetClearFunction(
             aligned, strides[0], context->descriptors[0],
-            &data->clear, &clear_flags) < 0) {
+            &data->clear) < 0) {
         PyMem_Free(data);
         return -1;
     }
@@ -194,7 +193,7 @@ wrap_loop_to_move_references(
     data->loop = *out_loop;
     *out_loop = &move_references_strided_loop;
     *out_transferdata = (NpyAuxData *)data;
-    *flags = PyArrayMethod_COMBINED_FLAGS(*flags, clear_flags);
+    *flags = PyArrayMethod_COMBINED_FLAGS(*flags, data->clear.method_flags);
     return 0;
 }
 

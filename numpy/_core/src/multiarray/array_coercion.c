@@ -416,12 +416,11 @@ npy_cast_raw_scalar_item(
         PyArray_Descr *to_descr, char *to_item)
 {
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
     if (PyArray_GetDTypeTransferFunction(
-            0, 0, 0, from_descr, to_descr, 0, &cast_info,
-            &flags) < 0) {
+            0, 0, 0, from_descr, to_descr, 0, &cast_info) < 0) {
         return -1;
     }
+    NPY_ARRAYMETHOD_FLAGS flags = cast_info.method_flags;
 
     if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
         npy_clear_floatstatus_barrier(from_item);

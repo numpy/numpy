@@ -120,6 +120,15 @@ def check_operations(dtype, value):
 
     yield direct_cast_nd_strided
 
+    def subarray_broadcast_cast():
+        # The object field means the destination must also be cleared
+        values = np.array(value)
+        arr = np.zeros(3, dtype=[("a", [("v", values.dtype), ("o", "O")], (1, 2))])
+        arr["a"]["v"] = values
+        arr.astype([("a", [("v", dtype), ("o", "O")], (2, 2))])
+
+    yield subarray_broadcast_cast
+
     def boolean_array_assignment():
         arr = np.empty(3, dtype=dtype)
         arr[[True, False, True]] = np.array([value, value])

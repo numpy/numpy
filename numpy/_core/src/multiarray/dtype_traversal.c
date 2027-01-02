@@ -35,8 +35,7 @@
 
 typedef int get_traverse_func_function(
         void *traverse_context, const PyArray_Descr *dtype, int aligned,
-        npy_intp stride, NPY_traverse_info *clear_info,
-        NPY_ARRAYMETHOD_FLAGS *flags);
+        npy_intp stride, NPY_traverse_info *clear_info);
 
 /*
  * Generic Clear function helpers:
@@ -45,12 +44,10 @@ typedef int get_traverse_func_function(
 static int
 get_clear_function(
         void *traverse_context, const PyArray_Descr *dtype, int aligned,
-        npy_intp stride, NPY_traverse_info *clear_info,
-        NPY_ARRAYMETHOD_FLAGS *flags)
+        npy_intp stride, NPY_traverse_info *clear_info)
 {
-    NPY_traverse_info_init(clear_info);
     /* not that cleanup code bothers to check e.g. for floating point flags */
-    *flags = PyArrayMethod_MINIMAL_FLAGS;
+    NPY_traverse_info_init(clear_info);
 
     PyArrayMethod_GetTraverseLoop *get_clear = NPY_DT_SLOTS(NPY_DTYPE(dtype))->get_clear_loop;
     if (get_clear == NULL) {
@@ -61,7 +58,8 @@ get_clear_function(
     }
 
     if (get_clear(traverse_context, dtype, aligned, stride,
-                  &clear_info->func, &clear_info->auxdata, flags) <  0) {
+                  &clear_info->func, &clear_info->auxdata,
+                  &clear_info->method_flags) <  0) {
         /* callee should clean up, but make sure outside debug mode */
         assert(clear_info->func == NULL);
         clear_info->func = NULL;
@@ -89,9 +87,9 @@ get_clear_function(
 NPY_NO_EXPORT int
 PyArray_GetClearFunction(
         int aligned, npy_intp stride, PyArray_Descr *dtype,
-        NPY_traverse_info *clear_info, NPY_ARRAYMETHOD_FLAGS *flags)
+        NPY_traverse_info *clear_info)
 {
-    return get_clear_function(NULL, dtype, aligned, stride, clear_info, flags);
+    return get_clear_function(NULL, dtype, aligned, stride, clear_info);
 }
 
 
@@ -102,12 +100,10 @@ PyArray_GetClearFunction(
 static int
 get_zerofill_function(
         void *traverse_context, const PyArray_Descr *dtype, int aligned,
-        npy_intp stride, NPY_traverse_info *zerofill_info,
-        NPY_ARRAYMETHOD_FLAGS *flags)
+        npy_intp stride, NPY_traverse_info *zerofill_info)
 {
-    NPY_traverse_info_init(zerofill_info);
     /* not that filling code bothers to check e.g. for floating point flags */
-    *flags = PyArrayMethod_MINIMAL_FLAGS;
+    NPY_traverse_info_init(zerofill_info);
 
     PyArrayMethod_GetTraverseLoop *get_zerofill = NPY_DT_SLOTS(NPY_DTYPE(dtype))->get_fill_zero_loop;
     if (get_zerofill == NULL) {
@@ -116,7 +112,8 @@ get_zerofill_function(
     }
 
     if (get_zerofill(traverse_context, dtype, aligned, stride,
-                     &zerofill_info->func, &zerofill_info->auxdata, flags) <  0) {
+                     &zerofill_info->func, &zerofill_info->auxdata,
+                     &zerofill_info->method_flags) <  0) {
         /* callee should clean up, but make sure outside debug mode */
         assert(zerofill_info->func == NULL);
         zerofill_info->func = NULL;
@@ -353,10 +350,9 @@ get_fields_traverse_function(
             /* No need to do clearing (could change to use NULL return) */
             continue;
         }
-        NPY_ARRAYMETHOD_FLAGS clear_flags;
         if (get_traverse_func(
                 traverse_context, fld_dtype, 0,
-                stride, &field->info, &clear_flags) < 0) {
+                stride, &field->info) < 0) {
             NPY_AUXDATA_FREE((NpyAuxData *)data);
             return -1;
         }
@@ -364,7 +360,7 @@ get_fields_traverse_function(
             /* zerofill allows NULL func as "default" memset to zero */
             continue;
         }
-        *flags = PyArrayMethod_COMBINED_FLAGS(*flags, clear_flags);
+        *flags = PyArrayMethod_COMBINED_FLAGS(*flags, field->info.method_flags);
         field->src_offset = offset;
         data->field_count++;
         field++;
@@ -462,10 +458,11 @@ get_subarray_traverse_func(
 
     if (get_traverse_func(
             traverse_context, dtype, aligned,
-            dtype->elsize, &auxdata->info, flags) < 0) {
+            dtype->elsize, &auxdata->info) < 0) {
         PyMem_Free(auxdata);
         return -1;
     }
+    *flags = auxdata->info.method_flags;
     if (auxdata->info.func == NULL) {
         /* zerofill allows func to be NULL, in which we need not do anything */
         PyMem_Free(auxdata);

@@ -49,7 +49,6 @@ npy_fasttake_impl(
     NPY_BEGIN_THREADS_DEF;
 
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
     NPY_cast_info_init(&cast_info);
 
     if (!needs_refcounting) {
@@ -59,10 +58,10 @@ npy_fasttake_impl(
     else {
         if (PyArray_GetDTypeTransferFunction(
                 1, itemsize, itemsize, src_dtype, dst_dtype, 0,
-                &cast_info, &flags) < 0) {
+                &cast_info) < 0) {
             return -1;
         }
-        if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
+        if (!(cast_info.method_flags & NPY_METH_REQUIRES_PYAPI)) {
             NPY_BEGIN_THREADS;
         }
     }
@@ -389,7 +388,6 @@ PyArray_PutTo(PyArrayObject *self, PyObject* values0, PyObject *indices0,
 
     NPY_BEGIN_THREADS_DEF;
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
 
     NPY_cast_info_init(&cast_info);
 
@@ -461,10 +459,10 @@ PyArray_PutTo(PyArrayObject *self, PyObject* values0, PyObject *indices0,
                 PyArray_ISALIGNED(self) && PyArray_ISALIGNED(values),
                 itemsize, itemsize,
                 PyArray_DESCR(values), PyArray_DESCR(self), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info) < 0) {
             goto fail;
         }
-        if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
+        if (!(cast_info.method_flags & NPY_METH_REQUIRES_PYAPI)) {
             NPY_BEGIN_THREADS_THRESHOLDED(ni);
         }
     }
@@ -750,7 +748,6 @@ PyArray_PutMask(PyArrayObject *self, PyObject* values0, PyObject* mask0)
 
     if (PyDataType_REFCHK(PyArray_DESCR(self))) {
         NPY_cast_info cast_info;
-        NPY_ARRAYMETHOD_FLAGS flags;
         const npy_intp one = 1;
         const npy_intp strides[2] = {itemsize, itemsize};
 
@@ -759,10 +756,10 @@ PyArray_PutMask(PyArrayObject *self, PyObject* values0, PyObject* mask0)
                 PyArray_ISALIGNED(self) && PyArray_ISALIGNED(values),
                 itemsize, itemsize,
                 PyArray_DESCR(values), PyArray_DESCR(self), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info) < 0) {
             goto fail;
         }
-        if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
+        if (!(cast_info.method_flags & NPY_METH_REQUIRES_PYAPI)) {
             NPY_BEGIN_THREADS;
         }
 
@@ -903,7 +900,6 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
     PyArrayObject *ret = NULL;
     char *new_data, *old_data;
     NPY_cast_info cast_info;
-    NPY_ARRAYMETHOD_FLAGS flags;
     NPY_BEGIN_THREADS_DEF;
 
     repeats = (PyArrayObject *)PyArray_FromAny(op,
@@ -1010,12 +1006,12 @@ PyArray_Repeat(PyArrayObject *aop, PyObject *op, int axis)
         needs_custom_copy = 1;
         if (PyArray_GetDTypeTransferFunction(
                 1, elsize, elsize, PyArray_DESCR(aop), PyArray_DESCR(ret), 0,
-                &cast_info, &flags) < 0) {
+                &cast_info) < 0) {
             goto fail;
         }
     }
 
-    if (!needs_custom_copy || !(flags & NPY_METH_REQUIRES_PYAPI)) {
+    if (!needs_custom_copy || !(cast_info.method_flags & NPY_METH_REQUIRES_PYAPI)) {
         NPY_BEGIN_THREADS_THRESHOLDED(PyArray_SIZE(ret));
     }
     int status = npy_fastrepeat(
@@ -1169,10 +1165,11 @@ PyArray_Choose(PyArrayObject *ip, PyObject *op, PyArrayObject *out,
                         PyArray_DESCR(mps[i])->elsize,
                         obj_dtype->elsize,
                         PyArray_DESCR(mps[i]),
-                        obj_dtype, 0, &cast_infos[i],
-                        &transfer_flags) < 0) {
+                        obj_dtype, 0, &cast_infos[i]) < 0) {
                 goto fail;
             }
+            transfer_flags = PyArrayMethod_COMBINED_FLAGS(
+                    transfer_flags, cast_infos[i].method_flags);
         }
     }
 
@@ -1357,19 +1354,13 @@ _new_sortlike(PyArrayObject *op, int axis, PyArray_SortFunc *sort,
             memset(buffer, 0, N * elsize);
         }
 
-        NPY_ARRAYMETHOD_FLAGS to_transfer_flags;
-
         if (PyArray_GetDTypeTransferFunction(
-                is_aligned, astride, elsize, descr, odescr, 0, &to_cast_info,
-                &to_transfer_flags) < 0) {
+                is_aligned, astride, elsize, descr, odescr, 0, &to_cast_info) < 0) {
             goto fail;
         }
 
-        NPY_ARRAYMETHOD_FLAGS from_transfer_flags;
-
         if (PyArray_GetDTypeTransferFunction(
-                is_aligned, elsize, astride, odescr, descr, 0, &from_cast_info,
-                &from_transfer_flags) < 0) {
+                is_aligned, elsize, astride, odescr, descr, 0, &from_cast_info) < 0) {
             goto fail;
         }
     }
@@ -1501,7 +1492,6 @@ _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
     PyArray_Descr *descr = PyArray_DESCR(op);
     PyArray_Descr *odescr = NULL;
 
-    NPY_ARRAYMETHOD_FLAGS transfer_flags;
     NPY_cast_info cast_info = {.func = NULL};
 
     NPY_BEGIN_THREADS_DEF;
@@ -1574,8 +1564,7 @@ _new_argsortlike(PyArrayObject *op, int axis, PyArray_ArgSortFunc *argsort,
         }
 
         if (PyArray_GetDTypeTransferFunction(
-                is_aligned, astride, elsize, descr, odescr, 0, &cast_info,
-                &transfer_flags) < 0) {
+                is_aligned, astride, elsize, descr, odescr, 0, &cast_info) < 0) {
             goto fail;
         }
     }

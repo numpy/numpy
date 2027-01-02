@@ -22,6 +22,8 @@ typedef struct {
     PyArrayMethod_Context context;
     /* Storage to be linked from "context" */
     PyArray_Descr *descriptors[2];
+    /* Runtime flags for "func", unrelated to "context.flags" */
+    NPY_ARRAYMETHOD_FLAGS method_flags;
 } NPY_cast_info;
 
 
@@ -50,6 +52,7 @@ NPY_cast_info_init(NPY_cast_info *cast_info)
      * a scratch space to `NPY_cast_info` and link to that instead.
      */
     cast_info->auxdata = NULL;
+    cast_info->method_flags = PyArrayMethod_MINIMAL_FLAGS;
     NPY_context_init(&(cast_info->context), cast_info->descriptors);
 }
 
@@ -100,6 +103,7 @@ NPY_cast_info_copy(NPY_cast_info *cast_info, NPY_cast_info *original)
 
     assert(original->func != NULL);
     cast_info->func = original->func;
+    cast_info->method_flags = original->method_flags;
     cast_info->descriptors[0] = original->descriptors[0];
     Py_XINCREF(cast_info->descriptors[0]);
     cast_info->descriptors[1] = original->descriptors[1];
