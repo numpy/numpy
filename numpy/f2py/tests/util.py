@@ -319,7 +319,7 @@ def build_meson(source_files, module_name=None, **kwargs):
     if not has_fortran_compiler():
         pytest.skip("No Fortran compiler available")
 
-    build_dir = get_module_dir()
+    build_dir = kwargs.get("build_dir") or get_module_dir()
     if module_name is None:
         module_name = get_temp_module_name()
 
