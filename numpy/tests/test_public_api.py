@@ -171,6 +171,7 @@ PRIVATE_BUT_PRESENT_MODULES = ['numpy.' + s for s in [
     "f2py.cfuncs",
     "f2py.common_rules",
     "f2py.crackfortran",
+    "f2py.derived_type_rules",
     "f2py.diagnose",
     "f2py.f2py2e",
     "f2py.f90mod_rules",

@@ -584,7 +584,7 @@ beforethisafter = r'\s*(?P<before>%s(?=\s*(\b(%s)\b)))'\
     r'\s*(?P<this>(\b(%s)\b))'\
     r'\s*(?P<after>%s)\s*\Z'
 ##
-fortrantypes = r'character|logical|integer|real|complex|double\s*(precision\s*(complex|)|complex)|type(?=\s*\([\w\s,=(*)]*\))|byte'
+fortrantypes = r'character|logical|integer|real|complex|double\s*(precision\s*(complex|)|complex)|type(?=\s*\([\w\s,=(*)]*\))|class(?=\s*\([\w\s,=(*)]*\))|byte'
 typespattern = re.compile(
     beforethisafter % ('', fortrantypes, fortrantypes, '.*'), re.I), 'type'
 typespattern4implicit = re.compile(beforethisafter % (
@@ -971,7 +971,6 @@ def _is_intent_callback(vdecl):
 def _resolvetypedefpattern(line):
     line = ''.join(line.split())  # removes whitespace
     m1 = typedefpattern.match(line)
-    print(line, m1)
     if m1:
         attrs = m1.group('attributes')
         attrs = [a.lower() for a in attrs.split(',')] if attrs else []
@@ -1048,8 +1047,18 @@ def analyzeline(m, case, line):
         elif re.match(r'abstract\s*interface', block, re.I):
             block = 'abstract interface'
         if block == 'type':
-            name, attrs, _ = _resolvetypedefpattern(m.group('after'))
-            groupcache[groupcounter]['vars'][name] = {'attrspec': attrs}
+            name, attrs, params = _resolvetypedefpattern(m.group('after'))
+            # A public or private statement may already have named this type.
+            prev = groupcache[groupcounter]['vars'].get(name, {})
+            merged = list(prev.get('attrspec') or [])
+            for attr in attrs:
+                if attr not in merged:
+                    merged.append(attr)
+            entry = dict(prev)
+            entry['attrspec'] = merged
+            if params:
+                entry['typeparams'] = params
+            groupcache[groupcounter]['vars'][name] = entry
             args = []
             result = None
         else:
@@ -1597,6 +1606,9 @@ def cracktypespec0(typespec, ll):
     d = m1.groupdict()
     for k in list(d.keys()):
         d[k] = unmarkouterparen(d[k])
+    polymorphic = typespec == 'class'
+    if polymorphic:
+        typespec = 'type'
     if typespec in ['complex', 'integer', 'logical', 'real', 'character', 'type']:
         selector = d['this']
         ll = d['after']
@@ -1604,6 +1616,8 @@ def cracktypespec0(typespec, ll):
     if i >= 0:
         attr = ll[:i].strip()
         ll = ll[i + 2:]
+    if polymorphic:
+        attr = f'{attr}, polymorphic' if attr else 'polymorphic'
     return typespec, selector, attr, ll
 
 
@@ -3382,7 +3396,17 @@ def crack2fortrangen(block, tab='\n', as_interface=False):
         body = body + entry_stmts
     if blocktype == 'block data' and name == '_BLOCK_DATA_':
         name = ''
-    ret = (f'{tab}{prefix}{blocktype} {name}{args}{result} '
+    if blocktype == 'type':
+        parent = block.get('parent_block') or {}
+        var = (parent.get('vars') or {}).get(name) or {}
+        kept = [attr.lower() for attr in var.get('attrspec') or []
+                if attr.lower() in ('private', 'public', 'abstract')
+                or attr.lower().startswith('extends')]
+        if kept:
+            prefix = f", {', '.join(kept)} ::"
+        if var.get('typeparams'):
+            args = f"({var['typeparams']})"
+    ret = (f'{tab}{blocktype}{prefix} {name}{args}{result} '
            f'{mess}{f2pyenhancements}{use}{vars}{common}{body}{tab}end '
            f'{blocktype} {name}')
     return ret

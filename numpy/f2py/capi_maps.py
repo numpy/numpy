@@ -193,6 +193,8 @@ def getctype(var):
     Determines C type
     """
     ctype = 'void'
+    if 'f2py_dt' in var:
+        return 'void *'
     if isfunction(var):
         if 'result' in var:
             a = var['result']
@@ -367,11 +369,15 @@ def getpydocsign(a, var):
                 out_a = k[4:]
                 break
     init = ''
-    ctype = getctype(var)
 
     if hasinitvalue(var):
         init, showinit = getinit(a, var)
         init = f', optional\\n    Default: {showinit}'
+    if 'f2py_dt' in var:
+        sig = f"{a} : {opt} {var['f2py_dt']['name']}{init}"
+        sigout = f"{out_a} : {var['f2py_dt']['name']}"
+        return sig, sigout
+    ctype = getctype(var)
     if isscalar(var):
         if isintent_inout(var):
             sig = (f"{a} : {opt} rank-0 array({c2py_map[ctype]},"
@@ -494,6 +500,10 @@ def sign2map(a, var):
                 out_a = k[4:]
                 break
     ret = {'varname': a, 'outvarname': out_a, 'ctype': getctype(var)}
+    if 'f2py_dt' in var:
+        info = var['f2py_dt']
+        ret['dtpytype'] = info['pytype']
+        ret['dtcapname'] = f'"{info["capname"]}"'
     intent_flags = []
     for f, s in isintent_dict.items():
         if f(var):

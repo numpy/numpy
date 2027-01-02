@@ -58,6 +58,7 @@ from . import (
     capi_maps,
     cfuncs,
     common_rules,
+    derived_type_rules,
     f90mod_rules,
     func2subr,
     use_rules,
@@ -132,6 +133,7 @@ from .auxfuncs import (
     requiresf90wrapper,
     stripcomma,
 )
+from .derived_type_rules import isderivedhandle
 
 f2py_version = __version__.version
 numpy_version = __version__.version
@@ -966,6 +968,40 @@ if (#varname#_cb.capi==Py_None) {
         '_check': isexternal,
         '_depend': ''
     },
+    # Derived-type dummies passed as handles.  _break keeps the scalar
+    # rules below from matching the same argument.
+    {
+        'decl': ['    void *#varname# = NULL;',
+                 '    PyObject *#varname#_capi = Py_None;'],
+        'argformat': {isrequired: 'O'},
+        'keyformat': {isoptional: 'O'},
+        'args_capi': {isrequired: ',&#varname#_capi'},
+        'keys_capi': {isoptional: ',&#varname#_capi'},
+        'callfortran': '&#varname#,',
+        'frompyobj': {isoptional: """\
+    if (#varname#_capi == Py_None) {
+        #varname# = NULL;
+        f2py_success = 1;
+    } else {
+        f2py_success = f2py_dt_unwrap(#varname#_capi, &#dtpytype#, #dtcapname#,
+                                      &#varname#, \"#pyname#() #nth# (#varname#)\");
+    }
+    if (f2py_success) {""",
+                      l_not(isoptional): """\
+    f2py_success = f2py_dt_unwrap(#varname#_capi, &#dtpytype#, #dtcapname#,
+                                  &#varname#, \"#pyname#() #nth# (#varname#)\");
+    if (f2py_success) {"""},
+        'cleanupfrompyobj': '    } /*if (f2py_success) of #varname#*/',
+        '_check': isderivedhandle,
+        '_break': '',
+    },
+    # The frompyobj rules below carry _depend, so the first pass never
+    # sees them.  Stop that pass before a scalar rule claims the handle.
+    {
+        '_check': isderivedhandle,
+        '_depend': '',
+        '_break': '',
+    },
     # Scalars (not complex)
     {  # Common
         'decl': '    #ctype# #varname# = 0;',
@@ -1354,6 +1390,7 @@ def buildmodule(m, um):
     Return
     """
     outmess(f"    Building module \"{m['name']}\"...\n")
+    saw, catalog, skip, defined = f90mod_rules.plan(m)
     ret = {}
     mod_rules = defmod_rules[:]
     vrd = capi_maps.modsign2map(m)
@@ -1384,6 +1421,12 @@ def buildmodule(m, um):
                 nb1['args'] = a
                 nb_list.append(nb1)
         for nb in nb_list:
+            if saw and derived_type_rules.has_derived_dummies(nb):
+                why = derived_type_rules.prepare_routine(
+                    nb, derived_type_rules.types_for(nb, catalog, defined))
+                if why is not None:
+                    outmess(f'buildmodule: skipping {nb["name"]}: {why}\n')
+                    continue
             # requiresf90wrapper must be called before buildapi as it
             # rewrites assumed shape arrays as automatic arrays.
             isf90 = requiresf90wrapper(nb)
@@ -1420,7 +1463,7 @@ def buildmodule(m, um):
     rd = dictappend(rd, ar)
 
     # Construct F90 module support
-    mr, wrap = f90mod_rules.buildhooks(m)
+    mr, wrap = f90mod_rules.buildhooks(m, catalog, skip, saw, defined)
     if wrap:
         funcwrappers2.append(wrap)
     ar = applyrules(mr, vrd)
@@ -1463,6 +1506,12 @@ def buildmodule(m, um):
                 errmess(f'buildmodule: unknown need {repr(k)}.\n')
                 continue
             code[n].append(c)
+    # Routine wrappers are emitted before f90modhooks, so the handle
+    # helpers and type objects need a declaration above the wrappers.
+    emitted = [info for types in catalog.values() for info in types.values()]
+    if emitted:
+        code.setdefault('includes', []).append(
+            derived_type_rules._c_forwards(emitted))
     mod_rules.append(code)
     for r in mod_rules:
         if ('_check' in r and r['_check'](m)) or ('_check' not in r):
@@ -1539,6 +1588,15 @@ def buildmodule(m, um):
                 elif len(l) > 72 and l[0] == ' ':
                     lines.append(l[:72] + '&\n     &')
                     l = l[72:]
+                    while len(l) > 66:
+                        lines.append(l[:66] + '&\n     &')
+                        l = l[66:]
+                    lines.append(l + '\n')
+                elif len(l) > 131:
+                    # Free form allows 132 columns.  A statement that
+                    # starts in column 1 was copied through whole.
+                    lines.append(l[:131] + '&\n     &')
+                    l = l[131:]
                     while len(l) > 66:
                         lines.append(l[:66] + '&\n     &')
                         l = l[66:]
