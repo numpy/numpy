@@ -138,6 +138,16 @@ class TestBuiltin:
         with pytest.raises(TypeError):
             operation(np.dtype(np.int32), 7)
 
+    @pytest.mark.parametrize("sized, unsized",
+                             [("c", "S"), ("U1", "U"), ("V1", "V")])
+    def test_richcompare_unsized(self, sized, unsized):
+        # gh-28072: the unsized dtype must compare as the larger one only
+        sized, unsized = np.dtype(sized), np.dtype(unsized)
+        assert sized < unsized and sized <= unsized
+        assert unsized > sized and unsized >= sized
+        assert not (sized > unsized or sized >= unsized)
+        assert not (unsized < sized or unsized <= sized)
+
     @pytest.mark.parametrize("dtype",
              ['Bool', 'Bytes0', 'Complex32', 'Complex64',
               'Datetime64', 'Float16', 'Float32', 'Float64',
