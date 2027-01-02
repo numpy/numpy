@@ -31,6 +31,7 @@
 #include "npy_sort.h"
 #include "npy_partition.h"
 #include "npy_binsearch.h"
+#include "npy_import.h"
 #include "alloc.h"
 #include "arraytypes.h"
 #include "array_coercion.h"
@@ -2221,6 +2222,38 @@ binsearch_compare_default(const void *a, const void *b,
 }
 
 
+/*
+ * Convert `perm` into an intp array of sorting indices.  `max_depth` is 0 for
+ * no limit and 1 for the one dimensional implementation below.
+ */
+static PyArrayObject *
+searchsorted_prepare_sorter(PyObject *perm, int max_depth, int flags)
+{
+    PyArrayObject *sorter;
+    PyArrayObject *ap3 = (PyArrayObject *)PyArray_CheckFromAny(
+            perm, NULL, max_depth, max_depth, flags, NULL);
+    if (ap3 == NULL) {
+        PyErr_SetString(PyExc_TypeError, "could not parse sorter argument");
+        return NULL;
+    }
+    if (!PyArray_ISINTEGER(ap3)) {
+        Py_DECREF(ap3);
+        PyErr_SetString(PyExc_TypeError,
+                        "sorter must only contain integers");
+        return NULL;
+    }
+    /* convert to known integer size */
+    sorter = (PyArrayObject *)PyArray_FromArray(
+            ap3, PyArray_DescrFromType(NPY_INTP),
+            flags | NPY_ARRAY_SAME_KIND_CASTING);
+    Py_DECREF(ap3);
+    if (sorter == NULL) {
+        PyErr_SetString(PyExc_ValueError, "could not parse sorter argument");
+    }
+    return sorter;
+}
+
+
 /*NUMPY_API
  *
  * Search the sorted array op1 for the location of the items in op2. The
@@ -2256,7 +2289,6 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
 {
     PyArrayObject *ap1 = NULL;
     PyArrayObject *ap2 = NULL;
-    PyArrayObject *ap3 = NULL;
     PyArrayObject *sorter = NULL;
     PyArrayObject *ret = NULL;
     PyArray_Descr *dtype;
@@ -2313,29 +2345,9 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
     }
 
     if (perm) {
-        /* need ap3 as a 1D aligned, not swapped, array of right type */
-        ap3 = (PyArrayObject *)PyArray_CheckFromAny(perm, NULL,
-                                    1, 1,
-                                    NPY_ARRAY_ALIGNED | NPY_ARRAY_NOTSWAPPED,
-                                    NULL);
-        if (ap3 == NULL) {
-            PyErr_SetString(PyExc_TypeError,
-                        "could not parse sorter argument");
-            goto fail;
-        }
-        if (!PyArray_ISINTEGER(ap3)) {
-            PyErr_SetString(PyExc_TypeError,
-                        "sorter must only contain integers");
-            goto fail;
-        }
-        /* convert to known integer size */
-        sorter = (PyArrayObject *)PyArray_FromArray(ap3,
-                                    PyArray_DescrFromType(NPY_INTP),
-                                    NPY_ARRAY_ALIGNED | NPY_ARRAY_NOTSWAPPED |
-                                    NPY_ARRAY_SAME_KIND_CASTING);
+        sorter = searchsorted_prepare_sorter(
+                perm, 1, NPY_ARRAY_ALIGNED | NPY_ARRAY_NOTSWAPPED);
         if (sorter == NULL) {
-            PyErr_SetString(PyExc_ValueError,
-                        "could not parse sorter argument");
             goto fail;
         }
         if (PyArray_SIZE(sorter) != PyArray_SIZE(ap1)) {
@@ -2373,7 +2385,7 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
         NpyString_acquire_allocators(2, cmp_descrs, allocators);
     }
 
-    if (ap3 == NULL) {
+    if (sorter == NULL) {
         /* do regular binsearch */
         binsearch((const char *)PyArray_DATA(ap1),
                   (const char *)PyArray_DATA(ap2),
@@ -2408,10 +2420,7 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
     if (PyErr_Occurred()) {
         goto fail;
     }
-    if (ap3 != NULL) {
-        Py_DECREF(ap3);
-        Py_DECREF(sorter);
-    }
+    Py_XDECREF(sorter);
     Py_DECREF(ap1);
     Py_DECREF(ap2);
     return (PyObject *)ret;
@@ -2419,11 +2428,136 @@ PyArray_SearchSorted(PyArrayObject *op1, PyObject *op2,
  fail:
     Py_XDECREF(ap1);
     Py_XDECREF(ap2);
-    Py_XDECREF(ap3);
     Py_XDECREF(sorter);
     Py_XDECREF(ret);
     return NULL;
 }
+
+
+/* Search the last axis of `a` with the private searchsorted gufuncs. */
+static PyObject *
+searchsorted_gufunc(PyArrayObject *op1, PyArrayObject *ap2,
+                    NPY_SEARCHSIDE side, PyObject *perm)
+{
+    PyArrayObject *ap1 = NULL, *sorter = NULL;
+    PyObject *ret = NULL;
+
+    if (perm != NULL) {
+        sorter = searchsorted_prepare_sorter(perm, 0, NPY_ARRAY_ENSUREARRAY);
+        if (sorter == NULL) {
+            return NULL;
+        }
+        /* Keep the legacy error for a one dimensional `a`. */
+        if (PyArray_NDIM(op1) == 1 && PyArray_NDIM(sorter) == 1
+                && PyArray_SIZE(sorter) != PyArray_SIZE(op1)) {
+            PyErr_SetString(PyExc_ValueError, "sorter.size must equal a.size");
+            goto finish;
+        }
+    }
+
+    /*
+     * If the needle (ap2) is larger than the haystack (op1) we copy the
+     * haystack to a contiguous array for improved cache utilization.
+     */
+    int ap1_flags = NPY_ARRAY_ENSUREARRAY;
+    if (PyArray_SIZE(ap2) > PyArray_SIZE(op1)) {
+        ap1_flags |= NPY_ARRAY_CARRAY_RO;
+    }
+    ap1 = (PyArrayObject *)PyArray_FromArray(op1, NULL, ap1_flags);
+    if (ap1 == NULL) {
+        goto finish;
+    }
+
+    npy_runtime_imports_struct *imports = &_npy_module_state->runtime_imports;
+    PyObject **caches[2][2] = {
+        {&imports->_searchsorted_left, &imports->_searchsorted_right},
+        {&imports->_searchsorted_left_sorter,
+         &imports->_searchsorted_right_sorter},
+    };
+    static const char *const names[2][2] = {
+        {"_searchsorted_left", "_searchsorted_right"},
+        {"_searchsorted_left_sorter", "_searchsorted_right_sorter"},
+    };
+    int with_sorter = sorter != NULL;
+    int right = side == NPY_SEARCHRIGHT;
+
+    if (npy_cache_import_runtime("numpy._core.umath",
+                                 names[with_sorter][right],
+                                 caches[with_sorter][right]) == -1) {
+        goto finish;
+    }
+    {
+        PyObject *stack[3] = {(PyObject *)ap1, (PyObject *)ap2,
+                              (PyObject *)sorter};
+        ret = PyObject_Vectorcall(
+                NPY_ATOMIC_LOAD_PTR_RELAXED(*caches[with_sorter][right]),
+                stack, with_sorter ? 3 : 2, NULL);
+    }
+
+  finish:
+    Py_XDECREF(ap1);
+    Py_XDECREF(sorter);
+    return ret;
+}
+
+
+/* DTypes defined outside NumPy, which have no searchsorted gufunc loop. */
+static int
+searchsorted_is_user_dtype(PyArray_DTypeMeta *dtype)
+{
+    if (NPY_DT_is_legacy(dtype)) {
+        return dtype->type_num >= NPY_USERDEF;
+    }
+    return dtype != &PyArray_StringDType;
+}
+
+
+/*
+ * Internal version of PyArray_SearchSorted that accepts an `op1` of any
+ * dimensionality, searching each one dimensional slice along its last axis.
+ */
+NPY_NO_EXPORT PyObject *
+npy_searchsorted(PyArrayObject *op1, PyObject *op2,
+                 NPY_SEARCHSIDE side, PyObject *perm)
+{
+    /*
+     * The gufunc promotes `a` and `v`.  NPY_ARRAY_ENSUREARRAY keeps the
+     * result a base class ndarray.
+     */
+    PyArrayObject *ap2 = (PyArrayObject *)PyArray_FromAny(
+            op2, NULL, 0, 0, NPY_ARRAY_ENSUREARRAY, NULL);
+    if (ap2 == NULL) {
+        return NULL;
+    }
+    PyObject *ret = searchsorted_gufunc(op1, ap2, side, perm);
+
+    /*
+     * Dtypes defined outside NumPy have no loop and fall back to the one
+     * dimensional implementation.  Any other error is a genuine one.
+     */
+    int user_dtype = searchsorted_is_user_dtype(NPY_DTYPE(PyArray_DESCR(op1)))
+            || searchsorted_is_user_dtype(NPY_DTYPE(PyArray_DESCR(ap2)));
+    if (ret != NULL || !user_dtype || !PyErr_ExceptionMatches(
+                _npy_module_state->static_pydata._UFuncNoLoopError)) {
+        Py_DECREF(ap2);
+        return ret;
+    }
+    if (PyArray_NDIM(op1) > 1) {
+        PyErr_Clear();
+        PyErr_Format(PyExc_ValueError,
+                     "a must be 1-dimensional for dtypes %R and %R, which "
+                     "have no searchsorted gufunc loop",
+                     (PyObject *)PyArray_DESCR(op1),
+                     (PyObject *)PyArray_DESCR(ap2));
+        Py_DECREF(ap2);
+        return NULL;
+    }
+    Py_DECREF(ap2);
+    PyErr_Clear();
+
+    return PyArray_SearchSorted(op1, op2, side, perm);
+}
+
 
 /*NUMPY_API
  * Diagonal
