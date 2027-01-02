@@ -686,6 +686,22 @@ class TestArrayConstruction:
 
 
 class TestAssignment:
+    @pytest.mark.parametrize("order", ["C", "F"])
+    @pytest.mark.parametrize("shape", [(63, 64), (64, 64), (65, 79)])
+    @pytest.mark.parametrize("overlap", [False, True])
+    def test_float32_copy_opposite_order(self, order, shape, overlap):
+        # Include both signs of zero, a subnormal and distinct NaN payloads.
+        bits = np.arange(np.prod(shape) + 1, dtype=np.uint32)
+        bits[:5] = [0, 0x80000000, 1, 0x7f800001, 0xffc12345]
+        src = bits[:-1].reshape(shape, order=order)
+        expected = src.copy()
+        dst = bits[1:] if overlap else np.empty_like(bits[1:])
+        dst = dst.reshape(shape, order="F" if order == "C" else "C")
+        src.flags.writeable = False
+        with np.errstate(all="raise"):
+            np.copyto(dst.view(np.float32), src.view(np.float32))
+        assert_array_equal(dst, expected)
+
     @pytest.mark.skipif(not HAS_REFCOUNT, reason="requires immediate finalization")
     @pytest.mark.parametrize("dtype, assign", [
         pytest.param("O", lambda a: a.__setitem__(0, None), id="setitem"),
