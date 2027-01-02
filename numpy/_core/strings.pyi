@@ -1,6 +1,6 @@
 from _typeshed import SupportsGetItem
 from collections.abc import Buffer, Sequence
-from typing import Any, overload
+from typing import Any, Final, overload
 
 import numpy as np
 from numpy import add, equal, greater, greater_equal, less, less_equal, not_equal
@@ -81,6 +81,8 @@ __all__ = [
     "zfill",
     "slice",
 ]
+
+WRAPPED_UFUNCS: Final[dict[np.ufunc, str]] = ...
 
 type _Array0D[ScalarT: np.generic] = np.ndarray[tuple[()], np.dtype[ScalarT]]
 type _Array1D[ScalarT: np.generic] = np.ndarray[tuple[int], np.dtype[ScalarT]]

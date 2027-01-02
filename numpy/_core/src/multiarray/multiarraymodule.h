@@ -32,6 +32,9 @@ typedef struct npy_global_state_struct {
 NPY_NO_EXPORT int
 get_legacy_print_mode(void);
 
+NPY_NO_EXPORT int
+npy_clear_no_loop_error(PyObject *ufunc);
+
 /* Internal matrix product; warns as `funcname` when a.ndim >= 2 and b.ndim > 2.
  * Pass funcname=NULL to skip the warning (used by np.inner). */
 NPY_NO_EXPORT PyObject *

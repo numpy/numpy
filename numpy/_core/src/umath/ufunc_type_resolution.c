@@ -2126,12 +2126,11 @@ linear_search_type_resolver(PyUFuncObject *self,
          * TODO: We should try again if the casting rule is same_kind
          *       or unsafe, and look for a function more liberally.
          */
-        PyErr_Format(PyExc_TypeError,
-                "ufunc '%s' not supported for the input types, and the "
-                "inputs could not be safely coerced to any supported "
-                "types according to the casting rule '%s'",
-                ufunc_name,
-                npy_casting_to_string(input_casting));
+        PyObject *dtypes[NPY_MAXARGS];
+        for (int i = 0; i < nop; i++) {
+            dtypes[i] = op[i] == NULL ? Py_None : (PyObject *)PyArray_DESCR(op[i]);
+        }
+        return raise_no_loop_found_error(self, dtypes);
     }
 
     return -1;
