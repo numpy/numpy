@@ -8,6 +8,7 @@
 #include "module_state.h"
 #include "vdot.h"
 #include "npy_cblas.h"
+#include "npy_pycompat.h"
 
 
 /*

@@ -26,6 +26,7 @@ extern "C" {
 #include "common.h"
 #include "ctors.h"
 #include "dtypemeta.h"
+#include "npy_pycompat.h"
 
 #include "einsum_sumprod.h"
 #include "einsum_debug.h"

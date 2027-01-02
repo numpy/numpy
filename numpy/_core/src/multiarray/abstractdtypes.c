@@ -15,6 +15,7 @@
 #include "array_coercion.h"
 #include "common.h"
 #include "npy_static_data.h"
+#include "npy_pycompat.h"
 
 
 /*

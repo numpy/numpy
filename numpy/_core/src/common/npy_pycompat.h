@@ -5,32 +5,25 @@
 #include "pythoncapi-compat/pythoncapi_compat.h"
 
 #ifdef Py_LIMITED_API
-/*
- * TODO: remove when all supported Pythons define these in the Limited API,
- * see https://github.com/capi-workgroup/decisions/issues/110
- */
-#ifndef Py_SETREF
-#if defined(__GNUC__) || defined(__clang__)
-#define NPY__SETREF(dst, src, decref)                                   \
-    do {                                                                \
-        __typeof__(dst) *_npy_dst_ptr = &(dst);                         \
-        __typeof__(dst) _npy_old_dst = *_npy_dst_ptr;                   \
-        *_npy_dst_ptr = (src);                                          \
-        decref((PyObject *)_npy_old_dst);                               \
-    } while (0)
-#else
-#define NPY__SETREF(dst, src, decref)                                   \
-    do {                                                                \
-        PyObject **_npy_dst_ptr = (PyObject **)&(dst);                  \
-        PyObject *_npy_old_dst = *_npy_dst_ptr;                         \
-        PyObject *_npy_src = (PyObject *)(src);                         \
-        memcpy(_npy_dst_ptr, &_npy_src, sizeof(PyObject *));            \
-        decref(_npy_old_dst);                                           \
-    } while (0)
+/* Checked functions in place of the macros missing from the Limited API. */
+#define PyTuple_GET_SIZE(op) PyTuple_Size(op)
+#define PyTuple_GET_ITEM(op, i) PyTuple_GetItem(op, i)
+#define PyTuple_SET_ITEM(op, i, v) PyTuple_SetItem(op, i, v)
+#define PyList_GET_SIZE(op) PyList_Size(op)
+#define PyList_GET_ITEM(op, i) PyList_GetItem(op, i) // noqa: borrowed-ref OK
+#define PyList_SET_ITEM(op, i, v) PyList_SetItem(op, i, v)
+/* Python.h defines these before 3.14 */
+#ifndef PySequence_Fast_GET_SIZE
+#define PySequence_Fast_GET_SIZE(o)                                     \
+    (PyList_Check(o) ? PyList_GET_SIZE(o) : PyTuple_GET_SIZE(o))
+#define PySequence_Fast_GET_ITEM(o, i)                                  \
+    (PyList_Check(o) ?                                                  \
+     PyList_GET_ITEM(o, i) : PyTuple_GET_ITEM(o, i)) // noqa: borrowed-ref OK
 #endif
-#define Py_SETREF(dst, src) NPY__SETREF(dst, src, Py_DECREF)
-#define Py_XSETREF(dst, src) NPY__SETREF(dst, src, Py_XDECREF)
-#endif
+#define PyBytes_AS_STRING(op) PyBytes_AsString(op)
+#define PyBytes_GET_SIZE(op) PyBytes_Size(op)
+#define PyFloat_AS_DOUBLE(op) PyFloat_AsDouble(op)
+#define PyDict_GET_SIZE(op) PyDict_Size(op)
 
 /*
  * No-ops with the GIL, as CPython defines them. From 3.15 the Limited API

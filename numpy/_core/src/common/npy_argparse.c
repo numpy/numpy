@@ -11,6 +11,7 @@
 #include "numpy/npy_2_compat.h"
 #include "npy_argparse.h"
 #include "npy_import.h"
+#include "npy_pycompat.h"
 
 #include "arrayfunction_override.h"
 
@@ -299,14 +300,7 @@ _npy_parse_arguments(const char *funcname,
 
     /* If there are any kwargs, first handle them */
     if (NPY_LIKELY(kwnames != NULL)) {
-#if defined(Py_LIMITED_API)
-        len_kwargs = PyTuple_Size(kwnames);
-        if (len_kwargs < 0) {
-            return -1;
-        }
-#else
         len_kwargs = PyTuple_GET_SIZE(kwnames);
-#endif
         max_nargs = cache->nargs;
 
         for (int i = len_args; i < cache->nargs; i++) {
@@ -314,14 +308,7 @@ _npy_parse_arguments(const char *funcname,
         }
 
         for (Py_ssize_t i = 0; i < len_kwargs; i++) {
-#if defined(Py_LIMITED_API)
-            PyObject *key = PyTuple_GetItem(kwnames, i);
-            if (key == NULL) {
-                return -1;
-            }
-#else
             PyObject *key = PyTuple_GET_ITEM(kwnames, i);
-#endif
             PyObject *value = args[i + len_args];
             PyObject *const *name;
 
