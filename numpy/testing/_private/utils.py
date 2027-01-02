@@ -2965,7 +2965,13 @@ def run_function_with_args_in_subprocess(func, *args):
                 func.__qualname__)
     code = ("from numpy.testing._private.utils import _load_function; "
             f"_load_function(*{location!r})(*{args!r})")
-    run_subprocess([sys.executable, "-c", code])
+    # The point of the subprocess is to observe NumPy in a pristine
+    # interpreter, so don't let coverage.py's `[run] patch = subprocess`
+    # start a tracer in it: the tracer allocates inside the regions these
+    # tests measure, and the child's own coverage data is of no interest.
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("COVERAGE_")}
+    run_subprocess([sys.executable, "-c", code], env=env)
 
 
 def run_with_memory_limit(func, make_args, limit):

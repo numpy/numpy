@@ -290,6 +290,26 @@ See the `gcovr <https://gcovr.com/>`__ documentation for the available formats.
 Generating a C coverage report requires ``gcovr`` to be installed; ``spin``
 reports if it is missing.
 
+Coverage of changed lines
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Whole-project reports are large, and usually the question is narrower: are the
+lines this branch adds covered by tests? `diff-cover
+<https://github.com/Bachmann1234/diff_cover>`__ answers that from an XML
+report::
+
+  $ python -m pip install diff-cover
+  $ spin test --coverage -- --cov-report=xml:$PWD/coverage.xml
+  $ diff-cover coverage.xml --compare-branch=upstream/main
+
+It prints the changed lines that no test exercised, per file. Add
+``--format markdown:diff.md`` or ``--format html:diff.html`` for a report to
+read in an editor or browser.
+
+The ``coverage`` job in CI runs the same check on every pull request and
+annotates the uncovered changed lines in the "Files changed" view, with the
+full report in the job summary.
+
 .. _building-docs:
 
 Building docs
