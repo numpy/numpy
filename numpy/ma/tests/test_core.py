@@ -1439,6 +1439,8 @@ class TestMaskedArrayArithmetic:
             minmax(xm, out=out1)
         with pytest.raises(TypeError):
             minmax(xm, out=(out1,))
+        with pytest.raises(ValueError, match="must not share memory"):
+            minmax(xm, axis=0, out=(out1, out1))
 
     def test_minmax_methods(self):
         # Additional tests on max/min

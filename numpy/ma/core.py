@@ -45,6 +45,7 @@ from numpy import (
     ndarray,
 )
 from numpy._core import multiarray as mu
+from numpy._core.fromnumeric import _minmax_check_shared_out
 from numpy._core.numeric import normalize_axis_tuple
 from numpy._utils import set_module
 
@@ -7117,7 +7118,7 @@ def minmax(obj, axis=None, out=None, fill_value=None, keepdims=np._NoValue):
     out : tuple of array_like, optional
         A tuple ``(min, max)`` of alternative output arrays in which to place
         the result.  Must be of the same shape and buffer length as the
-        expected output.
+        expected output, and the two arrays must not share memory.
     fill_value : scalar or None, optional
         Value used to fill in the masked values.
         If None, use the output of `minimum_fill_value` for the minimum and of
@@ -7169,6 +7170,7 @@ def minmax(obj, axis=None, out=None, fill_value=None, keepdims=np._NoValue):
     """
     if out is not None and (type(out) is not tuple or len(out) != 2):
         raise TypeError("'out' must be a tuple of two arrays")
+    _minmax_check_shared_out(out)
     out_min, out_max = out if out is not None else (None, None)
     return (min(obj, axis=axis, out=out_min, fill_value=fill_value,
                 keepdims=keepdims),

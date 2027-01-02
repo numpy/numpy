@@ -6413,6 +6413,17 @@ class TestMinMax:
         assert_equal(out1, np.min(a, axis=0))
         assert_equal(out2, np.max(a, axis=0))
 
+    @pytest.mark.parametrize("dtype", [np.float64, np.dtypes.StringDType()])
+    def test_minmax_out_shared_memory(self, dtype):
+        a = np.array([[3, 1], [2, 4]]).astype(dtype)
+        out = np.empty(2, dtype=dtype)
+        for outs in [(out, out), (out, out.view()), (out, out[::-1])]:
+            with pytest.raises(ValueError, match="must not share memory"):
+                np.minmax(a, axis=0, out=outs)
+        res = np.empty((2, 2), dtype=dtype)
+        np.minmax(a, axis=1, out=(res[:, 0], res[:, 1]))
+        assert_equal(res, np.array([[1, 3], [2, 4]]).astype(dtype))
+
     def test_minmax_out_array_function(self):
         # the arrays inside the `out` tuple must take part in dispatching
         class MyArray:
@@ -6432,6 +6443,19 @@ class TestMinMax:
                 np.minmax(x, out="foo")
             with pytest.raises(TypeError):
                 np.minmax(x, out=single)
+
+        class OverridesMinMax(np.ndarray):
+            def min(self, *args, **kwargs):
+                return np.ndarray.min(self, *args, **kwargs)
+
+            def max(self, *args, **kwargs):
+                return np.ndarray.max(self, *args, **kwargs)
+
+        # subclasses overriding min/max are reduced via min and max
+        pair = [np.empty((), dtype=a.dtype), np.empty((), dtype=a.dtype)]
+        for out in ("foo", single, pair, (*pair, single)):
+            with pytest.raises(TypeError, match="tuple of two arrays"):
+                np.minmax(a.view(OverridesMinMax), out=out)
 
     def test_minmax_initial_and_where(self):
         a = np.array([[-50], [10]])
