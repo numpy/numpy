@@ -991,6 +991,11 @@ foreach gen_mtargets : [
     highway_qsort_baseline
   ],
   [
+    'loops_ldexp.dispatch.h',
+    'src/umath/loops_ldexp.dispatch.cpp',
+    use_highway ? [ASIMD] : []
+  ],
+  [
     'highway_qsort_16bit.dispatch.h',
     'src/npysort/highway_qsort_16bit.dispatch.cpp',
     use_highway ? [
