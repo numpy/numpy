@@ -1,0 +1,6 @@
+Float text parsing no longer takes the GIL
+------------------------------------------
+`numpy.fromstring` and `numpy.fromfile` with ``sep`` now parse floating point,
+complex and boolean text without taking the GIL for every value, so they no
+longer stall when other threads are running Python code. Parsing uses the
+vendored `fast_float <https://github.com/fastfloat/fast_float>`_ library.

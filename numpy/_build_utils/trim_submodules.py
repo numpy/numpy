@@ -13,6 +13,9 @@ import shutil
 # CI files. An empty list keeps all of it.
 UNUSED = {
     'doc/source/_static/scipy-mathjax': [],
+    'numpy/_core/src/common/fast_float': [
+        'benchmarks', 'ci', 'docs', 'fuzz', 'script', 'tests',
+    ],
     'numpy/_core/src/common/pythoncapi-compat': ['docs', 'tests'],
     'numpy/_core/src/highway': [
         'docs', 'g3doc', 'hwy/examples', 'hwy/tests',

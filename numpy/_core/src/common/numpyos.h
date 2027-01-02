@@ -20,6 +20,10 @@ NumPyOS_ascii_formatl(char *buffer, size_t buf_size,
                       const char *format,
                       long double val, int decimal);
 
+/* In npy_from_chars.cpp, parses a double without the GIL */
+NPY_NO_EXPORT double
+NumPyOS_ascii_strtod_plain(const char *s, char** endptr);
+
 NPY_NO_EXPORT double
 NumPyOS_ascii_strtod(const char *s, char** endptr);
 

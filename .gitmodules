@@ -22,3 +22,6 @@
 [submodule "numpy/_core/src/common/pythoncapi-compat"]
 	path = numpy/_core/src/common/pythoncapi-compat
 	url = https://github.com/python/pythoncapi-compat
+[submodule "numpy/_core/src/common/fast_float"]
+	path = numpy/_core/src/common/fast_float
+	url = https://github.com/fastfloat/fast_float
