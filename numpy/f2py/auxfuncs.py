@@ -44,6 +44,8 @@ __all__ = [
     'show', 'stripcomma', 'throw_error', 'isattr_value', 'getuseblocks',
     'process_f2cmap_dict', 'containscommon', 'containsderivedtypes'
 ]
+__all__ += ['kind_in_f2cmap', 'f2cmap_user', 'storage_checks', 'srk_state',
+            'skips_wrap', 'boundary', 'srk_param', 'srk_cast']
 
 
 f2py_version = __version__.version
@@ -128,6 +130,86 @@ def isinteger(var):
 
 def isreal(var):
     return isscalar(var) and var.get('typespec') == 'real'
+
+
+f2cmap_user = set()
+storage_checks = {}
+srk_param = []
+_SRK = 'selected_real_kind('
+
+
+def srk_cast(var):
+    if var.get('block') == 'function':
+        found = (var.get('vars') or {}).get(var.get('result', var.get('name')))
+        var = found or {}
+    state = srk_state(var)
+    return bool(state) and state[:2] == ('alias', 'real')
+
+
+def kind_in_f2cmap(var, kind):
+    if not f2cmap_user or not isinstance(kind, str):
+        return False
+    spec = str(var.get('typespec', '')).lower()
+    key = kind if kind.islower() else kind.lower()
+    return (spec, key) in f2cmap_user or (spec + 'kind', key) in f2cmap_user
+
+
+def srk_state(var, cache={}):
+    kind = var.get('kindselector', {}).get('kind')
+    if (not isinstance(kind, str) or not kind.startswith(_SRK)
+            or kind_in_f2cmap(var, kind)):
+        return None
+    text = kind if ' ' not in kind else ''.join(kind.split())
+    if text not in cache:
+        try:
+            nums = tuple(int(part) for part in text[len(_SRK):-1].split(','))
+            ok = text.endswith(')') and 1 <= len(nums) <= 3 and (
+                len(nums) != 3 or nums[2] == 2)
+            r = nums[1] if ok and len(nums) > 1 and nums[1] > 0 else None
+            cache[text] = (nums[0], r) if ok else None
+        except ValueError:
+            cache[text] = None
+    if var.get('typespec') not in ('real', 'complex') or not cache[text]:
+        return ('error', kind)
+    return ('alias', var['typespec'], cache[text][0], cache[text][1], kind)
+
+
+def skips_wrap(var):
+    intent, attr = var.get('intent', []), var.get('attrspec', [])
+    return (var.get('f2py_raw') or 'inplace' in intent or 'allocatable' in attr
+            or '*' in (var.get('dimension') or [])
+            or 'external' in attr or 'callback' in intent)
+
+
+def wraps_deferred_kind(var):
+    state = srk_state(var)
+    return state[1:] if state and state[0] == 'alias' and not skips_wrap(var) else None
+
+
+def has_deferred_real_kind(rout):
+    if not rout.get('_srk_here'):
+        return False
+    names = list(rout.get('args', []))
+    if rout.get('block') == 'function':
+        names.append(rout.get('result', rout.get('name')))
+    return any(wraps_deferred_kind(rout.get('vars', {}).get(n, {})) for n in names)
+
+
+def boundary(spec, cache={}):
+    if spec in cache:
+        return cache[spec]
+    num = lambda n: str(n) if n >= 0 else 'n' + str(-n)
+    p, r = num(spec[1]), None if spec[2] is None else num(spec[2])
+    tail = p if r is None else f'{p}_{r}'
+    name = f"f2pyk_{'c' if spec[0] == 'complex' else 'r'}{tail}"
+    tag = f"f2py_{spec[0]}_p{p if r is None else f'{p}_r{r}'}"
+    extra = '_complex' if spec[0] == 'complex' else ''
+    expr = '-1'
+    for real in ('c_long_double', 'c_double', 'c_float'):
+        test = f'precision(1._{real}) >= {spec[1]}' + (
+            f' .and. range(1._{real}) >= {spec[2]}' if spec[2] is not None else '')
+        expr = f'merge({real}{extra}, {expr}, {test})'
+    return cache.setdefault(spec, (name, tag, expr))
 
 
 def get_kind(var):
@@ -310,9 +392,12 @@ def issubroutine(rout):
 
 
 def issubroutine_wrap(rout):
-    if isintent_c(rout):
+    if isintent_c(rout) or not issubroutine(rout):
         return 0
-    return issubroutine(rout) and hasassumedshape(rout)
+    if hasassumedshape(rout):
+        return 1
+    return has_deferred_real_kind(rout) and not any(
+        isattr_value(rout.get('vars', {}).get(n, {})) for n in rout.get('args', []))
 
 def isattr_value(var):
     return 'value' in var.get('attrspec', [])

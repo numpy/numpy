@@ -4,7 +4,12 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import IO, Any, Concatenate, Final, Literal as L, Never, overload
 
 from .__version__ import version
-from .auxfuncs import isintent_dict as isintent_dict
+from .auxfuncs import (
+    f2cmap_user as f2cmap_user,
+    isintent_dict as isintent_dict,
+    srk_param as srk_param,
+    storage_checks as storage_checks,
+)
 
 ###
 

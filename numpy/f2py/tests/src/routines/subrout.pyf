@@ -6,5 +6,9 @@ python module subrout ! in
             real*8 :: b
             real*8, intent(out) :: c
         end subroutine subrout_default
+        subroutine subrout_srk(a) ! in :subrout:subrout.f
+            fortranname SRKROUT
+            real(kind=selected_real_kind(15)), intent(out) :: a
+        end subroutine subrout_srk
     end interface
 end python module subrout

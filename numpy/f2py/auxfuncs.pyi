@@ -7,11 +7,13 @@ from .cfuncs import errmess
 
 __all__ = [
     "applyrules",
+    "boundary",
     "containscommon",
     "containsderivedtypes",
     "debugcapi",
     "dictappend",
     "errmess",
+    "f2cmap_user",
     "gentitle",
     "get_f2py_modulename",
     "getargs2",
@@ -93,6 +95,7 @@ __all__ = [
     "isunsigned_short",
     "isunsigned_shortarray",
     "isvariable",
+    "kind_in_f2cmap",
     "l_and",
     "l_not",
     "l_or",
@@ -100,6 +103,11 @@ __all__ = [
     "process_f2cmap_dict",
     "replace",
     "show",
+    "skips_wrap",
+    "srk_cast",
+    "srk_param",
+    "srk_state",
+    "storage_checks",
     "stripcomma",
     "throw_error",
 ]
@@ -258,3 +266,21 @@ def process_f2cmap_dict(
     c2py_map: _F2CMap,
     verbose: bool = False,
 ) -> tuple[dict[str, dict[str, str]], list[str]]: ...
+
+#
+f2cmap_user: set[tuple[str, str]]
+storage_checks: dict[tuple[Any, ...], None]
+srk_param: list[int]
+
+def kind_in_f2cmap(var: _Var, kind: str) -> bool: ...
+def srk_state(
+    var: _Var, cache: dict[str, tuple[int, int | None] | None] = {},
+) -> tuple[Any, ...] | None: ...
+def skips_wrap(var: _Var) -> bool: ...
+def wraps_deferred_kind(var: _Var) -> tuple[Any, ...] | None: ...
+def has_deferred_real_kind(rout: _ROut) -> bool: ...
+def boundary(
+    spec: tuple[Any, ...],
+    cache: dict[tuple[Any, ...], tuple[str, str, str]] = {},
+) -> tuple[str, str, str]: ...
+def srk_cast(var: _Var) -> bool: ...

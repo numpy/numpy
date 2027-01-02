@@ -2,3 +2,7 @@
       REAL*8 A, B, C
       C = A + B
       END SUBROUTINE
+      SUBROUTINE SRKROUT(A)
+      REAL(KIND=SELECTED_REAL_KIND(15)) A
+      A = 1
+      END SUBROUTINE
