@@ -828,13 +828,28 @@ def stripcomma(s):
     return s
 
 
+def _can_skip_absent(d):
+    for key, val in d.items():
+        if key == 'separatorsfor' or type(val) is str:
+            continue
+        if type(val) is not list or any(type(item) is not str for item in val):
+            return False
+    return True
+
+
 def replace(str, d, defaultsep=''):
     if isinstance(d, list):
         return [replace(str, _m, defaultsep) for _m in d]
     if isinstance(str, list):
         return [replace(_m, d, defaultsep) for _m in str]
+    # Skip keys missing from the template when that cannot hide a TypeError.
+    skip = _can_skip_absent(d)
+    if skip and '#' not in str:
+        return str
     for k in 2 * list(d.keys()):
         if k == 'separatorsfor':
+            continue
+        if skip and f'#{k}#' not in str:
             continue
         if 'separatorsfor' in d and k in d['separatorsfor']:
             sep = d['separatorsfor'][k]
@@ -844,6 +859,8 @@ def replace(str, d, defaultsep=''):
             str = str.replace(f'#{k}#', sep.join(flatlist(d[k])))
         else:
             str = str.replace(f'#{k}#', d[k])
+        if skip and '#' not in str:
+            return str
     return str
 
 

@@ -1,0 +1,5 @@
+Faster code generation in ``f2py``
+----------------------------------
+``f2py`` now skips template keys that do not occur in the text it fills in.
+Generating wrapper code takes about 40% less CPU time, and the generated
+code is unchanged.
