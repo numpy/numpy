@@ -1,0 +1,9 @@
+Empty inputs to `numpy.nanquantile` and `numpy.nanpercentile`
+-------------------------------------------------------------
+When the input is empty, the dimensions of ``q`` now appear at the start
+of the result. For example, requesting three quantiles along ``axis=1``
+of an array with shape ``(2, 0)`` now gives shape ``(3, 2)`` instead of
+``(2,)``. An ``out`` array must also have the new shape.
+
+For floating-point input and a list of quantiles, the result dtype now
+follows the same promotion rules as for nonempty slices.

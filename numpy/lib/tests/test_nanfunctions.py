@@ -1380,6 +1380,55 @@ class TestNanFunctions_Percentile:
 class TestNanFunctions_Quantile:
     # most of this is already tested by TestPercentile
 
+    @pytest.mark.parametrize("func", [np.nanquantile, np.nanpercentile])
+    @pytest.mark.parametrize("q, axis, keepdims, shape", [
+        ([0, 0.5], None, False, (2,)),
+        ([0.5], -2, False, (1, 2, 3)),
+        ([[0, 0.5], [0.75, 1]], (0, -2), True, (2, 2, 1, 1, 3)),
+    ])
+    def test_empty_multiple_quantiles(self, func, q, axis, keepdims, shape):
+        # gh-14599: empty reductions must still include the dimensions of q.
+        a = np.empty((2, 0, 3))
+        with pytest.warns(RuntimeWarning, match="Mean of empty slice"):
+            result = func(a, q, axis=axis, keepdims=keepdims)
+        assert result.shape == shape
+        assert np.isnan(result).all()
+
+        out = np.zeros(shape)
+        with pytest.warns(RuntimeWarning, match="Mean of empty slice"):
+            result = func(a, q, axis=axis, keepdims=keepdims, out=out)
+        assert result is out
+        assert np.isnan(out).all()
+
+    @pytest.mark.parametrize("func, q", [
+        (np.nanquantile, [0.25, 0.75]),
+        (np.nanpercentile, [25, 75]),
+    ])
+    @pytest.mark.parametrize("method", ["linear", "nearest"])
+    def test_empty_quantiles_dtype(self, func, q, method):
+        a = np.ones((2, 3), dtype=np.float32)
+        expected = func(a, q, axis=1, method=method)
+        with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+            all_nan = func(np.full_like(a, np.nan), q, axis=1, method=method)
+        with pytest.warns(RuntimeWarning, match="Mean of empty slice"):
+            empty = func(a[:, :0], q, axis=1, method=method)
+
+        assert empty.dtype == expected.dtype
+        assert_array_equal(empty, all_nan, strict=True)
+
+    def test_empty_quantiles_out_shape(self):
+        a = np.empty((2, 0))
+        # The shape of the reduction alone is not a valid output shape.
+        with pytest.raises(ValueError, match="leading dimensions"):
+            np.nanquantile(a, [0, 0.5, 1], axis=1, out=np.empty(2))
+
+    def test_empty_unreduced_axis(self):
+        # There are no slices to reduce, so no warning is expected.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            result = np.nanquantile(np.empty((0, 3)), [0, 0.5], axis=1)
+        assert result.shape == (2, 0)
+
     @pytest.mark.parametrize("weighted", [False, True])
     def test_regression(self, weighted):
         ar = np.arange(24).reshape(2, 3, 4).astype(float)
