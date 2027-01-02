@@ -983,6 +983,68 @@ class TestNanFunctions_Median:
         assert_almost_equal(res, resout)
         assert_almost_equal(res, tgt)
 
+    @pytest.mark.parametrize("dtype", "efdg")
+    @pytest.mark.parametrize("axis", [0, 1, -1])
+    @pytest.mark.parametrize("overwrite_input", [False, True])
+    def test_short_axis_float(self, dtype, axis, overwrite_input):
+        # Short axes of float arrays sort the array and pick the middle of
+        # the values that are not NaN; compare with each slice separately.
+        rng = np.random.default_rng(42)
+        a = (rng.normal(size=(40, 41)) * 100).astype(dtype)
+        a[rng.random(a.shape) < 0.3] = np.nan
+        a.flat[::13] = np.inf
+        a.flat[1::17] = -np.inf
+        a[:, 3] = np.nan
+        a[5, :] = np.nan
+        expected = np.apply_along_axis(
+            lambda x: np.median(x[~np.isnan(x)]) if (~np.isnan(x)).any()
+            else np.nan, axis, a).astype(dtype)
+        out = np.empty_like(expected)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            res = np.nanmedian(a.copy(), axis=axis, out=out,
+                               overwrite_input=overwrite_input)
+        assert res is out
+        assert res.dtype == a.dtype
+        assert_equal(res, expected)
+
+    def test_short_axis_float16_large_values(self):
+        # The middle value of an odd count is returned as it is (no overflow)
+        a = np.array([[6e4, np.nan, 6e4, 6e4]], dtype=np.float16)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            res = np.nanmedian(a, axis=1)
+        assert_equal(res, np.array([6e4], np.float16))
+
+        # The mean of two middle values is taken in float32, as in np.median
+        a = np.array([[4e4, np.nan, 4e4], [4e4, 5e4, np.nan]], dtype=np.float16)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            res = np.nanmedian(a, axis=1)
+        assert res.dtype == np.float16
+        assert_equal(res, [np.median(row[~np.isnan(row)]) for row in a])
+        assert np.isfinite(res).all()
+
+    def test_short_axis_float_warnings(self):
+        # The mean of the middle values gives the usual warnings
+        with pytest.warns(RuntimeWarning, match="invalid value"):
+            res = np.nanmedian(np.array([[np.inf, -np.inf, np.nan]]), axis=1)
+        assert_equal(res, [np.nan])
+
+    def test_short_axis_negative_zero(self):
+        a = np.array([[-0., -0., -0., np.nan], [-0., -0., np.nan, np.nan]])
+        res = np.nanmedian(a, axis=1)
+        assert_equal(res, [0., 0.])
+        assert not np.signbit(res).any()
+
+    def test_short_axis_masked_array(self):
+        # Masked arrays use their mask (they do not take the float path)
+        a = np.ma.array([[1., 2., 100.], [np.nan, 4., 6.]],
+                        mask=[[0, 0, 1], [0, 0, 0]])
+        res = np.nanmedian(a, axis=1)
+        assert type(res) is np.ndarray
+        assert_equal(res, [1.5, 5.])
+
     def test_small_large(self):
         # test the small and large code paths, current cutoff 400 elements
         for s in [5, 20, 51, 200, 1000]:
