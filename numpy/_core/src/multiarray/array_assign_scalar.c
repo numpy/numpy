@@ -351,9 +351,8 @@ PyArray_AssignRawScalar(PyArrayObject *dst,
     }
 
     /* Check the casting rule */
-    if (!PyArray_CanCastTypeTo(src_dtype, PyArray_DESCR(dst), casting)) {
-        npy_set_invalid_cast_error(
-                src_dtype, PyArray_DESCR(dst), casting, NPY_TRUE);
+    if (npy_raise_if_invalid_scalar_cast(
+            src_dtype, PyArray_DESCR(dst), casting) < 0) {
         return -1;
     }
 

@@ -1016,6 +1016,12 @@ class TestCasting:
             unaligned.astype(np.bool_, casting="same_value")
 
 
+def test_cast_preserves_resolver_error():
+    records = np.array([("Alice", 30)], dtype=[("name", "U10"), ("age", int)])
+    with pytest.raises(TypeError, match="structured or subarray dtype"):
+        records.astype("T", casting="safe")
+
+
 def test_print_new_cast_table(capsys):
     # print_cancast_table first: it registers casts with an error-code level.
     print_cancast_table(np.typecodes['All'])

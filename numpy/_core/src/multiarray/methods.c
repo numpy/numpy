@@ -873,10 +873,7 @@ array_astype(PyArrayObject *self,
         }
     }
 
-    if (!PyArray_CanCastArrayTo(self, dtype, casting)) {
-        PyErr_Clear();
-        npy_set_invalid_cast_error(
-                PyArray_DESCR(self), dtype, casting, PyArray_NDIM(self) == 0);
+    if (npy_raise_if_invalid_cast(self, dtype, casting) < 0) {
         Py_DECREF(dtype);
         return NULL;
     }
