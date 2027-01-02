@@ -3190,7 +3190,8 @@ class TestBitwiseUFuncs:
         for i in range(1, bitsize):
             num = 2**i - 1
             msg = f"bitwise_count for {num}"
-            assert i == np.bitwise_count(input_dtype(num)), msg
+            result = np.bitwise_count(input_dtype(num))
+            assert type(result) is np.uint8 and result == i, msg
             if np.issubdtype(
                 input_dtype, np.signedinteger) or input_dtype == np.object_:
                 assert i == np.bitwise_count(input_dtype(-num)), msg
@@ -3201,6 +3202,15 @@ class TestBitwiseUFuncs:
 
         msg = f"array bitwise_count for {input_dtype}"
         assert all(bitwise_count_a == expected), msg
+
+        # Check the cached 0-D call too, including promotion from bool.
+        if input_dtype is not np.object_:
+            result = np.bitwise_count(a[0, ...])
+            assert type(result) is np.uint8 and result == 1
+
+        # Python integers use the default integer loop.
+        result = np.bitwise_count(3)
+        assert type(result) is np.uint8 and result == 2
 
 
 class TestInt:
@@ -3422,6 +3432,15 @@ class TestAbsoluteNegative:
         expect_split = np.array(np.array_split(expect, 2))
         assert_equal(np.negative(data_split), expect_split)
 
+        # Compare the cached call with an explicit order (general path).
+        for view in (data[::-1], np.broadcast_to(data[:1], data.shape),
+                     data_split[:, ::2], np.broadcast_to(data, (2, data.size))):
+            assert_array_equal(np.negative(view), np.negative(view, order="K"),
+                               strict=True)
+        result = np.negative(data_split.T)
+        assert result.flags.f_contiguous
+        assert_array_equal(result, expect_split.T, strict=True)
+
 
 class TestPositive:
     def test_valid(self):
@@ -3447,6 +3466,59 @@ class TestPositive:
             result = np.positive(scalar)
             assert type(result) is np.bool
             assert result == scalar
+
+
+class TestUnaryTrivialCall:
+    @pytest.mark.parametrize("arg", [
+        np.array(1, dtype=np.intp), np.arange(2, dtype=np.intp), 1, np.intp(1),
+    ])
+    def test_cached_descriptor_resolver_error(self, arg):
+        ufunc = ncu_tests.create_unary_ufunc()
+        # The first call caches the method before its resolver raises.
+        for _ in range(2):
+            with pytest.raises(TypeError, match="descriptor resolution failed"):
+                ufunc(arg)
+
+    @pytest.mark.parametrize("value", [
+        True, np.int8(-1), np.uint64(2), 3, np.float16(-2), np.float32(1),
+        1.5, 3 + 4j, np.longdouble(-1), np.clongdouble(1j),
+    ])
+    def test_scalar_result(self, value):
+        for ufunc in (np.abs, np.isfinite, np.isnan, np.logical_not):
+            # A list populates the cache through the general path.
+            expected = ufunc([value])[0]
+            for arg in (value, np.array(value)):
+                result = ufunc(arg)
+                assert type(result) is type(expected)
+                assert result == expected
+
+    def test_cache_with_other_arguments(self):
+        a = np.arange(3.)
+        expected = np.sin(a.tolist())
+        out = np.empty_like(a, dtype="f")
+        assert np.sin(a, out=out) is out
+        assert_array_equal(np.sin(a), expected, strict=True)
+        assert np.sin(a, dtype="f").dtype == np.float32
+        assert np.sin(a).dtype == np.float64
+        assert np.sin(a, signature="f->f").dtype == np.float32
+        result = np.sin(a[1, ...])
+        assert type(result) is np.float64
+        assert_allclose(result, expected[1])
+
+    def test_empty(self):
+        np.sin(np.ones(1))  # Populate the cache before the empty calls.
+        for shape in ((0,), (0, 3), (3, 0)):
+            for dtype in (float, int):
+                result = np.sin(np.empty(shape, dtype=dtype))
+                assert_array_equal(result, np.empty(shape), strict=True)
+
+    def test_byteswapped(self):
+        a = np.arange(1., 4.)
+        expected = np.sqrt(a)  # Also populates the cache.
+        swapped = a.astype(a.dtype.newbyteorder())
+        assert_array_equal(np.sqrt(swapped), expected, strict=True)
+        result = np.sqrt(swapped[0, ...])
+        assert type(result) is np.float64 and result == expected[0]
 
 
 class TestSpecialMethods:

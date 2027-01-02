@@ -33,12 +33,15 @@ class TestErrstate:
     @pytest.mark.skipif(IS_WASM, reason="fp errors don't work in wasm")
     @pytest.mark.skipif(arm_softfloat,
                         reason='platform/cpu issue with FPU (gh-413,-15562)')
-    def test_invalid(self):
+    @pytest.mark.parametrize("a", [-np.arange(3), np.array(-1.)])
+    def test_invalid(self, a):
         with np.errstate(all='raise', under='ignore'):
-            a = -np.arange(3)
             # This should work
             with np.errstate(invalid='ignore'):
                 np.sqrt(a)
+            with np.errstate(invalid='warn'):
+                with pytest.warns(RuntimeWarning, match="invalid value"):
+                    np.sqrt(a)
             # While this should fail!
             with assert_raises(FloatingPointError):
                 np.sqrt(a)

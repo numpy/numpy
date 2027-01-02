@@ -862,6 +862,65 @@ check_for_trivial_loop(PyArrayMethodObject *ufuncimpl,
 
 
 /*
+ * Execute one unmasked, aligned, single-output loop.  With array operands,
+ * fill data from op after getting the loop.  Scalar callers supply data
+ * directly and pass NULL for op.  The error settings are only fetched if
+ * a floating-point exception actually occurred.
+ */
+static inline int
+execute_trivial_loop(PyArrayMethod_Context *context, PyArrayObject *const op[],
+        char **data, npy_intp *fixed_strides, npy_intp count)
+{
+    NPY_BEGIN_THREADS_DEF;
+
+    PyArrayMethod_StridedLoop *strided_loop;
+    NpyAuxData *auxdata = NULL;
+    NPY_ARRAYMETHOD_FLAGS flags = 0;
+    if (context->method->get_strided_loop(context,
+            1, 0, fixed_strides,
+            &strided_loop, &auxdata, &flags) < 0) {
+        return -1;
+    }
+    if (op != NULL) {
+        /* Read array data pointers only after get_strided_loop. */
+        for (int iop = 0; iop <= context->method->nin; iop++) {
+            data[iop] = PyArray_BYTES(op[iop]);
+        }
+    }
+
+    if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
+        npy_clear_floatstatus_barrier((char *)context);
+    }
+    if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
+        NPY_BEGIN_THREADS_THRESHOLDED(count);
+    }
+
+    int res = strided_loop(context, data, &count, fixed_strides, auxdata);
+
+    NPY_END_THREADS;
+    NPY_AUXDATA_FREE(auxdata);
+    /*
+     * An error should only be possible if `res != 0` is already set.
+     * But this is not strictly correct for old-style ufuncs (e.g. `power`
+     * released the GIL but manually set an Exception).
+     */
+    if (PyErr_Occurred()) {
+        res = -1;
+    }
+
+    if (res == 0 && !(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
+        /* NOTE: We could check float errors even when `res < 0` */
+        const char *name = ufunc_get_name_cstr((PyUFuncObject *)context->caller);
+        int fperr = npy_get_floatstatus_barrier((char *)context);
+        if (fperr) {
+            res = PyUFunc_GiveFloatingpointErrors(name, fperr);
+        }
+    }
+    return res;
+}
+
+
+/*
  * Check whether a trivial loop is possible and call the innerloop if it is.
  * A trivial loop is defined as one where a single strided inner-loop call
  * is possible.
@@ -877,8 +936,7 @@ check_for_trivial_loop(PyArrayMethodObject *ufuncimpl,
  */
 static int
 try_trivial_single_output_loop(PyArrayMethod_Context *context,
-        PyArrayObject *op[], NPY_ORDER order,
-        int errormask)
+        PyArrayObject *op[], NPY_ORDER order)
 {
     int nin = context->method->nin;
     int nop = nin + 1;
@@ -1002,46 +1060,7 @@ try_trivial_single_output_loop(PyArrayMethod_Context *context,
         /* Nothing to do */
         return 0;
     }
-    NPY_BEGIN_THREADS_DEF;
-
-    PyArrayMethod_StridedLoop *strided_loop;
-    NpyAuxData *auxdata = NULL;
-    NPY_ARRAYMETHOD_FLAGS flags = 0;
-    if (context->method->get_strided_loop(context,
-            1, 0, fixed_strides,
-            &strided_loop, &auxdata, &flags) < 0) {
-        return -1;
-    }
-    for (int iop=0; iop < nop; iop++) {
-        data[iop] = PyArray_BYTES(op[iop]);
-    }
-
-    if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
-        npy_clear_floatstatus_barrier((char *)context);
-    }
-    if (!(flags & NPY_METH_REQUIRES_PYAPI)) {
-        NPY_BEGIN_THREADS_THRESHOLDED(count);
-    }
-
-    int res = strided_loop(context, data, &count, fixed_strides, auxdata);
-
-    NPY_END_THREADS;
-    NPY_AUXDATA_FREE(auxdata);
-    /*
-     * An error should only be possible if `res != 0` is already set.
-     * But this is not strictly correct for old-style ufuncs (e.g. `power`
-     * released the GIL but manually set an Exception).
-     */
-    if (PyErr_Occurred()) {
-        res = -1;
-    }
-
-    if (res == 0 && !(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
-        /* NOTE: We could check float errors even when `res < 0` */
-        const char *name = ufunc_get_name_cstr((PyUFuncObject *)context->caller);
-        res = _check_ufunc_fperr(errormask, name);
-    }
-    return res;
+    return execute_trivial_loop(context, op, data, fixed_strides, count);
 }
 
 
@@ -2295,8 +2314,7 @@ PyUFunc_GenericFunctionInternal(PyUFuncObject *ufunc,
         }
         if (trivial_ok && context.method->nout == 1) {
             /* Try to handle everything without using the (heavy) iterator */
-            int retval = try_trivial_single_output_loop(&context,
-                    op, order, errormask);
+            int retval = try_trivial_single_output_loop(&context, op, order);
             if (retval != -2) {
                 return retval;
             }
@@ -4937,33 +4955,88 @@ replace_with_wrapped_result_and_return(PyUFuncObject *ufunc,
 }
 
 /*
- * Check whether the input object is a known scalar and whether the ufunc has
- * a suitable inner loop for it, which takes and returns the data type of the
- * input (this function is not called if output or any other argument was given).
- * If a loop was found, call it and store the result.
+ * Find the cached loop for a unary call with a single builtin numeric input
+ * DType and no other arguments.  Only legacy loops whose descriptor
+ * resolution trivially yields the DType singletons qualify, so the loop can
+ * run without calling `resolve_descriptors`.
  *
- * Returns -2 if a short-cut is not possible, 0 on success and -1 on error.
+ * Returns 0 with `*out_method` and `*out_descr` set (borrowed references),
+ * or -2 if there is no such cached loop (the caller falls back).
  */
 static int
-try_trivial_scalar_call(
-    PyUFuncObject *ufunc, PyObject *const obj, PyObject **result)
+get_unary_trivial_loop(PyUFuncObject *ufunc, PyArray_DTypeMeta *in_DType,
+        PyArrayMethodObject **out_method, PyArray_Descr **out_descr)
+{
+    // Fall back if not in the (private) cache, so that the dtype gets
+    // registered and things will work next time.
+    PyArray_DTypeMeta *op_dtypes[2] = {in_DType, NULL};
+    PyObject *info = PyArrayIdentityHash_GetItem(  // borrowed reference
+            (PyArrayIdentityHash *)ufunc->_dispatch_cache,
+            (PyObject **)op_dtypes);
+    if (info == NULL) {
+        return -2;
+    }
+    // Bail if not an arraymethod (e.g. a promoter) or if descriptor
+    // resolution is needed (only the legacy resolver is trivial).
+    PyArrayMethodObject *method =
+            (PyArrayMethodObject *)PyTuple_GET_ITEM(info, 1);
+    if (!PyObject_TypeCheck(method, &PyArrayMethod_Type)
+            || (method->resolve_descriptors
+                != &simple_legacy_resolve_descriptors)) {
+        return -2;
+    }
+    // Reject promoted loops (e.g. bool -> uint8 for bitwise_count).
+    PyObject *all_dtypes = PyTuple_GET_ITEM(info, 0);
+    if (PyTuple_GET_ITEM(all_dtypes, 0) != (PyObject *)in_DType) {
+        return -2;
+    }
+    PyArray_DTypeMeta *out_DType =
+            (PyArray_DTypeMeta *)PyTuple_GET_ITEM(all_dtypes, 1);
+    PyArray_Descr *descr = out_DType->singleton;
+    // Only builtin numeric/bool descriptors can bypass resolution.
+    if (descr == NULL || !PyDataType_ISNUMBER(descr)) {
+        return -2;
+    }
+    *out_method = method;
+    *out_descr = descr;
+    return 0;
+}
+
+
+/*
+ * Fast path for a unary ufunc with a single positional argument.  Only
+ * exact arrays and known scalars can skip override and wrapping checks.
+ * Return -2 to fall back, -1 on error, or 0 with a new reference in result.
+ */
+static int
+try_unary_trivial_call(
+        PyUFuncObject *ufunc, PyObject *obj, PyObject **result)
 {
     assert(ufunc->nin == 1 && ufunc->nout == 1 && !ufunc->core_enabled);
-    npy_clongdouble cin, cout;  // aligned storage, using longest type.
-    char *in = (char *)&cin, *out = (char *)&cout;
-    char *data[] = {in, out};
-    int ret = -2;
-    PyArray_Descr *dt;
-    /*
-     * For supported input, get input pointer and descriptor. Otherwise, bail.
-     */
-    if (obj == Py_False || obj == Py_True) {
+    ufunc_scalar_storage cin, cout;
+    char *in = (char *)&cin;
+    PyArrayObject *arr = NULL;
+    PyArray_Descr *dt;  /* Borrowed: the array's or a builtin singleton. */
+
+    if (PyArray_CheckExact(obj)) {
+        arr = (PyArrayObject *)obj;
+        dt = PyArray_DESCR(arr);
+        if (dt != NPY_DTYPE(dt)->singleton || !PyDataType_ISNUMBER(dt)
+                || !PyArray_ISALIGNED(arr)) {
+            return -2;
+        }
+        in = PyArray_BYTES(arr);
+    }
+    else if (PyArray_Check(obj)) {
+        return -2;
+    }
+    else if (obj == Py_False || obj == Py_True) {
         *(npy_bool *)in = (obj == Py_True);
-        dt = PyArray_DescrFromType(NPY_BOOL);
+        dt = PyArray_BoolDType.singleton;
     }
     else if (PyFloat_CheckExact(obj)) {
         *(double *)in = PyFloat_AS_DOUBLE(obj);
-        dt = PyArray_DescrFromType(NPY_FLOAT64);
+        dt = PyArray_DoubleDType.singleton;
     }
     else if (PyLong_CheckExact(obj)) {
         int overflow;
@@ -4975,100 +5048,74 @@ try_trivial_scalar_call(
             return -1;  // should never happen; pass on it if does.
         }
         *(npy_intp *)in = val;
-        dt = PyArray_DescrFromType(NPY_INTP);
+        dt = PyArray_IntpDType.singleton;
     }
     else if (PyComplex_CheckExact(obj)) {
         Py_complex oop = PyComplex_AsCComplex(obj);
         if (error_converting(oop.real)) {
             return -1;  // should never happen; pass on it if does.
         }
-        *(double *)in = oop.real;
-        *(double *)(in+sizeof(double)) = oop.imag;
-        dt = PyArray_DescrFromType(NPY_COMPLEX128);
+        cin.cdouble_ = npy_cpack(oop.real, oop.imag);
+        dt = PyArray_CDoubleDType.singleton;
     }
     else if (is_anyscalar_exact(obj)) {
         dt = PyArray_DescrFromScalar(obj);
-        if (!PyDataType_ISNUMBER(dt)) {
-            goto bail;
+        if (dt == NULL) {
+            return -1;
         }
-        data[0] = scalar_value(obj, dt);
+        int is_number = PyDataType_ISNUMBER(dt);
+        /* Numeric descriptors are builtin singletons, which are never freed. */
+        Py_DECREF(dt);
+        if (!is_number) {
+            return -2;
+        }
+        in = scalar_value(obj, dt);
     }
     else {
         return -2;
     }
     /*
-     * Check the ufunc supports our descriptor, bailing (return -2) if not.
+     * Check the ufunc has a trivial loop for our descriptor, bailing
+     * (return -2) if not, then call it on the single element.
      */
-    // Try getting info from the (private) cache.  Fall back if not found,
-    // so that the the dtype gets registered and things will work next time.
-    PyArray_DTypeMeta *op_dtypes[2] = {NPY_DTYPE(dt), NULL};
-    PyObject *info = PyArrayIdentityHash_GetItem(  // borrowed reference.
-        (PyArrayIdentityHash *)ufunc->_dispatch_cache,
-        (PyObject **)op_dtypes);
-    if (info == NULL) {
-        goto bail;
+    PyArrayMethodObject *method;
+    PyArray_Descr *out_descr;
+    if (get_unary_trivial_loop(ufunc, NPY_DTYPE(dt), &method, &out_descr) < 0) {
+        return -2;
     }
-    // Check actual dtype is correct (can be wrong with promotion).
-    PyObject *all_dtypes = PyTuple_GET_ITEM(info, 0);
-    if ((PyTuple_GET_ITEM(all_dtypes, 0) != (PyObject *)NPY_DTYPE(dt)) ||
-        (PyTuple_GET_ITEM(all_dtypes, 1) != (PyObject *)NPY_DTYPE(dt))) {
-        goto bail;
-    }
-    // Get method, bailing if not an arraymethod (e.g., a promotor).
-    PyArrayMethodObject *method = (PyArrayMethodObject *)PyTuple_GET_ITEM(info, 1);
-    if (!PyObject_TypeCheck(method, &PyArrayMethod_Type)) {
-        goto bail;
-    }
-    // Get loop, requiring that the output and input dtype are the same.
+
     PyArrayMethod_Context context;
-    PyArray_Descr *descrs[2] = {dt, dt};
+    PyArray_Descr *descrs[2] = {dt, out_descr};
     NPY_context_init(&context, descrs);
     context.caller = (PyObject *)ufunc;
     context.method = method;
-    npy_intp strides[2] = {0, 0};  // 0 ensures scalar math, not SIMD for half.
-    PyArrayMethod_StridedLoop *strided_loop;
-    NpyAuxData *auxdata = NULL;
-    NPY_ARRAYMETHOD_FLAGS flags = 0;
-    if (method->get_strided_loop(&context, 1, 0, strides,
-                                 &strided_loop, &auxdata, &flags) < 0) {
-        ret = -1;  // Should not happen, so raise error if it does anyway.
-        goto bail;
+
+    if (arr != NULL && PyArray_NDIM(arr) != 0) {
+        /* The existing trivial loop handles layout, allocation and empties. */
+        PyArrayObject *op[2] = {arr, NULL};
+        int ret = try_trivial_single_output_loop(&context, op, NPY_KEEPORDER);
+        if (ret == 0) {
+            *result = (PyObject *)op[1];
+        }
+        else {
+            Py_XDECREF(op[1]);
+        }
+        return ret;
     }
-    /*
-     * Call loop with single element, checking floating point errors.
-     */
-    if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
-        npy_clear_floatstatus();
-    }
-    npy_intp n = 1;
-    ret = strided_loop(&context, data, &n, strides, auxdata);
-    NPY_AUXDATA_FREE(auxdata);
+
+    /* Scalars and 0-d arrays return a scalar without a temporary array. */
+    char *data[2] = {in, (char *)&cout};
+    npy_intp strides[2] = {0, 0};  // Use scalar math, not SIMD for half.
+    int ret = execute_trivial_loop(&context, NULL, data, strides, 1);
     if (ret == 0) {
-        if (PyErr_Occurred()) {
-            ret = -1;
-            goto bail;
-        }
-        if (!(flags & NPY_METH_NO_FLOATINGPOINT_ERRORS)) {
-            // Check for any unmasked floating point errors (note: faster
-            // than _check_ufunc_fperr as one doesn't need mask up front).
-            int fpe_errors = npy_get_floatstatus();
-            if (fpe_errors) {
-                if (PyUFunc_GiveFloatingpointErrors(
-                        ufunc_get_name_cstr(ufunc), fpe_errors) < 0) {
-                    ret = -1;  // Real error, falling back would not help.
-                    goto bail;
-                }
-            }
-        }
-        *result = PyArray_Scalar(out, dt, NULL);
+        *result = PyArray_Scalar(&cout, out_descr, NULL);
         if (*result == NULL) {
-            ret = -1;  // Real error (should never happen).
+            ret = -1;
         }
     }
-  bail:
-    Py_DECREF(dt);
     return ret;
 }
+
 
 /*
  * Main ufunc call implementation.
@@ -5087,11 +5134,11 @@ ufunc_generic_fastcall(PyUFuncObject *ufunc,
     int errval;
     int nin = ufunc->nin, nout = ufunc->nout, nop = ufunc->nargs;
 
-    if (len_args == 1 && kwnames == NULL && !PyArray_Check(args[0])
+    if (len_args == 1 && kwnames == NULL
             && nin == 1 && nout == 1 && !ufunc->core_enabled) {
-        // Possibly scalar input, try the fast path, falling back on failure.
+        assert(!outer);  /* ufunc.outer requires two arguments */
         PyObject *result = NULL;
-        if (try_trivial_scalar_call(ufunc, args[0], &result) != -2) {
+        if (try_unary_trivial_call(ufunc, args[0], &result) != -2) {
             return result;
         }
     }
