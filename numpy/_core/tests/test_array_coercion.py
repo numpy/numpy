@@ -674,6 +674,29 @@ class TestArrayLikes:
         empty[:] = [obj]
         assert empty[0] is obj
 
+    @pytest.mark.parametrize("base", [object, list])
+    def test_object_assignment_does_not_convert(self, base):
+        # gh-24336, the objects are stored as is so no need to convert them
+        class ArrayLike(base):
+            def __array__(self, dtype=None, copy=None):
+                raise AssertionError("should not be called")
+
+        obj = ArrayLike()
+        arr = np.empty((2, 2), dtype=object)
+        arr[...] = [[obj, None], [None, obj]]
+        assert arr[0, 0] is obj and arr[1, 1] is obj
+        assert arr[0, 1] is None and arr[1, 0] is None
+
+        arr[0] = [obj, obj]
+        arr[[1, 1], [0, 1]] = [obj, obj]
+        assert all(x is obj for x in arr.flat)
+
+    def test_object_assignment_arrays_at_max_depth(self):
+        a, b = np.array(1.), np.arange(3)
+        arr = np.empty(2, dtype=object)
+        arr[...] = [a, b]
+        assert arr[0] is a and arr[1] is b
+
     def test_0d_generic_special_case(self):
         class ArraySubclass(np.ndarray):
             def __float__(self):
