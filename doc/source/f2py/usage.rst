@@ -57,8 +57,23 @@ To construct an extension module, use
 The constructed extension module is saved as ``<modulename>module.c`` to the
 current directory.
 
-Here ``<fortran files>`` may also contain signature files. Among other options
-(see below), the following options can be used in this mode:
+To generate wrapper sources using an existing signature file (``.pyf``), pass
+only the signature file in this mode. For example:
+
+.. code-block:: sh
+
+  python -m numpy.f2py twice.pyf
+
+The module name and argument annotations are taken from the signature file.
+Including Fortran source files in the same wrapper-generation command can
+cause F2PY to infer the routine signatures from those sources instead of using
+the annotations in the signature file. If compiling the generated wrappers
+with an external build system, pass the Fortran sources to that build system,
+not to this wrapper-generation command. This is distinct from the ``-c`` mode
+below, which also compiles and links the sources.
+
+Among other options (see below), the following options can be used in this
+mode:
 
 ``--debug-capi``
   Adds debugging hooks to the extension module. When using this extension
