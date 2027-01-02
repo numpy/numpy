@@ -1527,19 +1527,67 @@ class TestFlatiterIndexing:
     def test_flatiter_indexing_boolean(self):
         a = np.arange(9).reshape((3, 3))
 
-        with pytest.warns(DeprecationWarning, match="0-dimensional boolean index"):
-            assert_array_equal(a.flat[True], 0)
-        with pytest.warns(DeprecationWarning, match="0-dimensional boolean index"):
-            assert_array_equal(a.flat[False], np.array([]))
+        for idx in (
+            True,
+            False,
+            np.bool_(True),
+            np.bool_(False),
+            np.array(True),
+            np.array(False),
+            (True,),
+            (True, False),
+            (np.array(True), 0),
+            ([0, 1], np.array(True)),
+            (np.array(True), [0, 1]),
+        ):
+            with pytest.raises(IndexError, match="0-dimensional boolean index"):
+                a.flat[idx]
+
+        # Exhausted iterator and empty array must also raise without OOB access
+        it = a.flat
+        for _ in it:
+            pass
+        with pytest.raises(IndexError, match="0-dimensional boolean index"):
+            it[True]
+
+        empty = np.empty(0, dtype="S64")
+        with pytest.raises(IndexError, match="0-dimensional boolean index"):
+            empty.flat[True]
 
         mask = np.zeros(len(a.flat), dtype=bool)
         mask[::2] = True
         assert_array_equal(a.flat[mask], np.arange(0, 9, 2))
+        assert_array_equal(a.flat[mask.tolist()], np.arange(0, 9, 2))
+        assert_array_equal(
+            a.flat[[np.bool_(x) for x in mask]], np.arange(0, 9, 2)
+        )
+        assert_array_equal(a.flat[(mask.tolist(),)], np.arange(0, 9, 2))
+        assert_array_equal(a.flat[mask.flat], np.arange(0, 9, 2))
+        assert_array_equal(a.flat[[False] * len(a.flat)], np.array([], dtype=a.dtype))
+
+        # Non-contiguous / transposed and sliced arrays
+        assert_array_equal(a.T.flat[mask.tolist()], a.T.ravel()[mask])
+        sliced = a[:, ::2]
+        sliced_mask = [True, False, True, False, True, False]
+        assert_array_equal(sliced.flat[sliced_mask], sliced.ravel()[sliced_mask])
 
         wrong_mask = np.zeros(len(a.flat) + 1, dtype=bool)
         with pytest.raises(IndexError,
                            match="boolean index did not match indexed flat iterator"):
             a.flat[wrong_mask]
+        with pytest.raises(IndexError,
+                           match="boolean index did not match indexed flat iterator"):
+            a.flat[[True, False]]
+
+        with pytest.raises(IndexError,
+                           match="too many indices for flat iterator"):
+            a.flat[[[True, False], [False, True]]]
+
+        empty_int = np.arange(0)
+        assert_array_equal(empty_int.flat[[]], np.array([], dtype=empty_int.dtype))
+        with pytest.raises(IndexError,
+                           match="boolean index did not match indexed flat iterator"):
+            empty_int.flat[[True]]
 
     def test_flatiter_indexing_fancy(self):
         a = np.arange(9).reshape((3, 3))
@@ -1553,17 +1601,16 @@ class TestFlatiterIndexing:
         assert_array_equal(a.flat[indices_2d], indices_2d)
 
         assert_array_equal(a.flat[[True, 1]], np.array([1, 1]))
+        assert_array_equal(a.flat[[True, 0]], np.array([1, 0]))
 
         assert_array_equal(a.flat[[]], np.array([], dtype=a.dtype))
 
         with pytest.raises(IndexError,
-                           match="boolean indices for iterators are not supported"):
+                           match="boolean index did not match indexed flat iterator"):
             a.flat[[True, True]]
 
         a = np.arange(3)
-        with pytest.raises(IndexError,
-                           match="boolean indices for iterators are not supported"):
-            a.flat[[True, False, True]]
+        assert_array_equal(a.flat[[True, False, True]], np.array([0, 2]))
         assert_array_equal(a.flat[np.asarray([True, False, True])], np.array([0, 2]))
 
     def test_flatiter_indexing_not_supported_newaxis_mutlidimensional_float(self):
@@ -1635,14 +1682,35 @@ class TestFlatiterIndexing:
 
     def test_flatiter_indexing_boolean_assign(self):
         a = np.arange(9).reshape((3, 3))
-        with pytest.warns(DeprecationWarning, match="0-dimensional boolean index"):
-            a.flat[True] = 10
-        assert_array_equal(a, np.array([[10, 1, 2], [3, 4, 5], [6, 7, 8]]))
-
-        a = np.arange(9).reshape((3, 3))
-        with pytest.warns(DeprecationWarning, match="0-dimensional boolean index"):
-            a.flat[False] = 20
+        for idx in (
+            True,
+            False,
+            np.bool_(True),
+            np.bool_(False),
+            np.array(True),
+            np.array(False),
+            (True,),
+            (True, False),
+            (np.array(True), 0),
+            ([0, 1], np.array(True)),
+            (np.array(True), [0, 1]),
+        ):
+            with pytest.raises(IndexError, match="0-dimensional boolean index"):
+                a.flat[idx] = 10
+        with pytest.raises(IndexError, match="0-dimensional boolean index"):
+            a.flat[True] = []
         assert_array_equal(a, np.arange(9).reshape((3, 3)))
+
+        # Exhausted iterator and empty array must also raise without OOB write
+        it = a.flat
+        for _ in it:
+            pass
+        with pytest.raises(IndexError, match="0-dimensional boolean index"):
+            it[True] = 10
+
+        empty = np.empty(0, dtype="S64")
+        with pytest.raises(IndexError, match="0-dimensional boolean index"):
+            empty.flat[True] = b"x" * 64
 
         a = np.arange(9).reshape((3, 3))
         mask = np.zeros(len(a.flat), dtype=bool)
@@ -1650,10 +1718,30 @@ class TestFlatiterIndexing:
         a.flat[mask] = 30
         assert_array_equal(a, np.array([[30, 1, 30], [3, 30, 5], [30, 7, 30]]))
 
+        a = np.arange(9).reshape((3, 3))
+        a.flat[mask.tolist()] = 30
+        assert_array_equal(a, np.array([[30, 1, 30], [3, 30, 5], [30, 7, 30]]))
+
+        a = np.arange(9).reshape((3, 3))
+        a.flat[[np.bool_(x) for x in mask]] = [10, 20, 30, 40, 50]
+        assert_array_equal(a, np.array([[10, 1, 20], [3, 30, 5], [40, 7, 50]]))
+
+        # Non-contiguous / sliced array assignment with bool list
+        a = np.arange(9).reshape((3, 3))
+        sliced = a[:, ::2]
+        sliced.flat[[True, False, True, False, True, False]] = 99
+        assert_array_equal(a, np.array([[99, 1, 2], [99, 4, 5], [99, 7, 8]]))
+
         wrong_mask = np.zeros(len(a.flat) + 1, dtype=bool)
         with pytest.raises(IndexError,
                            match="boolean index did not match indexed flat iterator"):
             a.flat[wrong_mask] = 40
+        with pytest.raises(IndexError,
+                           match="boolean index did not match indexed flat iterator"):
+            a.flat[[True, False]] = 40
+        with pytest.raises(IndexError,
+                           match="too many indices for flat iterator"):
+            a.flat[[[True, False], [False, True]]] = 40
 
     def test_flatiter_indexing_fancy_assign(self):
         a = np.arange(9).reshape((3, 3))
@@ -1673,13 +1761,14 @@ class TestFlatiterIndexing:
         assert_array_equal(a, np.array([[0, 40, 30], [30, 30, 5], [6, 7, 8]]))
 
         with pytest.raises(IndexError,
-                           match="boolean indices for iterators are not supported"):
+                           match="boolean index did not match indexed flat iterator"):
             a.flat[[True, True]] = 50
 
         a = np.arange(3)
-        with pytest.raises(IndexError,
-                           match="boolean indices for iterators are not supported"):
-            a.flat[[True, False, True]] = 20
+        a.flat[[True, False, True]] = 20
+        assert_array_equal(a, np.array([20, 1, 20]))
+
+        a = np.arange(3)
         a.flat[np.asarray([True, False, True])] = 20
         assert_array_equal(a, np.array([20, 1, 20]))
 

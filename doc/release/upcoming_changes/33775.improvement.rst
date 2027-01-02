@@ -1,0 +1,4 @@
+* Non-array boolean indices (such as lists of booleans, e.g.
+  ``arr.flat[[True, False, True]]``) are now supported as boolean masks when
+  indexing or assigning to a `numpy.flatiter`, matching `numpy.ndarray`
+  behavior.

@@ -394,21 +394,6 @@ prepare_index_noarray(int array_ndims, npy_intp *array_dims, PyObject *index,
                 goto failed_building_indices;
             }
 
-            // We raise here because we changed the behavior for boolean
-            // indices for flat iterators from being handled as integers
-            // to being regular boolean indices.
-            // TODO: This should go away fairly soon and lists of booleans
-            // should be handled as regular boolean indices.
-            if (is_flatiter_object && PyArray_ISBOOL(tmp_arr) && !PyBool_Check(index)) {
-                Py_DECREF(tmp_arr);
-                PyErr_Format(PyExc_IndexError,
-                    "boolean indices for iterators are not supported because "
-                    "of previous behavior that was confusing (valid boolean "
-                    "indices are expected to work in the future)"
-                );
-                goto failed_building_indices;
-            }
-
             /*
              * For example an empty list can be cast to an integer array,
              * however it will default to a float one.
@@ -491,6 +476,12 @@ prepare_index_noarray(int array_ndims, npy_intp *array_dims, PyObject *index,
             }
 
             if (PyArray_NDIM(arr) == 0) {
+                if (is_flatiter_object) {
+                    PyErr_SetString(PyExc_IndexError,
+                        "Indexing flat iterators with a 0-dimensional boolean "
+                        "index is not supported");
+                    goto failed_building_indices;
+                }
                 /*
                  * This can actually be well defined. A new axis is added,
                  * but at the same time no axis is "used". So if we have True,
