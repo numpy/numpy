@@ -19,7 +19,11 @@ from typing import NamedTuple
 
 import numpy as np
 from numpy._core import overrides
-from numpy._core._multiarray_umath import _array_converter, _unique_hash
+from numpy._core._multiarray_umath import (
+    _array_converter,
+    _unique_axis_hash,
+    _unique_hash,
+)
 from numpy.lib.array_utils import normalize_axis_index
 
 array_function_dispatch = functools.partial(
@@ -310,6 +314,17 @@ def unique(ar, return_index=False, return_inverse=False,
     orig_shape, orig_dtype = ar.shape, ar.dtype
     ar = ar.reshape(orig_shape[0], np.prod(orig_shape[1:], dtype=np.intp))
     ar = np.ascontiguousarray(ar)
+
+    # Fast C++ flat-hash path for native aligned numeric/bool/datetime/timedelta
+    # dtypes. Note: matching the structured-dtype fallback below (where
+    # dtype.kind == 'V' skips _unique1d's NaN-collapsing logic), NaN/NaT rows
+    # are always treated as distinct regardless of `equal_nan`.
+    if (output := _unique_axis_hash(
+        ar, return_index, return_inverse, return_counts, sorted
+    )) is not NotImplemented:
+        uniq = output[0].reshape(len(output[0]), *orig_shape[1:])
+        return _unpack_tuple((np.moveaxis(uniq, 0, axis),) + output[1:])
+
     dtype = [(f'f{i}', ar.dtype) for i in range(ar.shape[1])]
 
     # At this point, `ar` has shape `(n, m)`, and `dtype` is a structured
