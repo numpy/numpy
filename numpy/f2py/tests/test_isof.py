@@ -1,7 +1,9 @@
+import subprocess
+import sys
+
 import pytest
 
 import numpy as np
-from numpy import f2py
 from numpy.f2py.func2subr import _iso_fortran_env_use
 from numpy.testing import assert_allclose
 
@@ -89,6 +91,8 @@ def test_unresolved_kind_preserves_import(kinds):
 
 @pytest.mark.slow
 def test_preserve_host_kinds(tmp_path):
+    if not util.has_fortran_compiler():
+        pytest.skip("No Fortran compiler available")
     source = tmp_path / 'host.f90'
     source.write_text("""
     module host
@@ -104,9 +108,13 @@ def test_preserve_host_kinds(tmp_path):
     end module host
     """)
     name = util.get_temp_module_name()
-    with util.switchdir(tmp_path):
-        f2py.run_main(['-m', name, 'host.f90'])
+    subprocess.run(
+        [sys.executable, '-m', 'numpy.f2py', '--freethreading-compatible',
+         '-m', name, str(source)],
+        cwd=tmp_path,
+        check=True,
+    )
     sources = [source, tmp_path / f'{name}module.c',
                tmp_path / f'{name}-f2pywrappers2.f90']
-    mod = util.build_meson(sources, module_name=name)
+    mod = util.build_meson(sources, module_name=name, build_dir=tmp_path)
     assert mod.host.length([1.0, 2.0, 3.0]) == 3
