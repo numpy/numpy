@@ -10465,6 +10465,33 @@ class TestNewBufferProtocol:
             x = np.array([(1,), (2,)], dtype={'f0': (int, j)})
             self._check_roundtrip(x)
 
+    def test_trailing_padding(self):
+        # Regression test for gh-7797
+        for j in range(8):
+            dtype = np.dtype({
+                'names': ['f0'],
+                'formats': ['u1'],
+                'offsets': [0],
+                'itemsize': 1 + j,
+            })
+            x = np.array([(1,), (2,)], dtype=dtype)
+            self._check_roundtrip(x)
+
+    def test_nested_trailing_padding(self):
+        inner = np.dtype({
+            'names': ['x'],
+            'formats': ['u1'],
+            'offsets': [0],
+            'itemsize': 4,
+        })
+        dtype = np.dtype([
+            ('a', 'u1'),
+            ('sub', inner),
+            ('b', 'u1'),
+        ])
+        x = np.array([(1, (2,), 3), (4, (5,), 6)], dtype=dtype)
+        self._check_roundtrip(x)
+
     @pytest.mark.thread_unsafe(
         reason="test result depends on the reference count of a global object",
     )

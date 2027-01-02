@@ -302,6 +302,15 @@ _buffer_format_string(PyArray_Descr *descr, _tmp_string_t *str,
             /* Insert field name */
             if (_append_field_name(str, name) < 0) return -1;
         }
+        /* Insert trailing padding */
+        Py_ssize_t padding = base_offset + descr->elsize - *offset;
+
+        if (padding > 0) {
+            char buf[128];
+            PyOS_snprintf(buf, sizeof(buf), "%zdx", padding);
+            if (_append_str(str, buf) < 0) return -1;
+            *offset += padding;
+        }
         if (_append_char(str, '}') < 0) return -1;
     }
     else {
