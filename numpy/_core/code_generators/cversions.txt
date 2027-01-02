@@ -89,16 +89,12 @@
 0x00000015 = fbd24fc5b2ba4f7cd3606ec6128de7a5
 
 # Version 22 (NumPy 2.5.0) Opaque PyObject ABI support and
-# NPY_DT_legacy_descriptor_proto support. Commented out as
-# the hash changed in NumPy 2.6.0 because of an update
-# to the hash implementation
-#0x00000016 = 83149cba850edb61bf48e1dd180f17a6
+# NPY_DT_legacy_descriptor_proto support.
+#0x00000016 = 83149cba850edb61bf48e1dd180f17a6 (hash without DType exports)
+#0x00000016 = 8c561f67177611bc05bfa4670966870a  (hash without signatures)
+0x00000016 = 2bd57401a19a012b5c2a743283c5f5cf
 
-# Version 22 (NumPy 2.6.0) No API change; include DType
-# exports in the checksum.
-0x00000016 = 8c561f67177611bc05bfa4670966870a
-
-# Version 23 (NumPy 2.6.0) New abstract DTypes
+# Version 23 (NumPy 2.6.0) New abstract DTypes.
 # Version 23 (NumPy 2.7.0) No change.
-0x00000017 = de1ab894bb2da2c14f51f382edb438ea
-
+#0x00000017 = de1ab894bb2da2c14f51f382edb438ea (hash without signatures)
+0x00000017 = 5067720a06084aa88e6ad74beb9198f4
