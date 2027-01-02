@@ -718,12 +718,29 @@ def flatnonzero(a):
     return np.nonzero(np.ravel(a))[0]
 
 
-def _correlate_dispatcher(a, v, mode=None):
+def _check_lags(lags):
+    # Accept anything usable as an index (Python and NumPy integers, 0-d
+    # integer arrays), but not booleans, which would silently mean 0 or 1.
+    if isinstance(lags, (builtins.bool, nt.bool)):
+        raise TypeError("lags must be an integer")
+    try:
+        lags = operator.index(lags)
+    except TypeError:
+        raise TypeError("lags must be an integer") from None
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    # The output has 2*lags + 1 entries, which must fit in an intp.
+    if lags > (sys.maxsize - 1) // 2:
+        raise ValueError("lags is too large")
+    return lags
+
+
+def _correlate_dispatcher(a, v, mode=None, *, lags=None):
     return (a, v)
 
 
 @array_function_dispatch(_correlate_dispatcher)
-def correlate(a, v, mode='valid'):
+def correlate(a, v, mode=None, *, lags=None):
     r"""
     Cross-correlation of two 1-dimensional sequences.
 
@@ -740,8 +757,18 @@ def correlate(a, v, mode='valid'):
     a, v : array_like
         Input sequences.
     mode : {'valid', 'same', 'full'}, optional
-        Refer to the `convolve` docstring.  Note that the default
-        is 'valid', unlike `convolve`, which uses 'full'.
+        Refer to the `convolve` docstring for the definitions of each mode.
+        When ``None`` (default), the function uses ``'valid'`` unless
+        ``lags`` is passed, in which case that argument controls the output
+        range.  Passing an explicit mode together with ``lags`` raises an
+        error.  Note that the default is ``'valid'``, unlike `convolve`,
+        which uses ``'full'``.
+    lags : int, optional
+        Lag window half-width.  An integer ``n`` requests the symmetric
+        inclusive window ``[-n, n]`` (``2*n+1`` lags total).  Lag ``k`` is
+        element ``k + len(v) - 1`` of the ``'full'`` output when that index
+        is in bounds, and zero otherwise.  Unlike for `convolve`, this
+        index depends on the length of `v` rather than of the shorter input.
 
     Returns
     -------
@@ -793,6 +820,11 @@ def correlate(a, v, mode='valid'):
     >>> np.correlate([1, 2, 3], [0, 1, 0.5], "full")
     array([0.5,  2. ,  3.5,  3. ,  0. ])
 
+    Only compute lags -1 through 1:
+
+    >>> np.correlate([1, 2, 3], [0, 1, 0.5], lags=1)
+    array([2. ,  3.5,  3. ])
+
     Using complex sequences:
 
     >>> np.correlate([1+1j, 2, 3-1j], [0, 1, 0.5j], 'full')
@@ -806,15 +838,21 @@ def correlate(a, v, mode='valid'):
     array([ 0.0+0.j ,  3.0+1.j ,  1.5+1.5j,  1.0+0.j ,  0.5+0.5j])
 
     """
-    return multiarray.correlate2(a, v, mode)
+    if lags is not None:
+        if mode is not None:
+            raise ValueError(
+                "lags cannot be used with an explicit mode")
+        return multiarray.correlatelags(a, v, _check_lags(lags))
+
+    return multiarray.correlate2(a, v, mode if mode is not None else 'valid')
 
 
-def _convolve_dispatcher(a, v, mode=None):
+def _convolve_dispatcher(a, v, mode=None, *, lags=None):
     return (a, v)
 
 
 @array_function_dispatch(_convolve_dispatcher)
-def convolve(a, v, mode='full'):
+def convolve(a, v, mode=None, *, lags=None):
     """
     Returns the discrete, linear convolution of two one-dimensional sequences.
 
@@ -833,6 +871,11 @@ def convolve(a, v, mode='full'):
     v : (M,) array_like
         Second one-dimensional input array.
     mode : {'full', 'valid', 'same'}, optional
+        When ``None`` (default), the function uses ``'full'`` unless
+        ``lags`` is passed, in which case that argument controls the output
+        range.  Passing an explicit mode together with ``lags`` raises an
+        error.
+
         'full':
           By default, mode is 'full'.  This returns the convolution
           at each point of overlap, with an output shape of (N+M-1,). At
@@ -848,6 +891,21 @@ def convolve(a, v, mode='full'):
           ``max(M, N) - min(M, N) + 1``.  The convolution product is only given
           for points where the signals overlap completely.  Values outside
           the signal boundary have no effect.
+
+        In terms of the lags used by ``lags`` below, with ``L = max(M, N)``
+        and ``S = min(M, N)``, these modes cover the half-open lag ranges
+        ``[-(S-1), L)`` ('full'), ``[-(S//2), L - S//2)`` ('same') and
+        ``[0, L-S+1)`` ('valid').
+
+    lags : int, optional
+        Lag window half-width.  An integer ``n`` requests the symmetric
+        inclusive window ``[-n, n]`` (``2*n+1`` lags total).  Lag ``k`` is
+        element ``k + min(M, N) - 1`` of the ``'full'`` output when that
+        index is in bounds, and zero otherwise, so lag 0 is
+        the first position where the shorter input fully overlaps the
+        longer one (the first element of ``'valid'``).  Equivalently, with
+        ``a`` the longer input, ``convolve(a, v, lags=n)`` equals
+        ``correlate(a, v[::-1].conj(), lags=n)``.
 
     Returns
     -------
@@ -902,6 +960,11 @@ def convolve(a, v, mode='full'):
     >>> np.convolve([1,2,3],[0,1,0.5], 'valid')
     array([2.5])
 
+    Only compute lags -1 through 1 (here the same as 'same'):
+
+    >>> np.convolve([1,2,3],[0,1,0.5], lags=1)
+    array([1. ,  2.5,  4. ])
+
     """
     a, v = array(a, copy=None, ndmin=1), array(v, copy=None, ndmin=1)
     if len(a) == 0:
@@ -910,7 +973,15 @@ def convolve(a, v, mode='full'):
         raise ValueError('v cannot be empty')
     if len(v) > len(a):
         a, v = v, a
-    return multiarray.correlate(a, v[::-1], mode)
+
+    if lags is not None:
+        if mode is not None:
+            raise ValueError(
+                "lags cannot be used with an explicit mode")
+        return multiarray.correlatelags(a, v[::-1], _check_lags(lags),
+                                        conjugate=False)
+
+    return multiarray.correlate(a, v[::-1], mode if mode is not None else 'full')
 
 
 def _outer_dispatcher(a, b, out=None):

@@ -5378,6 +5378,25 @@ class TestMaskedArrayFunctions:
         test = np.ma.convolve(a, b, propagate_mask=True)
         assert_equal(test, masked_equal([-1, -1, -1, -1, -1], -1))
 
+    def test_convolve_correlate_lags(self):
+        a = masked_equal(np.arange(5), 2)
+        b = np.array([1, 1])
+        # Lag k is element k + 1 of the 'full' output [0, 1, --, --, 7, 4];
+        # lags -3 and -2 have no overlap at all.
+        test = np.ma.convolve(a, b, lags=3)
+        assert_equal(test.data, [0, 0, 0, 1, 3, 5, 7])
+        assert_equal(test.mask, [0, 0, 0, 0, 1, 1, 0])
+        # Without mask propagation, lags with no contributing element are
+        # the masked ones.
+        test = np.ma.convolve(a, b, lags=3, propagate_mask=False)
+        assert_equal(test.data, [0, 0, 0, 1, 1, 3, 7])
+        assert_equal(test.mask, [1, 1, 0, 0, 0, 0, 0])
+
+        test = np.ma.correlate(a, b, lags=1)
+        assert_equal(test, np.ma.correlate(a, b, mode='full')[0:3])
+        with pytest.raises(ValueError, match="explicit mode"):
+            np.ma.correlate(a, b, mode='full', lags=1)
+
 
 class TestAssertArrayEqual:
     @pytest.mark.parametrize("actual, desired", [
