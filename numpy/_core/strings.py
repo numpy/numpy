@@ -168,12 +168,8 @@ def _clean_args(*args):
     return newargs
 
 
-def _multiply_dispatcher(a, i):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_multiply_dispatcher)
+@array_function_dispatch(("a",))
 def multiply(a, i):
     """
     Return (a * i), that is string multiple concatenation,
@@ -237,12 +233,8 @@ def multiply(a, i):
     return _multiply_ufunc(a, i, out=out)
 
 
-def _mod_dispatcher(a, values):
-    return (a, values)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_mod_dispatcher)
+@array_function_dispatch(("a", "values"))
 def mod(a, values):
     """
     Return (a % i), that is printf-style string formatting
@@ -557,12 +549,8 @@ def endswith(a, suffix, start=0, end=None):
     return _endswith_ufunc(a, suffix, start, end)
 
 
-def _code_dispatcher(a, encoding=None, errors=None):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_code_dispatcher)
+@array_function_dispatch(("a",))
 def decode(a, encoding=None, errors=None):
     r"""
     Calls :meth:`bytes.decode` element-wise.
@@ -611,7 +599,7 @@ def decode(a, encoding=None, errors=None):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_code_dispatcher)
+@array_function_dispatch(("a",))
 def encode(a, encoding=None, errors=None):
     r"""
     Calls :meth:`str.encode` element-wise.
@@ -656,12 +644,8 @@ def encode(a, encoding=None, errors=None):
         np.bytes_(b''))
 
 
-def _expandtabs_dispatcher(a, tabsize=None):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_expandtabs_dispatcher)
+@array_function_dispatch(("a",))
 def expandtabs(a, tabsize=8):
     """
     Return a copy of each string element where all tab characters are
@@ -755,12 +739,8 @@ def _just(ufunc, a, width, fillchar):
     return ufunc(a, width, fillchar, out=out)
 
 
-def _just_dispatcher(a, width, fillchar=None):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_just_dispatcher)
+@array_function_dispatch(("a",))
 def center(a, width, fillchar=' '):
     """
     Return a copy of `a` with its elements centered in a string of
@@ -808,7 +788,7 @@ def center(a, width, fillchar=' '):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_just_dispatcher)
+@array_function_dispatch(("a",))
 def ljust(a, width, fillchar=' '):
     """
     Return an array with the elements of `a` left-justified in a
@@ -853,7 +833,7 @@ def ljust(a, width, fillchar=' '):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_just_dispatcher)
+@array_function_dispatch(("a",))
 def rjust(a, width, fillchar=' '):
     """
     Return an array with the elements of `a` right-justified in a
@@ -897,12 +877,8 @@ def rjust(a, width, fillchar=' '):
     return _just(_rjust, a, width, fillchar)
 
 
-def _zfill_dispatcher(a, width):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_zfill_dispatcher)
+@array_function_dispatch(("a",))
 def zfill(a, width):
     """
     Return the numeric string left-filled with zeros. A leading
@@ -1087,12 +1063,8 @@ def strip(a, chars=None):
     return _strip_chars(a, chars)
 
 
-def _unary_op_dispatcher(a):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_unary_op_dispatcher)
+@array_function_dispatch(("a",))
 def upper(a):
     """
     Return an array with the elements converted to uppercase.
@@ -1130,7 +1102,7 @@ def upper(a):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_unary_op_dispatcher)
+@array_function_dispatch(("a",))
 def lower(a):
     """
     Return an array with the elements converted to lowercase.
@@ -1168,7 +1140,7 @@ def lower(a):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_unary_op_dispatcher)
+@array_function_dispatch(("a",))
 def swapcase(a):
     """
     Return element-wise a copy of the string with
@@ -1209,7 +1181,7 @@ def swapcase(a):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_unary_op_dispatcher)
+@array_function_dispatch(("a",))
 def capitalize(a):
     """
     Return a copy of ``a`` with only the first character of each element
@@ -1250,7 +1222,7 @@ def capitalize(a):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_unary_op_dispatcher)
+@array_function_dispatch(("a",))
 def title(a):
     """
     Return element-wise title cased version of ``str`` or ``bytes``.
@@ -1292,12 +1264,8 @@ def title(a):
     return _vec_string(a_arr, a_arr.dtype, 'title')
 
 
-def _replace_dispatcher(a, old, new, count=None):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_replace_dispatcher)
+@array_function_dispatch(("a",))
 def replace(a, old, new, count=-1):
     """
     For each element in ``a``, return a copy of the string with
@@ -1369,11 +1337,7 @@ def replace(a, old, new, count=-1):
     return _replace(arr, old, new, counts, out=out)
 
 
-def _join_dispatcher(sep, seq):
-    return (sep, seq)
-
-
-@array_function_dispatch(_join_dispatcher)
+@array_function_dispatch(("sep", "seq"))
 def _join(sep, seq):
     """
     Return a string which is the concatenation of the strings in the
@@ -1415,11 +1379,7 @@ def _join(sep, seq):
         _vec_string(sep, output_dtype, 'join', (seq,)), seq)
 
 
-def _split_dispatcher(a, sep=None, maxsplit=None):
-    return (a,)
-
-
-@array_function_dispatch(_split_dispatcher)
+@array_function_dispatch(("a",))
 def _split(a, sep=None, maxsplit=None):
     """
     For each element in `a`, return a list of the words in the
@@ -1464,7 +1424,7 @@ def _split(a, sep=None, maxsplit=None):
         a, np.object_, 'split', [sep] + _clean_args(maxsplit))
 
 
-@array_function_dispatch(_split_dispatcher)
+@array_function_dispatch(("a",))
 def _rsplit(a, sep=None, maxsplit=None):
     """
     For each element in `a`, return a list of the words in the
@@ -1510,11 +1470,7 @@ def _rsplit(a, sep=None, maxsplit=None):
         a, np.object_, 'rsplit', [sep] + _clean_args(maxsplit))
 
 
-def _splitlines_dispatcher(a, keepends=None):
-    return (a,)
-
-
-@array_function_dispatch(_splitlines_dispatcher)
+@array_function_dispatch(("a",))
 def _splitlines(a, keepends=None):
     """
     For each element in `a`, return a list of the lines in the
@@ -1568,12 +1524,8 @@ def _prepare_partition(func, a, sep):
     return a_arr, _cast_string_arg(sep_arr, a_arr.dtype.char), False
 
 
-def _partition_dispatcher(a, sep):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_partition_dispatcher)
+@array_function_dispatch(("a",))
 def partition(a, sep):
     """
     Partition each element in ``a`` around ``sep``.
@@ -1639,7 +1591,7 @@ def partition(a, sep):
 
 
 @set_module("numpy.strings")
-@array_function_dispatch(_partition_dispatcher)
+@array_function_dispatch(("a",))
 def rpartition(a, sep):
     """
     Partition (split) each element around the right-most separator.
@@ -1705,12 +1657,8 @@ def rpartition(a, sep):
         a, sep, pos, out=(out["f0"], out["f1"], out["f2"]))
 
 
-def _translate_dispatcher(a, table, deletechars=None):
-    return (a,)
-
-
 @set_module("numpy.strings")
-@array_function_dispatch(_translate_dispatcher)
+@array_function_dispatch(("a",))
 def translate(a, table, deletechars=None):
     """
     For each element in `a`, return a copy of the string where all
