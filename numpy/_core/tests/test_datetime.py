@@ -1701,6 +1701,59 @@ class TestDateTime:
             # M8 + M8
             assert_raises(TypeError, np.add, dta, dtb)
 
+    def test_datetime_object_add_timedelta64(self):
+        # gh-15479
+        dates = np.array([datetime.datetime(2024, 1, 1)], dtype=object)
+        delta = np.timedelta64(2, "D")
+        expected = np.array([datetime.datetime(2024, 1, 3)], dtype=object)
+        assert_array_equal(dates + delta, expected, strict=True)
+        assert_array_equal(delta + dates, expected, strict=True)
+
+    def test_timedelta_object_add_datetime64(self):
+        deltas = np.array([datetime.timedelta(days=2)], dtype=object)
+        date = np.datetime64("2024-01-01", "D")
+        expected = np.array([datetime.date(2024, 1, 3)], dtype=object)
+        assert_array_equal(deltas + date, expected, strict=True)
+        assert_array_equal(date + deltas, expected, strict=True)
+
+    @pytest.mark.parametrize("left_dtype, right_dtype",
+                             [(object, "M8[D]"), ("M8[D]", object)])
+    def test_datetime_object_subtract_datetime64(self, left_dtype, right_dtype):
+        dates = [datetime.date(2024, 1, 3)]
+        date = [datetime.date(2024, 1, 1)]
+        left = np.array(dates, dtype=left_dtype)
+        right = np.array(date, dtype=right_dtype)
+        expected = np.array([datetime.timedelta(days=2)], dtype=object)
+        assert_array_equal(left - right, expected, strict=True)
+
+    @pytest.mark.parametrize("left_dtype, right_dtype",
+                             [(object, "m8[D]"), ("m8[D]", object)])
+    def test_timedelta_object_subtract_timedelta64(self, left_dtype, right_dtype):
+        left = np.array([datetime.timedelta(days=5)],
+                        dtype=left_dtype)
+        right = np.array([datetime.timedelta(days=2)],
+                         dtype=right_dtype)
+        expected = np.array([datetime.timedelta(days=3)], dtype=object)
+        assert_array_equal(left - right, expected, strict=True)
+
+    def test_timedelta64_multiply_object(self):
+        factors = np.array([2, 3], dtype=object)
+        delta = np.timedelta64(2, "D")
+        expected = np.array([datetime.timedelta(days=4),
+                             datetime.timedelta(days=6)], dtype=object)
+        assert_array_equal(delta * factors, expected, strict=True)
+        assert_array_equal(factors * delta, expected, strict=True)
+
+    @pytest.mark.parametrize("left_dtype, right_dtype",
+                             [(object, "m8[D]"), ("m8[D]", object)])
+    def test_timedelta_object_remainder_timedelta64(self, left_dtype, right_dtype):
+        left = np.array([datetime.timedelta(days=5)],
+                        dtype=left_dtype)
+        right = np.array([datetime.timedelta(days=2)],
+                         dtype=right_dtype)
+        expected = np.array([datetime.timedelta(days=1)], dtype=object)
+        assert_array_equal(left % right, expected, strict=True)
+
     def test_datetime_subtract(self):
         for dta, dtb, dtc, dtd, dte, dtnat, tda, tdb, tdc in \
                     [
