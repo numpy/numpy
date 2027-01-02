@@ -144,11 +144,11 @@ swab_separator(const char *sep)
         return NULL;
     }
     /* add space to front if there isn't one */
-    if (*sep != '\0' && !isspace(*sep)) {
+    if (*sep != '\0' && !Py_ISSPACE(*sep)) {
         *s = ' '; s++;
     }
     while (*sep != '\0') {
-        if (isspace(*sep)) {
+        if (Py_ISSPACE(*sep)) {
             if (skip_space) {
                 sep++;
             }
@@ -212,7 +212,7 @@ fromstr_skip_separator(char **s, const char *sep, const char *end)
         }
         else if (*sep == ' ') {
             /* whitespace wildcard */
-            if (!isspace(c)) {
+            if (!Py_ISSPACE(c)) {
                 sep++;
                 continue;
             }

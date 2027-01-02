@@ -2661,9 +2661,9 @@ convert_pyobject_to_timedelta(PyArray_DatetimeMetaData *meta, PyObject *obj,
 
         /* Check for a NaT string */
         if (len <= 0 || (len == 3 &&
-                        tolower(str[0]) == 'n' &&
-                        tolower(str[1]) == 'a' &&
-                        tolower(str[2]) == 't')) {
+                        Py_TOLOWER(str[0]) == 'n' &&
+                        Py_TOLOWER(str[1]) == 'a' &&
+                        Py_TOLOWER(str[2]) == 't')) {
             *out = NPY_DATETIME_NAT;
             succeeded = 1;
         }
