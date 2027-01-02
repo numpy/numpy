@@ -1,4 +1,3 @@
-#include "simd/simd.h"
 #include "loops_utils.h"
 #include "loops.h"
 #include "lowlevel_strided_loops.h"

@@ -1,5 +1,5 @@
 #include "numpy/npy_math.h"
-#include "simd/simd.h"
+#include "simd/simd.hpp"
 #include "loops_utils.h"
 #include "loops.h"
 
@@ -141,7 +141,7 @@ store_vector(vtype vec, type_t* dst, npy_intp sdst, npy_intp len){
     }
 }
 
-#if NPY_SIMD_F64
+#if NPY_HWY_F64
 
 [[maybe_unused]] HWY_ATTR NPY_FINLINE vec_f64 lut_16_f64(const double * lut, vec_u64 idx){
     if constexpr(hn::MaxLanes(f64) == 8){
@@ -169,7 +169,7 @@ store_vector(vtype vec, type_t* dst, npy_intp sdst, npy_intp len){
 HWY_ATTR static void
 simd_tanh_f64(const double *src, npy_intp ssrc, double *dst, npy_intp sdst, npy_intp len)
 {
-    static const npy_uint64 NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) lut18x16[] = {
+    HWY_ALIGN static const npy_uint64 lut18x16[] = {
         // 0
         0x0ull,                0x0ull,                0x3ff0000000000000ull, 0xbbf0b3ea3fdfaa19ull, // b,   c0,  c1,  c2
         0xbfd5555555555555ull, 0xbce6863ee44ed636ull, 0x3fc1111111112ab5ull, 0xbda1ea19ddddb3b4ull, // c3,  c4,  c5,  c6
@@ -268,7 +268,7 @@ simd_tanh_f64(const double *src, npy_intp ssrc, double *dst, npy_intp sdst, npy_
         0x0ull,                0x0ull,               
     };
 
-    static const npy_uint64 NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) lut16x18[] = {
+    HWY_ALIGN static const npy_uint64 lut16x18[] = {
         // 0
         0x0ull,                0x3fcc000000000000ull, 0x3fd4000000000000ull, 0x3fdc000000000000ull,
         0x3fe4000000000000ull, 0x3fec000000000000ull, 0x3ff4000000000000ull, 0x3ffc000000000000ull,
@@ -381,7 +381,7 @@ simd_tanh_f64(const double *src, npy_intp ssrc, double *dst, npy_intp sdst, npy_
         // better to use a transposed LUT where we can load all coefficients for an
         // index linearly.  In order to keep the same vertical calculation, we
         // transpose the coef. into lanes.  2 lane transpose is all that's
-        // implemented so we require `npyv_nlanes_f64` == 2.
+        // implemented so we require `hn::MaxLanes(f64)` == 2.
         vec_f64 b, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16;
         if constexpr(hn::MaxLanes(f64) == 2){
             vec_f64 e0e1_0, e0e1_1;
@@ -449,9 +449,9 @@ simd_tanh_f64(const double *src, npy_intp ssrc, double *dst, npy_intp sdst, npy_
     }
 }
 
-#endif // NPY_SIMD_F64
+#endif // NPY_HWY_F64
 
-#if NPY_SIMD_F32
+#if NPY_HWY
 
 HWY_ATTR NPY_FINLINE void zip_f32_lanes(vec_f32 a, vec_f32 b, vec_f32& lower, vec_f32& upper) {
     lower = hn::InterleaveLower(f32, a, b);
@@ -484,7 +484,7 @@ HWY_ATTR NPY_FINLINE void zip_f32_lanes(vec_f32 a, vec_f32 b, vec_f32& lower, ve
 HWY_ATTR static void
 simd_tanh_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst, npy_intp len)
 {
-    static const npy_uint32 NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) lut8x32[] = {
+    HWY_ALIGN static const npy_uint32 lut8x32[] = {
         // c6       c5          c4          c3          c2          c1          c0          b
         0xbc0e2f66, 0x3e0910e9, 0xb76dd6b9, 0xbeaaaaa5, 0xb0343c7b, 0x3f800000, 0x0,        0x0,       
         0x460bda12, 0x43761143, 0xbe1c276d, 0xbeab0612, 0xbd6ee69d, 0x3f7f1f84, 0x3d6fb9c9, 0x3d700000,
@@ -527,7 +527,7 @@ simd_tanh_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst, npy_in
         0x0,        0x0,        0x0,        0x0,        0x0,        0x0,        0x3f800000, 0x0,       
     };
 
-    static const npy_uint32 NPY_DECL_ALIGNED(NPY_SIMD_WIDTH) lut32x8[] = {
+    HWY_ALIGN static const npy_uint32 lut32x8[] = {
         // 0
         0x0,        0x3d700000, 0x3d900000, 0x3db00000, 0x3dd00000, 0x3df00000, 0x3e100000, 0x3e300000,
         0x3e500000, 0x3e700000, 0x3e900000, 0x3eb00000, 0x3ed00000, 0x3ef00000, 0x3f100000, 0x3f300000,
@@ -570,7 +570,7 @@ simd_tanh_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst, npy_in
         0xb97f9f0f, 0xb8c8af50, 0xb7bdddfb, 0xb64f2950, 0xb4e085b1, 0xb3731dfa, 0xb15a1f04, 0x0
     };
 
-    const int nlanes = hn::Lanes(f32);//npyv_nlanes_f32;
+    const int nlanes = hn::Lanes(f32);
     const vec_f32 qnan = hn::Set(f32, NPY_NAN);
     for (; len > 0; len -= nlanes, src += ssrc*nlanes, dst += sdst*nlanes) {
         vec_f32 x = load_vector<vec_f32>(src, ssrc, len);
@@ -588,12 +588,12 @@ simd_tanh_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst, npy_in
         // better to use a transposed LUT where we can load all coefficients for an
         // index linearly.  In order to keep the same vertical calculation, we
         // transpose the coef. into lanes.  A 4x4 transpose is all that's
-        // supported so we require `npyv_nlanes_f32` == 4.
+        // supported so we require `hn::MaxLanes(f32)` == 4.
         vec_f32 b, c0, c1, c2, c3, c4, c5, c6;
         if constexpr(hn::MaxLanes(f32) == 4 && HWY_TARGET >= HWY_SSE4){
             vec_f32 c6543_0, c6543_1, c6543_2, c6543_3;
             vec_f32 c210b_0, c210b_1, c210b_2, c210b_3;
-            npyv_lanetype_u32 index[npyv_nlanes_f32];
+            uint32_t index[hn::MaxLanes(f32)];
 
             /**begin repeat
              * #lane = 0, 1, 2, 3#
@@ -668,7 +668,7 @@ simd_tanh_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst, npy_in
     }
 }
 
-#endif // NPY_SIMD_F32
+#endif // NPY_HWY
 #endif // HWY_NATIVE_FMA
 
 /**begin repeat
@@ -676,7 +676,7 @@ simd_tanh_f32(const float *src, npy_intp ssrc, float *dst, npy_intp sdst, npy_in
  * #type = float, double#
  * #sfx  = f32,   f64#
  * #ssfx = f,     #
- * #simd = HWY_NATIVE_FMA && NPY_SIMD_F32, HWY_NATIVE_FMA && NPY_SIMD_F64#
+ * #simd = NPY_HWY_FMA, NPY_HWY_FMA && NPY_HWY_F64#
  */
 /**begin repeat1
  *  #func = tanh#
@@ -689,8 +689,8 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_@func@)
     npy_intp len = dimensions[0];
 
     if (is_mem_overlap(args[0], steps[0], args[1], steps[1], len) ||
-        !npyv_loadable_stride_@sfx@(steps[0]) ||
-        !npyv_storable_stride_@sfx@(steps[1])
+        !np::simd::IsLoadableStride<@type@>(steps[0]) ||
+        !np::simd::IsStorableStride<@type@>(steps[1])
     ) {
         UNARY_LOOP {
             simd_@func@_@sfx@((@type@ *)ip1, 1, (@type@ *)op1, 1, 1);
@@ -700,7 +700,6 @@ NPY_NO_EXPORT void NPY_CPU_DISPATCH_CURFX(@TYPE@_@func@)
         npy_intp sdst = steps[1] / sizeof(@type@);
         simd_@func@_@sfx@((@type@ *)args[0], ssrc, (@type@ *)args[1], sdst, len);
     }
-    npyv_cleanup();
     #if @simd_req_clear@
         npy_clear_floatstatus_barrier((char*)dimensions);
     #endif
