@@ -210,24 +210,36 @@ class MesonBackend(Backend):
         self._move_exec_to_root(self.build_dir)
 
 
+def _same_file(source, target):
+    try:
+        return os.path.samefile(source, target)
+    except OSError:
+        return False
+
+
 def _prepare_sources(mname, sources, bdir):
     extended_sources = sources.copy()
-    Path(bdir).mkdir(parents=True, exist_ok=True)
+    bdir = Path(bdir)
+    bdir.mkdir(parents=True, exist_ok=True)
     # Copy sources
     for source in sources:
-        if Path(source).exists() and Path(source).is_file():
-            shutil.copy(source, bdir)
+        source = Path(source)
+        if source.exists() and source.is_file():
+            target = bdir / source.name
+            if not _same_file(source, target):
+                shutil.copy(source, target)
     generated_sources = [
         Path(f"{mname}module.c"),
         Path(f"{mname}-f2pywrappers2.f90"),
         Path(f"{mname}-f2pywrappers.f"),
     ]
-    bdir = Path(bdir)
     for generated_source in generated_sources:
         if generated_source.exists():
-            shutil.copy(generated_source, bdir / generated_source.name)
+            target = bdir / generated_source.name
+            if not _same_file(generated_source, target):
+                shutil.copy(generated_source, target)
+                generated_source.unlink()
             extended_sources.append(generated_source.name)
-            generated_source.unlink()
     extended_sources = [
         Path(source).name
         for source in extended_sources
@@ -235,12 +247,18 @@ def _prepare_sources(mname, sources, bdir):
     ]
     return extended_sources
 
+
 def _prepare_objects(mname, objects, bdir):
-    Path(bdir).mkdir(parents=True, exist_ok=True)
+    bdir = Path(bdir)
+    bdir.mkdir(parents=True, exist_ok=True)
     # Copy objects
     for obj in objects:
-        if Path(obj).exists() and Path(obj).is_file():
-            shutil.copy(obj, bdir)
+        obj = Path(obj)
+        if obj.exists() and obj.is_file():
+            target = bdir / obj.name
+            if not _same_file(obj, target):
+                shutil.copy(obj, target)
+
 
 def _get_flags(fc_flags):
     flag_values = []
