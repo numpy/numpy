@@ -1358,6 +1358,7 @@ src_umath = umath_gen_headers + [
   'src/umath/ufunc_object.c',
   'src/umath/umathmodule.c',
   'src/umath/minmax.cpp',
+  'src/umath/loops_half_minmax.cpp',
   'src/umath/minmax.h',
   'src/umath/real_imag_ufuncs.cpp',
   'src/umath/special_integer_comparisons.cpp',
