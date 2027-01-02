@@ -432,6 +432,8 @@ typedef int (PyArrayMethod_PromoterFunction)(PyObject *ufunc,
 #define NPY_DT_get_fill_zero_loop 10
 #define NPY_DT_finalize_descr 11
 #define NPY_DT_get_constant 12
+#define NPY_DT_recognize_descr 13
+#define NPY_DT_parse_string 14
 
 // These PyArray_ArrFunc slots will be deprecated and replaced eventually
 // getitem and setitem can be defined as a performance optimization;
@@ -594,5 +596,11 @@ typedef struct {
 typedef struct {
     NPY_SELECTKIND flags;
 } PyArrayMethod_PartitionParameters;
+
+
+typedef int (PyArrayDTypeMeta_RecognizeDescr)(PyObject *str);
+
+typedef PyArray_Descr *(PyArrayDTypeMeta_StringParser)(PyObject *str);
+
 
 #endif  /* NUMPY_CORE_INCLUDE_NUMPY___DTYPE_API_H_ */
