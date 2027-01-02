@@ -415,6 +415,56 @@ class TestSetOps:
         b_timedelta = b.astype("timedelta64[s]")
         assert_array_equal(truth, isin(a_timedelta, b_timedelta, kind=kind))
 
+    @pytest.mark.parametrize("dtype", ["i8", "u8", "i4", "M8[s]", "m8[ms]"])
+    @pytest.mark.parametrize("invert", [False, True])
+    def test_isin_sort_path_large_range(self, dtype, invert):
+        # A value range too wide for the table method, with duplicates on
+        # both sides and arrays of different sizes, against a Python set.
+        rng = np.random.default_rng(42)
+        high = 2**62 if dtype in ("i8", "u8") else 2**31 - 1
+        b = rng.integers(0, high, 300)
+        a = np.concatenate([rng.choice(b, 500), rng.integers(0, high, 500)])
+        a = rng.permutation(a).astype(dtype)
+        b = b.astype(dtype)
+        if dtype[0] in "Mm":
+            a[::7] = np.array("NaT", dtype=dtype)
+            b[::5] = np.array("NaT", dtype=dtype)
+        expected = np.array([x in set(b.tolist()) for x in a.tolist()])
+        if dtype[0] in "Mm":
+            expected[np.isnat(a)] = False
+        result = isin(a, b, invert=invert)
+        assert_array_equal(result, expected != invert)
+        assert_array_equal(isin(a[:10], b, invert=invert), result[:10])
+
+    @pytest.mark.parametrize("dtype1, dtype2", [
+        ("i4", "i8"), ("i8", "i4"), ("u1", "i8"), ("?", "i8"), ("i8", "?"),
+        ("m8", "i4"), ("m8", "u1"), ("m8", "?"), ("i4", "m8"),
+        ("M8[s]", "M8[ns]"), ("M8[ns]", "M8[s]"), ("m8[s]", "m8[ms]"),
+    ])
+    @pytest.mark.parametrize("kind", [None, "sort"])
+    def test_isin_mixed_dtypes(self, dtype1, dtype2, kind):
+        # Mixed dtypes are compared after promotion, as with the stable sort.
+        a = np.arange(100).astype(dtype1)
+        b = (np.arange(0, 200, 3) % 2**7).astype(dtype2)
+        expected = np.array(
+            [x in set(b.astype(np.result_type(a, b)).tolist())
+             for x in a.astype(np.result_type(a, b)).tolist()])
+        assert_array_equal(isin(a, b, kind=kind), expected)
+        assert_array_equal(isin(a, b, kind=kind, invert=True), ~expected)
+
+    @pytest.mark.parametrize("dtype1, dtype2", [
+        ("M8[s]", "i8"), ("m8[s]", "u8"), ("M8[s]", "m8[s]"), ("m8[s]", "M8[s]"),
+    ])
+    @pytest.mark.parametrize("size", [0, 5])
+    def test_isin_mixed_dtypes_error(self, dtype1, dtype2, size):
+        # Large enough `b` to use the sort path (not the comparison loop)
+        a = np.arange(size).astype(dtype1)
+        b = np.arange(1000).astype(dtype2)
+        with pytest.raises(TypeError):
+            isin(a, b, kind="sort")
+        with pytest.raises(TypeError):
+            isin(a, b)
+
     def test_isin_table_timedelta_fails(self):
         a = np.array([0, 1, 2], dtype="timedelta64[s]")
         b = a

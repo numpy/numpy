@@ -1009,6 +1009,27 @@ def _isin_sorting(ar1, ar2, assume_unique, invert):
             in_range = ar2 <= np.iinfo(ar1.dtype).max
         ar2 = ar2[in_range].astype(ar1.dtype)
 
+    if ar1.dtype.kind in "biumM" and ar2.dtype.kind in "biumM":
+        # Sort only ar2 and find each element of ar1 with a binary search.
+        # This costs O((n + m) log m) instead of O((n + m) log(n + m)) for
+        # sorting both arrays together. Equality fails for NaT, so it never
+        # matches, as with the stable sort below. Floats keep the sort
+        # below, because their binary search is slower.
+        # Cast both arrays as concatenating them would, so that the search
+        # compares values of the same dtype and dtypes that cannot be
+        # compared (such as datetime and timedelta) raise the same error.
+        dtype = np.result_type(ar1, ar2)
+        ar1 = ar1.astype(dtype, casting="same_kind", copy=False)
+        ar2 = ar2.astype(dtype, casting="same_kind", copy=False)
+        if ar2.size == 0:
+            return np.full(ar1.shape, invert, dtype=bool)
+        ar2 = np.sort(ar2)
+        idx = np.searchsorted(ar2, ar1)
+        np.minimum(idx, ar2.size - 1, out=idx)
+        if invert:
+            return ar2[idx] != ar1
+        return ar2[idx] == ar1
+
     if not assume_unique:
         ar1, rev_idx = np.unique(ar1, return_inverse=True)
         ar2 = np.unique(ar2)
@@ -1067,9 +1088,12 @@ def isin(element, test_elements, assume_unique=False, invert=False, *,
         but will affect the speed and memory use. The default, None,
         will select automatically based on memory considerations.
 
-        * If 'sort', will use a mergesort-based approach. This will have
-          a memory usage of roughly 6 times the sum of the sizes of
-          `element` and `test_elements`, not accounting for size of dtypes.
+        * If 'sort', will use a sort-based approach. For boolean, integer,
+          datetime and timedelta arrays, only `test_elements` is sorted and
+          each value of `element` is found with a binary search. Other
+          dtypes use a merge sort, which has a memory usage of roughly
+          6 times the sum of the sizes of `element` and `test_elements`,
+          not accounting for size of dtypes.
         * If 'table', will use a lookup table approach similar
           to a counting sort. This is only available for boolean and
           integer arrays. This will have a memory usage of the

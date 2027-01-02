@@ -1,0 +1,4 @@
+* `numpy.isin` is faster for boolean, integer, datetime and timedelta arrays
+  whose values span too wide a range for the table method. It now sorts only
+  ``test_elements`` and finds each element with a binary search, instead of
+  sorting both arrays together.
