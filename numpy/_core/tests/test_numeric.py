@@ -2052,6 +2052,17 @@ class TestNonzero:
         assert_raises(ValueError, np.nonzero, a)
 
     def test_nonzero_byteorder(self):
+        values = [np.array([0., -0., 1, float('nan')]), np.array([0, 1]),
+                  np.array([0, 12.3], dtype=np.float16)]
+        expected_values = [[2, 3], [1], [1]]
+
+        for A, expected in zip(values, expected_values):
+            A_byteswapped = (A.view(A.dtype.newbyteorder()).byteswap()).copy()
+
+            assert_equal(np.nonzero(A)[0], expected)
+            assert_equal(np.nonzero(A_byteswapped)[0], expected)
+
+    def test_count_nonzero_byteorder(self):
         values = [0., -0., 1, float('nan'), 0, 1,
                   np.float16(0), np.float16(12.3)]
         expected_values = [0, 0, 1, 1, 0, 1, 0, 1]
@@ -2062,6 +2073,40 @@ class TestNonzero:
 
             assert np.count_nonzero(A) == expected
             assert np.count_nonzero(A_byteswapped) == expected
+
+    def test_nonzero_non_aligned_array(self):
+        # gh-27523
+        b = np.zeros(64 + 1, dtype=np.int8)[1:]
+        b = b.view(int)
+        b[:] = np.arange(b.size) % 2
+        assert b.flags.aligned is False
+        expected = np.arange(1, b.size, 2)
+        assert_equal(np.nonzero(b)[0], expected)
+
+        b = np.zeros(64 + 1, dtype=np.float16)[1:]
+        b = b.view(float)
+        b[:] = np.arange(b.size) % 2
+        assert b.flags.aligned is False
+        expected = np.arange(1, b.size, 2)
+        assert_equal(np.nonzero(b)[0], expected)
+
+    @pytest.mark.parametrize("dtype", [
+        bool, np.int8, np.uint16, np.int32, np.uint64, np.float32, np.float64,
+        np.complex128])
+    def test_nonzero_memory_layout(self, dtype):
+        # The result (always in C order) must not depend on the memory layout
+        rng = np.random.default_rng(1234)
+        c = (rng.random((7, 5)) < 0.5).astype(dtype)
+        f = np.asfortranarray(c)
+        arrays = [c, f, c.T, f.T, c[::-1], c[:, ::-1], c[::2, ::2],
+                  f[1:, ::2], c[3], c[:, 2], c[::-2, 1]]
+        for arr in arrays:
+            # object arrays do not use any of the fast paths
+            expected = np.nonzero(arr.astype(object))
+            result = np.nonzero(arr)
+            assert len(result) == arr.ndim
+            for res, exp in zip(result, expected):
+                assert_array_equal(res, exp)
 
     def test_count_nonzero_non_aligned_array(self):
         # gh-27523

@@ -1,0 +1,5 @@
+Improved performance of ``numpy.nonzero``
+-----------------------------------------
+``numpy.nonzero`` (and therefore ``numpy.argwhere`` and ``numpy.where`` with a
+single argument) is faster for one- and two-dimensional arrays with a boolean,
+integer or floating point dtype. Typical speedups are 2-5x.
