@@ -319,6 +319,39 @@ else
   endforeach
 endif
 
+_c99cdiv_template = '''
+#include <stdlib.h>
+#include "feature_detection_cmath.h"
+
+int main(int argc, char **argv) {
+    int result = -2;
+    if (argc == 2) {
+        @ftype@ x = (@ftype@)atof(argv[1]);
+        @ctype@ z = cpack@c@(x, -x);
+        @ctype@ r = 1.0@c@ / z;
+        @ctype@ w = cpack@c@(1.0@c@, 1.0@c@);
+        result += r == w;
+        r /= w;
+        result += r == cpack@c@(1.0@c@, 0.0@c@);
+    }
+    return result;
+}
+'''
+_c99precisions = [['float', 'cfloat', 'f'],
+                  ['double', 'cdouble', ''],
+                  ['long double', 'cldouble', 'l']]
+foreach prec: _c99precisions
+  _c99cdiv_src = _c99cdiv_template.replace('@ftype@', prec[0]
+                                 ).replace('@ctype@', prec[1]
+                                 ).replace('@c@', prec[2])
+  if cc.links(_c99cdiv_src,
+      include_directories: inc_curdir,
+      dependencies: m_dep,
+      name: 'C99 complex cdiv' + prec[2])
+    cdata.set10('HAVE_CDIV' + prec[2].to_upper(), true)
+  endif
+endforeach
+
 # We require C99 so these should always be found at build time. But for
 # libnpymath as a C99 compat layer, these may still be relevant.
 c99_macros = ['isfinite', 'isinf', 'isnan', 'signbit']

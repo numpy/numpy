@@ -8,7 +8,7 @@
  * conflict with the plain prototypes below.
  */
 
-#if defined(_MSC_VER) && !defined(__INTEL_COMPILER)
+#if defined(_MSC_VER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER)
 #include <complex.h>
 typedef _Fcomplex cfloat;
 typedef _Dcomplex cdouble;
@@ -18,6 +18,30 @@ typedef float  _Complex cfloat;
 typedef double _Complex cdouble;
 typedef long double _Complex cldouble;
 #endif
+
+static inline cdouble cpack(double x, double y)
+{
+    cdouble z;
+    ((double *) &z)[0] = x;
+    ((double *) &z)[1] = y;
+    return z;
+}
+
+static inline cfloat cpackf(float x, float y)
+{
+    cfloat z;
+    ((float *) &z)[0] = x;
+    ((float *) &z)[1] = y;
+    return z;
+}
+
+static inline cldouble cpackl(long double x, long double y)
+{
+    cldouble z;
+    ((long double *) &z)[0] = x;
+    ((long double *) &z)[1] = y;
+    return z;
+}
 
 /* Mandatory complex math (double) */
 cdouble csin(cdouble);
